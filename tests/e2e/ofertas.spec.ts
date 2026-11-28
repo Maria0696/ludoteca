@@ -217,6 +217,9 @@ test("las rutas de precios comprueban lo que se les pide y, sin nada que mirar, 
 async function withWishes(page: Page, wishes: WishItem[]) {
   await page.goto("/offline.html");
   await page.evaluate(() => localStorage.removeItem("ludoteca:precios-mirados"));
+  // La pantalla de título, vista «hoy» según el reloj de la prueba (fijado antes): si no, el día real no coincide con el
+  // fijado y la pantalla de título tapa Inicio.
+  await page.evaluate(() => localStorage.setItem("ludoteca:titulo-visto", new Intl.DateTimeFormat("sv-SE").format(new Date())));
   await page.evaluate(
     (value) =>
       new Promise<void>((resolve, reject) => {
