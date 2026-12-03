@@ -105,3 +105,15 @@ export function foldVersions<T extends Versionable>(items: T[]): { lead: T; vers
   const byDate = (a: T, b: T) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999");
   return [...groups.entries()].map(([lead, versions]) => ({ lead, versions: versions.sort(byDate) }));
 }
+
+/**
+ * Para «Juntar versiones»: las paradas sueltas de una saga (`versionOf` 0 o sin saber) que, por el título, son una
+ * edición de otra parada. Lo ya juntado no se vuelve a sugerir.
+ */
+export function suggestJoins<T extends Versionable>(stops: T[]): { item: T; leadIgdbId: number }[] {
+  return stops.flatMap((item) => {
+    if (item.versionOf) return [];
+    const leadIgdbId = titleVersionOf(item, stops);
+    return leadIgdbId != null ? [{ item, leadIgdbId }] : [];
+  });
+}

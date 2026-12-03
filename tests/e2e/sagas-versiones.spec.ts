@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { originalsFrom } from "../../src/lib/igdb-maps";
-import { type Versionable, foldVersions, titleVersionOf } from "../../src/lib/versions";
+import { type Versionable, foldVersions, suggestJoins, titleVersionOf } from "../../src/lib/versions";
 
 /* Sagas con muchas versiones de cada juego (Rayman): cada juego una vez, con sus versiones dentro. */
 
@@ -56,4 +56,12 @@ test("plegar usa lo que dice IGDB, luego el título, y no se cuelga con ciclos",
 test("de qué es versión cada juego, según IGDB: port, remaster y edición; sin original, 0", () => {
   const parents = [{ id: 1, ports: [7, 99] }, { id: 2, remasters: [5] }];
   expect(originalsFrom([1, 2, 3, 5, 7], parents, [{ id: 3, version_parent: { id: 1 } }, { id: 1, version_parent: null }])).toEqual({ "1": 0, "2": 0, "3": 1, "5": 2, "7": 1 });
+});
+
+test("«Juntar versiones» sugiere las ediciones sueltas, y no las ya juntadas", () => {
+  const stops = [rayman, { ...gold, versionOf: 0 }, { ...forever, versionOf: 1 }, rayman2, hd2, origins, r3d];
+  expect(suggestJoins(stops).map((s) => [s.item.title, s.leadIgdbId])).toEqual([
+    ["Rayman Gold", 1],
+    ["Rayman 2: The Great Escape HD", 2],
+  ]);
 });
