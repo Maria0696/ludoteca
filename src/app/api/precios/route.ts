@@ -6,7 +6,7 @@ import { authorizeRequest } from "@/lib/supabase/server";
 /*
  * Precios de ahora de los deseos enlazados: `{ eshop: códigos, steam: números, itad: ids }` → lo que cuesta cada uno en
  * el eShop de Nintendo España, en Steam y (por IsThereAnyDeal, si está su clave) en Epic Games y Ubisoft. Si una tienda
- * no responde, vuelve sin ella y lo dice en `failed`.
+ * no responde, vuelve sin ella y lo dice en `failed`. Si se piden precios de IsThereAnyDeal y falta su clave, `itadOff`.
  */
 
 const body = z.object({
@@ -39,5 +39,5 @@ export async function POST(request: Request) {
     // Sin la clave de IsThereAnyDeal, Epic y Ubisoft no se miran (no es un fallo: no están configuradas).
     ask("itad", key ? itad : [], () => fetchItadPrices(itad, key!)),
   ]);
-  return NextResponse.json({ ok: true, eshop: eshopPrices, steam: steamPrices, itad: itadPrices, failed });
+  return NextResponse.json({ ok: true, eshop: eshopPrices, steam: steamPrices, itad: itadPrices, failed, itadOff: !key && itad.length > 0 });
 }

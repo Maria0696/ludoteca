@@ -253,10 +253,10 @@ test("las rutas de precios comprueban lo que se les pide y, sin nada que mirar, 
   expect((await request.post("/api/precios", { data: { eshop: ["no-es-un-codigo"] } })).status()).toBe(400);
   expect((await request.post("/api/precios", { data: { itad: ["no-es-un-id"] } })).status()).toBe(400);
   const empty = await request.post("/api/precios", { data: { eshop: [], steam: [] } });
-  expect(await empty.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, failed: [] });
-  // Sin la clave de IsThereAnyDeal (como en las pruebas), Epic y Ubisoft no se miran, y no cuenta como fallo.
+  expect(await empty.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, failed: [], itadOff: false });
+  // Sin la clave de IsThereAnyDeal (como en las pruebas), Epic y Ubisoft no se miran: no es un fallo, pero lo dice.
   const noKey = await request.post("/api/precios", { data: { itad: [ITAD_HADES] } });
-  expect(await noKey.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, failed: [] });
+  expect(await noKey.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, failed: [], itadOff: true });
   expect(await (await request.post("/api/precios/itad", { data: { titles: ["Hades"] } })).json()).toMatchObject({ ok: false, reason: "no-configurado" });
   expect((await request.get("/api/precios/eshop?q=a&plataforma=Switch")).status()).toBe(400);
   expect((await request.get("/api/precios/eshop?q=zelda&plataforma=PS5")).status()).toBe(400);
@@ -317,11 +317,14 @@ async function fakeStores(
     steamSearch?: unknown[];
     itadLinks?: { steam?: Record<string, string>; titles?: Record<string, string> };
     itad?: Record<string, unknown>;
+    /** Como si faltara la clave de IsThereAnyDeal en el servidor. */
+    itadOff?: boolean;
   } = {},
 ) {
   const asked = { eshop: [] as string[], steam: [] as number[], steamSearch: [] as string[], itad: [] as string[], itadLookup: [] as unknown[] };
   await page.route("**/api/precios/itad", (route) => {
     asked.itadLookup.push(route.request().postDataJSON());
+    if (extra.itadOff) return route.fulfill({ json: { ok: false, reason: "no-configurado", message: "Falta la clave." } });
     return route.fulfill({ json: { ok: true, steam: extra.itadLinks?.steam ?? {}, titles: extra.itadLinks?.titles ?? {} } });
   });
   await page.route("**/api/precios/steam/buscar?*", (route) => {
@@ -335,7 +338,7 @@ async function fakeStores(
     asked.eshop.push(...body.eshop);
     asked.steam.push(...body.steam);
     asked.itad.push(...body.itad);
-    return route.fulfill({ json: { ok: true, eshop, steam: extra.steam ?? {}, itad: extra.itad ?? {}, failed: [] } });
+    return route.fulfill({ json: { ok: true, eshop, steam: extra.steam ?? {}, itad: extra.itad ?? {}, failed: [], itadOff: Boolean(extra.itadOff) } });
   });
   return asked;
 }
@@ -431,6 +434,17 @@ test("un deseo de PC se enlaza con IsThereAnyDeal por su número de Steam y ense
   expect(asked.itad).toContain(ITAD_HADES);
   // IsThereAnyDeal pide que se le mencione: al pie de la lista, porque ya hay precios suyos.
   await expect(page.getByRole("link", { name: "IsThereAnyDeal" })).toHaveAttribute("href", "https://isthereanydeal.com/");
+});
+
+test("sin la clave de IsThereAnyDeal, al mirar los precios avisa de que Epic y Ubisoft no se han mirado", async ({ page }) => {
+  await withWishes(page, [wish({ title: "Hades", platform: "PC", steamAppId: 1145360 })]);
+  await fakeStores(page, [], {}, { steam: { "1145360": { amount: 24.5, regular: 24.5, until: null } }, itadOff: true });
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Mirar ahora" }).click();
+  await expect(page.getByText("Epic y Ubisoft no se han mirado: falta la clave de IsThereAnyDeal")).toBeVisible();
+  // Steam sí se ha mirado, y nada más falla.
+  await expect(page.getByText("Alguna tienda no ha respondido")).toHaveCount(0);
+  expect((await storedWishes(page))[0].itadId ?? null).toBeNull();
 });
 
 test("con varias ofertas, Inicio enseña un cartel por cada una, hasta tres, y dice cuántas más hay", async ({ page }) => {

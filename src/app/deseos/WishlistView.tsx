@@ -35,7 +35,9 @@ function syncSummary(r: SyncResult): string {
     r.pending && `${r.pending} por elegir en el eShop`,
   ].filter(Boolean);
   const done = parts.length ? `${parts.join(" · ")}.` : "Precios al día.";
-  return r.failed ? `${done} Alguna tienda no ha respondido: se volverá a intentar.` : done;
+  const said = r.failed ? `${done} Alguna tienda no ha respondido: se volverá a intentar.` : done;
+  // Sin la clave de IsThereAnyDeal, Epic y Ubisoft no se miran: que se sepa, en vez de callarlo.
+  return r.itadOff ? `${said} Epic y Ubisoft no se han mirado: falta la clave de IsThereAnyDeal (ITAD_API_KEY) en Vercel.` : said;
 }
 
 /**
