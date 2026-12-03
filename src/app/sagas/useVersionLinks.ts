@@ -5,14 +5,15 @@ import type { VersionsResponse } from "@/lib/catalog";
 import type { Game, SagaExtra } from "@/lib/model";
 import type { Story } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
+import { titleVersionOf } from "@/lib/versions";
 
 const BATCH = 50;
 type Types = NonNullable<Extract<VersionsResponse, { ok: true }>["types"]>;
 
 /**
  * Con una saga abierta, pregunta a IGDB lo que aún no se sabe de sus juegos (tuyos o no): de cuál es versión cada uno
- * (0 si de ninguno) y qué es (juego base, DLC…). Solo rellena huecos: lo que ella haya decidido no se toca. Si IGDB
- * no responde, se deja para otra vez, sin avisar.
+ * (0 si de ninguno; si IGDB no lo sabe, lo seguro por el título) y qué es (juego base, DLC…). Solo rellena huecos:
+ * lo que ella haya decidido no se toca. Si IGDB no responde, se deja para otra vez, sin avisar.
  */
 export function useVersionLinks(story: Story | null) {
   const { actions } = useLibrary();
@@ -45,11 +46,13 @@ export function useVersionLinks(story: Story | null) {
         for (const id of ids) asked.current.delete(id);
         return;
       }
+      const stops = [...story.games, ...story.extras];
       /** Lo que IGDB sabe de este y aún le falta. */
       const fill = (x: Game | SagaExtra): Partial<Game> => {
         const key = String(x.igdbId);
         const patch: Partial<Game> = {};
-        if (x.versionOf == null && key in originals) patch.versionOf = originals[key];
+        // Si IGDB no lo relaciona con nada, lo seguro por el título (una edición de otro juego de la saga).
+        if (x.versionOf == null && key in originals) patch.versionOf = originals[key] || (titleVersionOf(x, stops) ?? 0);
         const type = types[key];
         if (x.gameType == null && type?.gameType) patch.gameType = type.gameType;
         return patch;

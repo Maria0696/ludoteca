@@ -607,3 +607,19 @@ test("de qué es versión y qué es cada juego lo pregunta a IGDB, solo por lo q
   await expect(ecos).toContainText("Expansión");
 });
 
+
+test("si IGDB no relaciona las ediciones, el mapa las junta por el título y lo guarda", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { title: "Rayman", saga: "Rayman", igdbId: 10, releaseDate: "1995-09-01" }, Celeste: { saga: "Rayman", igdbId: 20, releaseDate: "2018-01-25", versionOf: 0 } }, {
+    extras: [extra({ saga: "Rayman", title: "Rayman Gold", igdbId: 11, releaseDate: "1997-01-01" })],
+  });
+  await page.route("**/api/catalogo/versiones", (route) =>
+    route.fulfill({ json: { ok: true, originals: { "10": 0, "11": 0 }, types: { "10": { gameType: "main", baseGame: null }, "11": { gameType: "main", baseGame: null } } } }),
+  );
+  await openApp(page, "/sagas?saga=Rayman");
+  await expect(stopsOf(page)).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+  await reloadApp(page);
+  await expect(stopsOf(page)).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+});
