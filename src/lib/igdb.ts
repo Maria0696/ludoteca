@@ -9,10 +9,12 @@ import {
   SERIES_FIELDS,
   SIMPLE_SERIES_FIELDS,
   TYPE_FIELDS,
+  type IgdbVersionParent,
   baseGameOf,
   gameTypeOf,
   guessMoods,
   mapModes,
+  originalsFrom,
   seriesForIgdbGame,
   singleGameSeries,
 } from "./igdb-maps";
@@ -168,26 +170,22 @@ export async function originalsByIgdbIds(
   ids: number[],
 ): Promise<{ originals: Record<string, number>; types: Record<string, { gameType: GameType | null; baseGame: string | null }> }> {
   const list = ids.join(",");
-  type Parent = { id: number; remakes?: number[]; remasters?: number[]; ports?: number[]; expanded_games?: number[] };
   type Own = { id: number; game_type?: number; version_parent?: { id: number; name?: string } | null; parent_game?: { name?: string } | null };
   const [own, parents] = await Promise.all([
     igdb<Own[]>("games", `fields version_parent,${TYPE_FIELDS}; where id = (${list}); limit ${ids.length};`),
-    igdb<Parent[]>(
-      "games",
-      `fields remakes,remasters,ports,expanded_games; where remakes = (${list}) | remasters = (${list}) | ports = (${list}) | expanded_games = (${list}); limit 500;`,
-    ),
+    versionParents(list),
   ]);
-  const wanted = new Set(ids);
-  const out: Record<string, number> = Object.fromEntries(ids.map((id) => [String(id), 0]));
-  for (const p of parents) {
-    for (const v of [...(p.remakes ?? []), ...(p.remasters ?? []), ...(p.ports ?? []), ...(p.expanded_games ?? [])]) {
-      if (wanted.has(v) && v !== p.id) out[String(v)] = p.id;
-    }
-  }
-  for (const g of own) if (g.version_parent?.id) out[String(g.id)] = g.version_parent.id;
+  const out = originalsFrom(ids, parents, own);
   const types = Object.fromEntries(own.map((g) => [String(g.id), { gameType: gameTypeOf(g), baseGame: baseGameOf(g) }]));
   return { originals: out, types };
 }
+
+/** Los juegos que tienen como versión (rehecho, remasterizado, port o ampliado) alguno de estos (`1,2,3`). */
+const versionParents = (list: string) =>
+  igdb<IgdbVersionParent[]>(
+    "games",
+    `fields remakes,remasters,ports,expanded_games; where remakes = (${list}) | remasters = (${list}) | ports = (${list}) | expanded_games = (${list}); limit 500;`,
+  );
 
 /** Qué es cada juego de IGDB y de cuál, por su número: para completar el tipo de los que ya tienes. */
 export async function typesByIgdbIds(ids: number[]): Promise<Record<string, { gameType: GameType | null; baseGame: string | null }>> {
@@ -196,8 +194,9 @@ export async function typesByIgdbIds(ids: number[]): Promise<Record<string, { ga
 }
 
 /**
- * Los juegos de una serie de IGDB, por su nombre: los principales, rehechos y remasterizados (sin ediciones ni
- * contenidos descargables), por fecha. Si IGDB no acepta el filtro de tipo, se piden todos.
+ * Los juegos de una serie de IGDB, por su nombre: los principales, rehechos, remasterizados, ampliados y ports (sin
+ * ediciones ni contenidos descargables), por fecha, y de cuál de ellos es versión cada uno (`versionOf`, 0 si de
+ * ninguno), para plegarlos. Si IGDB no acepta el filtro de tipo, se piden todos; si no da las versiones, van sin ellas.
  */
 export async function gamesOfSeries(name: string): Promise<CatalogGame[]> {
   const quoted = name.replace(/\\/g, "").replace(/"/g, '\\"');
@@ -206,9 +205,12 @@ export async function gamesOfSeries(name: string): Promise<CatalogGame[]> {
   const ids = (series?.games ?? []).slice(0, 100);
   if (!ids.length) return [];
   const where = `where id = (${ids.join(",")}) & version_parent = null`;
-  const games = await fetchCatalogGames((fields) => `fields ${fields}; ${where} & game_type = (0,8,9); limit ${ids.length};`).catch(() =>
+  const games = await fetchCatalogGames((fields) => `fields ${fields}; ${where} & game_type = (0,8,9,10,11); limit ${ids.length};`).catch(() =>
     fetchCatalogGames((fields) => `fields ${fields}; ${where}; limit ${ids.length};`),
   );
+  const listed = games.map((g) => g.igdbId);
+  const originals = listed.length ? await versionParents(listed.join(",")).then((parents) => originalsFrom(listed, parents, [])).catch(() => null) : null;
+  if (originals) for (const g of games) g.versionOf = originals[String(g.igdbId)] ?? 0;
   return games.sort((a, b) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999"));
 }
 
