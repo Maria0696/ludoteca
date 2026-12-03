@@ -88,6 +88,7 @@ export const GAME_TYPES = [
   "expanded",
   "port",
   "adaptation",
+  "spinoff",
   "edition",
   "episode",
   "season",
