@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { PriceRecord, WishItem } from "../../src/lib/model";
 import { isGoneStatus, notificationFor, planAlerts } from "../../src/lib/offer-push";
-import { ESHOP, STEAM } from "../../src/lib/price-watch";
+import { EPIC, ESHOP, STEAM, UBISOFT } from "../../src/lib/price-watch";
 import { bellState, pushStatusFrom } from "../../src/lib/push-client";
 import { openApp, seedDemo } from "./helpers";
 
@@ -98,6 +98,23 @@ test("planAlerts: un deseo con las dos tiendas por debajo se avisa una vez, con 
   expect(res.notify[0].record).toMatchObject({ store: STEAM, amount: 14.99 });
 });
 
+test("planAlerts: un deseo de PC enlazado con IsThereAnyDeal avisa con la más barata de Epic y Ubisoft", () => {
+  const ITAD = "018d937f-33f0-7200-80fc-87f769196c84";
+  const w = wish({ platform: "PC", eshopNsuid: null, itadId: ITAD });
+  const res = planAlerts(
+    [w],
+    { itad: { [ITAD]: { [EPIC]: { amount: 12.49, regular: 24.99, until: "2026-12-04T16:00:00Z" }, [UBISOFT]: { amount: 19.99, regular: 24.99, until: null } } } },
+    today,
+    id,
+  );
+  expect(res.changes[0].prices.map((p) => p.store)).toEqual([EPIC, UBISOFT]);
+  expect(res.notify).toHaveLength(1);
+  expect(res.notify[0].record).toMatchObject({ store: EPIC, amount: 12.49, until: "2026-12-04T16:00:00Z" });
+  expect(notificationFor(res.notify, now)!.title).toMatch(/^Hades II: 12,49\s€ en Epic Games$/);
+  // Si IsThereAnyDeal no respondió (no viene `itad`), no se apunta nada.
+  expect(planAlerts([w], {}, today, id).changes).toHaveLength(0);
+});
+
 test("notificationFor: uno, con su tienda, su descuento y hasta cuándo", () => {
   const w = wish();
   const one = notificationFor([{ wish: w, record: seen(19.99) }], now)!;
@@ -165,7 +182,7 @@ test("la campana de Deseos dice si los avisos están activados y, si no se puede
 test("en modo local, Deseos no ofrece avisos, y los precios se miran con un botón de icono", async ({ page }) => {
   await seedDemo(page);
   await openApp(page, "/deseos");
-  await expect(page.getByText("Precios del eShop y Steam")).toBeVisible();
+  await expect(page.getByText("Precios del eShop, Steam, Epic y Ubisoft")).toBeVisible();
   await expect(page.getByText("Avisos de ofertas")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Avisos/ })).toHaveCount(0);
   // Sin enlaces subrayados en la cabecera: «Mirar ahora» es un botón callado con su icono.

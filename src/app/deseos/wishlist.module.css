@@ -189,6 +189,21 @@
   width: 15px;
   height: 15px;
 }
+/* De dónde salen los precios de Epic y Ubisoft: una nota callada al pie de la lista. */
+.credit {
+  margin-top: 12px;
+  color: var(--muted);
+  font-family: var(--font-term);
+  font-size: var(--size-note);
+}
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.credit a:hover {
+  color: var(--white);
+}
 /* «hace 2 h · Mirar ahora» no se separa: en el móvil baja entero a la línea siguiente. */
 .nowrap {
   white-space: nowrap;

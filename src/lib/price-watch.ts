@@ -1,13 +1,19 @@
 import { type PriceRecord, type WishItem, normalizeTitle } from "./model";
 
 /*
- * Precios de la lista de deseos que la app mira sola: el eShop de Nintendo España y la tienda de Steam. Aquí, la parte
- * sin red: con qué producto del eShop enlazar un deseo, qué precios apuntar en su historial, si está en oferta y qué
- * avisos salen en Inicio. Las consultas a las tiendas están en store-prices.ts (servidor).
+ * Precios de la lista de deseos que la app mira sola: el eShop de Nintendo España, la tienda de Steam y, a través de
+ * IsThereAnyDeal, Epic Games y Ubisoft. Aquí, la parte sin red: con qué producto enlazar un deseo, qué precios apuntar
+ * en su historial, si está en oferta y qué avisos salen en Inicio. Las consultas a las tiendas están en store-prices.ts
+ * (servidor).
  */
 
 export const ESHOP = "Nintendo eShop";
 export const STEAM = "Steam";
+/** Con los mismos nombres que las tiendas de las copias de PC (PC_STORES, en filters.ts). */
+export const EPIC = "Epic Games";
+export const UBISOFT = "Ubisoft";
+/** Las tiendas que se miran en IsThereAnyDeal, por su número allí. */
+export const ITAD_SHOPS: Record<number, string> = { 16: EPIC, 62: UBISOFT };
 
 /** Lo que dice una tienda de un juego ahora: lo que cuesta, lo que costaría sin rebaja y hasta cuándo (si lo dice). */
 export type Quote = { amount: number; regular: number; until: string | null };
@@ -16,6 +22,25 @@ export type EshopCandidate = { nsuid: string; title: string; platform: string; a
 /** Un juego de la tienda de Steam que podría ser el deseo, con su precio de ahora (sin precio, si es gratuito). */
 export type SteamCandidate = { appId: number; title: string; amount: number | null };
 export type Offer = { store: string; amount: number; regular: number; percent: number; until: string | null };
+/**
+ * Lo que dijo cada tienda: el eShop por código, Steam por número y las de IsThereAnyDeal por juego (su id allí) y
+ * tienda. Si falta una, es que no respondió o no se le preguntó: sus deseos no se tocan.
+ */
+export type StorePrices = { eshop?: Record<string, Quote>; steam?: Record<string, Quote>; itad?: Record<string, Record<string, Quote>> };
+/** Con qué está enlazado un deseo en cada tienda. */
+export type StoreLinks = { eshopNsuid?: string | null; steamAppId?: number | null; itadId?: string | null };
+
+/** Los precios de ahora de un deseo, tienda a tienda, según con qué esté enlazado. */
+export function quotesFor(link: StoreLinks, prices: StorePrices): { store: string; quote: Quote }[] {
+  const eshop = link.eshopNsuid ? prices.eshop?.[link.eshopNsuid] : undefined;
+  const steam = link.steamAppId ? prices.steam?.[String(link.steamAppId)] : undefined;
+  const itad = link.itadId ? prices.itad?.[link.itadId] : undefined;
+  return [
+    ...(eshop ? [{ store: ESHOP, quote: eshop }] : []),
+    ...(steam ? [{ store: STEAM, quote: steam }] : []),
+    ...Object.entries(itad ?? {}).map(([store, quote]) => ({ store, quote })),
+  ];
+}
 
 /** Las consolas del eShop en las que vale un deseo de cada plataforma: Switch 2 también juega a lo de Switch. */
 export const ESHOP_SYSTEMS: Record<string, string[]> = {
@@ -31,7 +56,7 @@ function daysBetween(from: Date, to: Date): number {
   return Math.max(0, Math.round(day(to) - day(from)));
 }
 
-/** Días que vale un precio de Steam sin fecha de fin: pasado eso, la oferta puede haber acabado. */
+/** Días que vale un precio sin fecha de fin (Steam no la dice): pasado eso, la oferta puede haber acabado. */
 const STEAM_FRESH_DAYS = 2;
 
 /**
@@ -77,11 +102,12 @@ export function newPriceRecords(wish: WishItem, quotes: { store: string; quote: 
 
 /**
  * La oferta de ahora de un deseo, si la hay: en cada tienda vigilada, su último precio, si está rebajado y sigue vigente
- * (en el eShop, hasta su fecha de fin; en Steam, que no la dice, si se vio hace menos de 2 días). Con varias, la más barata.
+ * (hasta su fecha de fin, si la tienda la dice; si no, como en Steam, si se vio hace menos de 2 días). Con varias, la
+ * más barata.
  */
 export function currentOffer(wish: WishItem, now: Date): Offer | null {
   let best: Offer | null = null;
-  for (const store of [ESHOP, STEAM]) {
+  for (const store of [ESHOP, STEAM, EPIC, UBISOFT]) {
     const p = lastOf(wish, store);
     if (!p || p.regular == null || p.regular <= p.amount) continue;
     const valid = p.until ? new Date(p.until).getTime() > now.getTime() : daysBetween(new Date(`${p.date}T12:00:00`), now) < STEAM_FRESH_DAYS;

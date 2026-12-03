@@ -1,10 +1,13 @@
-import { ESHOP_SYSTEMS, type EshopCandidate, type Quote, type SteamCandidate } from "./price-watch";
+import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_SHOPS, type Quote, type SteamCandidate } from "./price-watch";
 
 /*
  * Consultas a las tiendas, desde el servidor (el navegador no puede preguntarles directamente). Todo en euros y en
- * España. Ninguna necesita clave:
+ * España:
  * - eShop de Nintendo: el catálogo de Nintendo Europa y su precio por código (no son oficiales: los usa la comunidad).
  * - Steam: el precio de cada juego en su tienda.
+ * - Epic Games y Ubisoft, que no dejan preguntar sus precios: a través de IsThereAnyDeal (api.isthereanydeal.com), con
+ *   la clave ITAD_API_KEY. Sus condiciones permiten el uso personal y piden no cambiar los precios.
+ * Solo IsThereAnyDeal necesita clave.
  */
 
 const ESHOP_SEARCH = "https://searching.nintendo-europe.com/es/select";
@@ -72,8 +75,43 @@ export function parseEshopSearch(json: unknown, platform: string): EshopCandidat
   });
 }
 
-async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
+type ItadAmount = { amount?: number; currency?: string };
+type ItadDeal = { shop?: { id?: number }; price?: ItadAmount; regular?: ItadAmount; expiry?: string | null };
+
+/**
+ * Precios de IsThereAnyDeal por juego (su id allí) y tienda, solo de Epic Games y Ubisoft y en euros. Si una tienda
+ * aparece varias veces, el precio más barato. Los juegos que no están en ninguna de las dos no vuelven.
+ */
+export function parseItadPrices(json: unknown): Record<string, Record<string, Quote>> {
+  const out: Record<string, Record<string, Quote>> = {};
+  for (const game of Array.isArray(json) ? (json as { id?: string; deals?: ItadDeal[] }[]) : []) {
+    if (typeof game?.id !== "string") continue;
+    for (const deal of game.deals ?? []) {
+      const store = deal.shop?.id != null ? ITAD_SHOPS[deal.shop.id] : undefined;
+      const amount = deal.price?.amount;
+      const regular = deal.regular?.amount;
+      if (!store || deal.price?.currency !== "EUR" || deal.regular?.currency !== "EUR" || typeof amount !== "number" || typeof regular !== "number") continue;
+      const prices = (out[game.id] ??= {});
+      if (!prices[store] || amount < prices[store].amount) prices[store] = { amount, regular, until: deal.expiry ?? null };
+    }
+  }
+  return out;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Del buscador de IsThereAnyDeal por códigos de tienda o por títulos, los que ha encontrado: `{ lo pedido: id }`. */
+export function parseItadLookup(json: unknown): Record<string, string> {
+  return Object.fromEntries(Object.entries((json ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && UUID.test(e[1])));
+}
+
+async function getJson(url: string, init?: { body: unknown; headers?: Record<string, string> }): Promise<unknown> {
+  const res = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+    ...(init ? { method: "POST", body: JSON.stringify(init.body) } : {}),
+    headers: { Accept: "application/json", ...(init ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+  });
   if (!res.ok) throw new Error(`La tienda respondió ${res.status}.`);
   return res.json();
 }
@@ -98,6 +136,40 @@ export async function fetchSteamPrices(appIds: number[]): Promise<Record<string,
     Object.assign(out, parseSteamPrices(await getJson(`${STEAM_PRICE}?appids=${part.join(",")}&cc=es&filters=price_overview`)));
   }
   return out;
+}
+
+const ITAD = "https://api.isthereanydeal.com";
+/** El número de Steam en IsThereAnyDeal. */
+const ITAD_STEAM = 61;
+/** IsThereAnyDeal da hasta 200 precios por consulta. */
+const ITAD_BATCH = 200;
+
+/** La clave de IsThereAnyDeal, si está puesta. Sin ella no se pregunta allí nada (ni siquiera lo que no la pide). */
+export const itadKey = () => process.env.ITAD_API_KEY || null;
+
+/** Precios de ahora en Epic Games y Ubisoft (España, en euros) por juego de IsThereAnyDeal. */
+export async function fetchItadPrices(ids: string[], key: string): Promise<Record<string, Record<string, Quote>>> {
+  const out: Record<string, Record<string, Quote>> = {};
+  const shops = Object.keys(ITAD_SHOPS).join(",");
+  for (const part of batches([...new Set(ids)], ITAD_BATCH)) {
+    Object.assign(out, parseItadPrices(await getJson(`${ITAD}/games/prices/v3?country=ES&shops=${shops}`, { body: part, headers: { "ITAD-API-Key": key } })));
+  }
+  return out;
+}
+
+/**
+ * Los juegos de IsThereAnyDeal que corresponden a estos números de Steam y a estos títulos (solo los títulos que
+ * coinciden tal cual, con algún retoque suyo). Lo que no encuentra no vuelve.
+ */
+export async function lookupItad(steam: number[], titles: string[], key: string): Promise<{ steam: Record<string, string>; titles: Record<string, string> }> {
+  const headers = { "ITAD-API-Key": key };
+  const [bySteam, byTitle] = await Promise.all([
+    Promise.all(batches([...new Set(steam)], ITAD_BATCH).map((part) => getJson(`${ITAD}/lookup/id/shop/${ITAD_STEAM}/v1`, { body: part.map((id) => `app/${id}`), headers }))),
+    Promise.all(batches([...new Set(titles)], ITAD_BATCH).map((part) => getJson(`${ITAD}/lookup/id/title/v1`, { body: part, headers }))),
+  ]);
+  const steamOut: Record<string, string> = {};
+  for (const [app, id] of Object.entries(Object.assign({}, ...bySteam.map(parseItadLookup)) as Record<string, string>)) steamOut[app.replace(/^app\//, "")] = id;
+  return { steam: steamOut, titles: Object.assign({}, ...byTitle.map(parseItadLookup)) };
 }
 
 /** Productos del eShop que podrían ser este título en esta plataforma, con su precio de ahora para poder elegir. */

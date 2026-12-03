@@ -81,6 +81,17 @@ test("sin sesión, las rutas de Steam responden 401", async ({ request }) => {
   }
 });
 
+test("sin sesión, las rutas de precios responden 401 (tampoco se puede usar la clave de IsThereAnyDeal)", async ({ request }) => {
+  for (const [path, data] of [
+    ["/api/precios", { itad: [] }],
+    ["/api/precios/itad", { titles: ["Hades"] }],
+  ] as const) {
+    const res = await request.post(path, { data });
+    expect(res.status()).toBe(401);
+    expect(await res.json()).toMatchObject({ ok: false, reason: "no-autorizado" });
+  }
+});
+
 test("sin sesión, nadie puede mandar avisos de errores", async ({ request }) => {
   const res = await request.post("/api/errores", { data: { kind: "navegador", name: "Error", message: "Intruso", path: "/" } });
   expect(res.status()).toBe(401);

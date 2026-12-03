@@ -1,6 +1,6 @@
 import { formatMoney } from "./format";
 import type { PriceRecord, WishItem } from "./model";
-import { ESHOP, type Quote, STEAM, newPriceRecords, storeIn, untilLabel } from "./price-watch";
+import { type StorePrices, newPriceRecords, quotesFor, storeIn, untilLabel } from "./price-watch";
 
 /*
  * Notificaciones de ofertas: la parte sin red. Con los precios de ahora de los deseos vigilados, qué precios apuntar
@@ -8,8 +8,6 @@ import { ESHOP, type Quote, STEAM, newPriceRecords, storeIn, untilLabel } from "
  * dos veces al día (ver docs/superpowers/specs/2026-11-27-avisos-ofertas-design.md). Sin React ni servidor.
  */
 
-/** Lo que dijo cada tienda, por código. Si una tienda falta, es que no respondió: sus deseos no se tocan. */
-export type StorePrices = { eshop?: Record<string, Quote>; steam?: Record<string, Quote> };
 /** Un deseo del que avisar y el precio nuevo que lo ha puesto en su objetivo. */
 export type AlertItem = { wish: WishItem; record: PriceRecord };
 /** Lo que enseña la notificación y a dónde lleva al tocarla. */
@@ -46,11 +44,7 @@ export function planAlerts(
   const changes: { id: string; prices: PriceRecord[] }[] = [];
   const notify: AlertItem[] = [];
   for (const wish of wishes) {
-    const quotes = [
-      ...(wish.eshopNsuid && prices.eshop?.[wish.eshopNsuid] ? [{ store: ESHOP, quote: prices.eshop[wish.eshopNsuid] }] : []),
-      ...(wish.steamAppId && prices.steam?.[String(wish.steamAppId)] ? [{ store: STEAM, quote: prices.steam[String(wish.steamAppId)] }] : []),
-    ];
-    const records = newPriceRecords(wish, quotes, today, id);
+    const records = newPriceRecords(wish, quotesFor(wish, prices), today, id);
     if (!records.length) continue;
     changes.push({ id: wish.id, prices: [...wish.prices, ...records] });
     const target = wish.targetPrice;

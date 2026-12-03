@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { Quote } from "@/lib/price-watch";
-import { fetchEshopPrices, fetchSteamPrices } from "@/lib/store-prices";
+import { fetchEshopPrices, fetchItadPrices, fetchSteamPrices, itadKey } from "@/lib/store-prices";
 import { authorizeRequest } from "@/lib/supabase/server";
 
 /*
- * Precios de ahora de los deseos enlazados: `{ eshop: códigos, steam: números }` → lo que cuesta cada uno en el eShop
- * de Nintendo España y en Steam. Si una tienda no responde, vuelve sin ella y lo dice en `failed`.
+ * Precios de ahora de los deseos enlazados: `{ eshop: códigos, steam: números, itad: ids }` → lo que cuesta cada uno en
+ * el eShop de Nintendo España, en Steam y (por IsThereAnyDeal, si está su clave) en Epic Games y Ubisoft. Si una tienda
+ * no responde, vuelve sin ella y lo dice en `failed`.
  */
 
 const body = z.object({
   eshop: z.array(z.string().regex(/^\d{14}$/)).max(500).default([]),
   steam: z.array(z.number().int().positive()).max(500).default([]),
+  itad: z.array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)).max(500).default([]),
 });
 
 export async function POST(request: Request) {
@@ -20,9 +21,10 @@ export async function POST(request: Request) {
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ ok: false, reason: "mal-pedido", message: "La lista de juegos no es válida." }, { status: 400 });
 
-  const { eshop, steam } = parsed.data;
+  const { eshop, steam, itad } = parsed.data;
+  const key = itadKey();
   const failed: string[] = [];
-  const ask = async (store: string, ids: unknown[], fetcher: () => Promise<Record<string, Quote>>) => {
+  const ask = async <T,>(store: string, ids: unknown[], fetcher: () => Promise<Record<string, T>>) => {
     if (!ids.length) return {};
     try {
       return await fetcher();
@@ -31,6 +33,11 @@ export async function POST(request: Request) {
       return {};
     }
   };
-  const [eshopPrices, steamPrices] = await Promise.all([ask("eshop", eshop, () => fetchEshopPrices(eshop)), ask("steam", steam, () => fetchSteamPrices(steam))]);
-  return NextResponse.json({ ok: true, eshop: eshopPrices, steam: steamPrices, failed });
+  const [eshopPrices, steamPrices, itadPrices] = await Promise.all([
+    ask("eshop", eshop, () => fetchEshopPrices(eshop)),
+    ask("steam", steam, () => fetchSteamPrices(steam)),
+    // Sin la clave de IsThereAnyDeal, Epic y Ubisoft no se miran (no es un fallo: no están configuradas).
+    ask("itad", key ? itad : [], () => fetchItadPrices(itad, key!)),
+  ]);
+  return NextResponse.json({ ok: true, eshop: eshopPrices, steam: steamPrices, itad: itadPrices, failed });
 }
