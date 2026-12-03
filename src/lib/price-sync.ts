@@ -30,7 +30,7 @@ const EVERY_MS = 6 * 60 * 60 * 1000;
 
 type UpdateWish = (id: string, patch: Partial<WishItem>) => void;
 type Links = Map<string, { eshop: string | null; steam: number | null; itad: string | null }>;
-export type SyncResult = { linkedEshop: number; linkedSteam: number; pending: number; updated: number; failed: boolean };
+export type SyncResult = { linkedEshop: number; linkedSteam: number; pending: number; updated: number; failed: boolean; itadOff?: boolean };
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -55,13 +55,13 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
 }
 
 /** Pide los precios de ahora de estos deseos y apunta los que hayan cambiado. */
-async function refreshPrices(wishes: WishItem[], links: Links, updateWish: UpdateWish): Promise<{ updated: number; failed: boolean }> {
+async function refreshPrices(wishes: WishItem[], links: Links, updateWish: UpdateWish): Promise<{ updated: number; failed: boolean; itadOff?: boolean }> {
   const linked = wishes.filter((w) => links.get(w.id)?.eshop || links.get(w.id)?.steam || links.get(w.id)?.itad);
   const eshop = [...new Set(linked.flatMap((w) => links.get(w.id)?.eshop ?? []))];
   const steam = [...new Set(linked.flatMap((w) => links.get(w.id)?.steam ?? []))];
   const itad = [...new Set(linked.flatMap((w) => links.get(w.id)?.itad ?? []))];
   if (!eshop.length && !steam.length && !itad.length) return { updated: 0, failed: false };
-  const res = await call<StorePrices & { ok: boolean; failed?: string[] }>("/api/precios", { eshop, steam, itad });
+  const res = await call<StorePrices & { ok: boolean; failed?: string[]; itadOff?: boolean }>("/api/precios", { eshop, steam, itad });
   if (!res.ok) return { updated: 0, failed: true };
   const today = todayIso();
   let updated = 0;
@@ -73,7 +73,7 @@ async function refreshPrices(wishes: WishItem[], links: Links, updateWish: Updat
       updated++;
     }
   }
-  return { updated, failed: Boolean(res.failed?.length) };
+  return { updated, failed: Boolean(res.failed?.length), itadOff: Boolean(res.itadOff) };
 }
 
 async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean): Promise<SyncResult> {
@@ -144,7 +144,8 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
           }
           tried[`itad:${w.id}`] = today;
         }
-      } else if (res.reason !== "no-configurado") result.failed = true;
+      } else if (res.reason === "no-configurado") result.itadOff = true;
+      else result.failed = true;
     } catch {
       result.failed = true;
     }
@@ -175,6 +176,7 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
     const prices = await refreshPrices(own, links, updateWish);
     result.updated = prices.updated;
     result.failed ||= prices.failed;
+    result.itadOff ||= prices.itadOff;
   } catch {
     result.failed = true;
   }
