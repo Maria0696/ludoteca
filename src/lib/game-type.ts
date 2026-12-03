@@ -11,6 +11,8 @@ export const GAME_TYPE_LABEL: Record<GameType, string> = {
   remaster: "Remaster",
   expanded: "Versión ampliada",
   port: "Port",
+  adaptation: "Adaptación",
+  spinoff: "Spin-off",
   edition: "Edición",
   episode: "Episodio",
   season: "Temporada",
