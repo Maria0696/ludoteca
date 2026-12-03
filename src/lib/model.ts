@@ -87,6 +87,7 @@ export const GAME_TYPES = [
   "remaster",
   "expanded",
   "port",
+  "adaptation",
   "edition",
   "episode",
   "season",
