@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, DownloadCloud, GripVertical, Hash, Heart, Pencil, Plus, Puzzle, Search, SearchCheck, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, DownloadCloud, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -38,8 +38,9 @@ import {
   storyGroups,
 } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
-import { foldVersions } from "@/lib/versions";
+import { foldVersions, suggestJoins } from "@/lib/versions";
 import { IgdbSearch } from "./IgdbSearch";
+import { JoinVersions, type VersionChange } from "./JoinVersions";
 import { useSagaCleanup } from "./useSagaCleanup";
 import { useVersionLinks } from "./useVersionLinks";
 import styles from "./sagas.module.css";
@@ -84,6 +85,7 @@ export function SagasView() {
   const [creating, setCreating] = useState<{ name: string; picks: CatalogGame[] } | null>(null);
   const [finding, setFinding] = useState(false);
   const [bringing, setBringing] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [again, setAgain] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [order, setOrder] = useLocalChoice<StoryOrder>("ludoteca:orden-saga", "lanzamiento", ["lanzamiento", "historia"]);
@@ -280,6 +282,23 @@ export function SagasView() {
     toast(`«${g.title}» quitado de la saga`, { action: { label: "Deshacer", onClick: () => actions.updateGames([{ id: g.id, patch: { sagaHidden: false } }]) } });
   }
 
+  /** Pone de qué juego es versión cada parada. */
+  function setVersions(changes: VersionChange[]) {
+    const patch = (kind: Stop["kind"]) => changes.filter((c) => c.stop.kind === kind).map((c) => ({ id: c.stop.id, patch: { versionOf: c.versionOf } }));
+    if (patch("juego").length) actions.updateGames(patch("juego"));
+    if (patch("falta").length) actions.updateExtras(patch("falta"));
+  }
+
+  /** «Juntar versiones»: las junta y deja deshacerlo. */
+  function joinVersions(changes: VersionChange[]) {
+    if (!changes.length) return;
+    const before = changes.map(({ stop }) => ({ stop, versionOf: infoOf(stop).versionOf ?? 0 }));
+    setVersions(changes);
+    const original = [...library.games, ...library.extras].find((x) => x.igdbId === changes[0].versionOf)?.title;
+    const said = changes.length === 1 && original ? `«${infoOf(changes[0].stop).title}» dentro de «${original}»` : count(changes.length, "versión juntada", "versiones juntadas");
+    toast(said, { action: { label: "Deshacer", onClick: () => setVersions(before) } });
+  }
+
   function savePlacements(placements: Placement[]) {
     actions.updateGames(placements.filter((p) => p.kind === "juego").map((p) => ({ id: p.id, patch: { sagaOrder: p.sagaOrder } })));
     actions.updateExtras(placements.filter((p) => p.kind === "falta").map((p) => ({ id: p.id, patch: { sagaOrder: p.sagaOrder } })));
@@ -416,6 +435,7 @@ export function SagasView() {
               onRemove={() => removeStory(open)}
               onAdd={() => setAdding(open.name)}
               onFindMissing={() => void findMissing(open)}
+              onJoinVersions={() => setJoining(true)}
               finding={finding}
               onWish={(x) => {
                 actions.addWish({ title: x.title, coverUrl: x.coverUrl ?? null, igdbId: x.igdbId ?? null });
@@ -553,6 +573,8 @@ export function SagasView() {
           </div>
         )}
       </Dialog>
+
+      {joining && open && <JoinVersions story={open} onJoin={joinVersions} onClose={() => setJoining(false)} />}
 
       <Dialog
         open={creating !== null}
@@ -692,6 +714,7 @@ function StoryMap({
   onRename,
   onAdd,
   onFindMissing,
+  onJoinVersions,
   finding,
   onWish,
   onUnwish,
@@ -711,6 +734,7 @@ function StoryMap({
   onRename: (name: string) => void;
   onAdd: () => void;
   onFindMissing: () => void;
+  onJoinVersions: () => void;
   finding: boolean;
   onWish: (x: SagaExtra) => void;
   /** Lo quita de deseos (con «Deshacer»). */
@@ -722,6 +746,7 @@ function StoryMap({
 }) {
   const groups = storyGroups(story, order, showExtras);
   const marks = groupMarks(groups);
+  const suggested = suggestJoins([...story.games, ...story.extras]).length;
   const next = nextInGroups(storyGroups(story, order));
   const [options, setOptions] = useState<string | null>(null);
   // A qué parada se puede unir una como versión: las que tienen número de IGDB.
@@ -1033,6 +1058,10 @@ function StoryMap({
           <button type="button" className="btn btn-sm btn-quiet" disabled={finding} onClick={onFindMissing}>
             <SearchCheck aria-hidden />
             {finding ? "Buscando…" : "Buscar los que faltan"}
+          </button>
+          <button type="button" className="btn btn-sm btn-quiet" onClick={onJoinVersions}>
+            <Layers aria-hidden />
+            {suggested ? `Juntar versiones (${suggested} ${suggested === 1 ? "sugerencia" : "sugerencias"})` : "Juntar versiones"}
           </button>
           {!confirming && (
             <button type="button" className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>

@@ -715,3 +715,46 @@ test("nueva saga: «Traer la serie de IGDB» pone un juego por fila, y de lo que
   await dialog.getByRole("button", { name: "Crear saga" }).click();
   await expect(stopsOf(page)).toHaveCount(2);
 });
+
+test("«Juntar versiones»: las sugeridas de golpe, las demás a mano, y se puede deshacer", async ({ page }) => {
+  await seedDemo(page);
+  const own = { versionOf: 0, gameType: "main" as const };
+  await seed(
+    page,
+    {
+      Hades: { ...own, title: "Rayman", saga: "Rayman", igdbId: 10, releaseDate: "1995-09-01" },
+      Celeste: { ...own, title: "Rayman 2", saga: "Rayman", igdbId: 20, releaseDate: "1999-10-29" },
+    },
+    {
+      extras: [
+        extra({ ...own, saga: "Rayman", title: "Rayman Gold", igdbId: 11, releaseDate: "1997-01-01" }),
+        extra({ ...own, saga: "Rayman", title: "Rayman DS", igdbId: 21, releaseDate: "2005-03-24" }),
+      ],
+    },
+  );
+  await openApp(page, "/sagas?saga=Rayman");
+  await expect(stopsOf(page)).toHaveCount(4);
+  await page.getByRole("button", { name: "Juntar versiones (1 sugerencia)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Juntar versiones de «Rayman»" });
+  await expect(dialog.getByRole("checkbox", { name: "Rayman Gold → dentro de Rayman" })).toBeChecked();
+  await dialog.getByRole("button", { name: "Juntar las marcadas" }).click();
+  await expect(stopsOf(page)).toHaveCount(3);
+  await expect(dialog.getByRole("button", { name: "Juntar las marcadas" })).toHaveCount(0);
+
+  // A mano: Rayman DS es Rayman 2 (el principal, por defecto, el más antiguo).
+  const list = dialog.getByRole("list", { name: "Paradas de la saga" });
+  await list.getByRole("checkbox", { name: /^Rayman DS/ }).check();
+  await list.getByRole("checkbox", { name: /^Rayman 2/ }).check();
+  await expect(dialog.getByRole("combobox", { name: "Juego principal" })).toHaveValue(/.+/);
+  await expect(dialog.getByRole("combobox", { name: "Juego principal" }).locator("option:checked")).toHaveText("Rayman 2");
+  await dialog.getByRole("button", { name: "Juntar 2" }).click();
+  await dialog.getByRole("button", { name: "Listo" }).click();
+  await expect(stopsOf(page)).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman 2»" })).toContainText("Rayman DS");
+
+  await toastUndo(page, "«Rayman DS» dentro de «Rayman 2»");
+  await expect(stopsOf(page)).toHaveCount(3);
+  await reloadApp(page);
+  await expect(stopsOf(page)).toHaveCount(3);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+});

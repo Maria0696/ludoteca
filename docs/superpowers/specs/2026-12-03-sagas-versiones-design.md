@@ -1,6 +1,6 @@
 # Sagas: cada juego una vez, con sus versiones dentro
 
-Fecha: 03/12/2026 · Estado: pendiente de aprobación
+Fecha: 03/12/2026 · Estado: aprobado (en «Juntar versiones», la forma B de la demo: un cuadro aparte)
 
 ## Por qué
 
