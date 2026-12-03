@@ -667,3 +667,51 @@ test("buscar los que faltan en una saga con muchas versiones: una fila por juego
   await expect(stopsOf(page).filter({ hasText: "Rayman Origins" })).toHaveCount(1);
   await expect(stopsOf(page).filter({ hasText: "Revolution" })).toHaveCount(0);
 });
+
+test("la búsqueda pliega las ediciones de un juego, y se puede elegir una en concreto", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { saga: "Prueba" }, Celeste: { saga: "Prueba" } });
+  await page.route("**/api/catalogo?*", (route) =>
+    route.fulfill({ json: { ok: true, results: [catalogGame(1, "Rayman", "1995-09-01"), catalogGame(3, "Rayman Gold", "1997-01-01"), catalogGame(4, "Rayman Forever", "1998-01-01")] } }),
+  );
+  await openApp(page, "/sagas?saga=Prueba");
+  await page.getByRole("button", { name: "Añadir a la saga" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Añadir a «Prueba»/ });
+  await dialog.getByRole("searchbox", { name: "Buscar en IGDB" }).fill("rayman");
+  await expect(dialog.getByRole("button", { name: /^Rayman/ })).toHaveCount(1);
+  await dialog.getByRole("button", { name: "+2 versiones de «Rayman»" }).click();
+  await expect(dialog.getByRole("list", { name: "Versiones de «Rayman»" }).getByRole("button")).toHaveCount(2);
+  await dialog.getByRole("button", { name: /^Rayman Forever/ }).click();
+  await expect(stopsOf(page).filter({ hasText: "Rayman Forever" })).toContainText("No lo tienes");
+});
+
+test("nueva saga: «Traer la serie de IGDB» pone un juego por fila, y de lo que tienes, tu versión", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { title: "Rayman Forever", igdbId: 4, releaseDate: "1998-01-01" } });
+  await page.route("**/api/catalogo/serie", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        games: [
+          { ...catalogGame(1, "Rayman", "1995-09-01"), versionOf: 0 },
+          { ...catalogGame(4, "Rayman Forever", "1998-01-01"), versionOf: 0 },
+          { ...catalogGame(2, "Rayman 2", "1999-10-29"), versionOf: 0 },
+          { ...catalogGame(5, "Rayman 2 Revolution", "2000-12-01"), versionOf: 2 },
+        ],
+      },
+    }),
+  );
+  await openApp(page, "/sagas");
+  await page.getByRole("button", { name: "Nueva saga" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nueva saga" });
+  const bring = dialog.getByRole("button", { name: "Traer la serie de IGDB" });
+  await expect(bring).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "Nombre de la saga" }).fill("Rayman");
+  await bring.click();
+  const picks = dialog.getByRole("listitem");
+  await expect(picks).toHaveCount(2);
+  await expect(picks.nth(0)).toHaveText(/^Rayman Forever$/);
+  await expect(picks.nth(1)).toHaveText(/^Rayman 2 · No lo tienes$/);
+  await dialog.getByRole("button", { name: "Crear saga" }).click();
+  await expect(stopsOf(page)).toHaveCount(2);
+});

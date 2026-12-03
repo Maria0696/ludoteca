@@ -514,6 +514,24 @@
 .result:focus-visible {
   background: var(--hover);
 }
+.moreVersions {
+  margin: 0 0 6px 54px;
+  padding: 2px 8px;
+  border: 2px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--size-note);
+  cursor: pointer;
+}
+.moreVersions:hover,
+.moreVersions:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+.versionResults {
+  margin-left: 42px;
+}
 .field {
   display: grid;
   gap: 6px;

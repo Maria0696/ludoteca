@@ -38,6 +38,7 @@ import {
   storyGroups,
 } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
+import { foldVersions } from "@/lib/versions";
 import { IgdbSearch } from "./IgdbSearch";
 import { useSagaCleanup } from "./useSagaCleanup";
 import { useVersionLinks } from "./useVersionLinks";
@@ -82,6 +83,7 @@ export function SagasView() {
   const [missing, setMissing] = useState<{ story: string; items: { lead: CatalogGame; versions: CatalogGame[]; add: boolean }[] } | null>(null);
   const [creating, setCreating] = useState<{ name: string; picks: CatalogGame[] } | null>(null);
   const [finding, setFinding] = useState(false);
+  const [bringing, setBringing] = useState(false);
   const [again, setAgain] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [order, setOrder] = useLocalChoice<StoryOrder>("ludoteca:orden-saga", "lanzamiento", ["lanzamiento", "historia"]);
@@ -218,6 +220,26 @@ export function SagasView() {
       toast.error("No se pudo consultar el catálogo.");
     } finally {
       setFinding(false);
+    }
+  }
+
+  /**
+   * Para «Nueva saga»: los juegos de la serie de IGDB con ese nombre, uno por juego (sus ediciones, plegadas). De cada
+   * uno entra la versión que tienes, si tienes alguna; si no, el original. Lo ya elegido no se repite.
+   */
+  async function bringSeries(name: string) {
+    setBringing(true);
+    try {
+      const res = await fetch("/api/catalogo/serie", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const body = (await res.json()) as SeriesGamesResponse;
+      if (!body.ok) return void toast.error(body.message);
+      const found = foldVersions(body.games).map(({ lead, versions }) => [lead, ...versions].find((c) => ownedMatch(c)) ?? lead);
+      if (!found.length) return void toast(`IGDB no tiene una serie llamada «${name}».`);
+      setCreating((c) => c && { ...c, picks: [...c.picks, ...found.filter((p) => !c.picks.some((x) => x.igdbId === p.igdbId))] });
+    } catch {
+      toast.error("No se pudo consultar el catálogo.");
+    } finally {
+      setBringing(false);
     }
   }
 
@@ -566,7 +588,13 @@ export function SagasView() {
               <span>Nombre de la saga</span>
               <input className="input" aria-label="Nombre de la saga" value={creating.name} maxLength={200} onChange={(e) => setCreating({ ...creating, name: e.target.value })} />
             </label>
-            <p className={styles.hint}>Añade al menos dos juegos, tuyos o que no tengas.</p>
+            <div>
+              <button type="button" className="btn btn-sm" disabled={!creating.name.trim() || bringing} onClick={() => void bringSeries(creating.name.trim())}>
+                <SearchCheck aria-hidden />
+                {bringing ? "Buscando…" : "Traer la serie de IGDB"}
+              </button>
+            </div>
+            <p className={styles.hint}>Añade al menos dos juegos, tuyos o que no tengas: trae la serie entera y quita lo que sobre, o búscalos uno a uno.</p>
             {creating.picks.length > 0 && (
               <ul className={styles.picks}>
                 {creating.picks.map((c) => (
