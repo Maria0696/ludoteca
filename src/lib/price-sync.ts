@@ -2,14 +2,24 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { type WishItem, newId, todayIso } from "./model";
-import { ESHOP, type EshopCandidate, type Quote, STEAM, type SteamCandidate, isEshopPlatform, newPriceRecords, pickEshop, pickSteam } from "./price-watch";
+import {
+  type EshopCandidate,
+  type StorePrices,
+  type SteamCandidate,
+  isEshopPlatform,
+  newPriceRecords,
+  pickEshop,
+  pickSteam,
+  quotesFor,
+} from "./price-watch";
 import { useLibrary } from "./store";
 
 /*
- * La app mira sola los precios de la lista de deseos (eShop de Nintendo España y Steam), como mucho cada 6 horas al
- * abrirse, y también al pulsar «Mirar ahora». Primero enlaza los deseos que aún no lo están (Steam por IGDB y, si no,
- * por título; el eShop por título, y si hay dudas, «por elegir») y luego apunta los precios que hayan cambiado. Lo que recuerda
- * (cuándo miró, a quién ya intentó enlazar hoy, quién está por elegir) se queda en este navegador.
+ * La app mira sola los precios de la lista de deseos (eShop de Nintendo España, Steam y, por IsThereAnyDeal, Epic Games
+ * y Ubisoft), como mucho cada 6 horas al abrirse, y también al pulsar «Mirar ahora». Primero enlaza los deseos que aún
+ * no lo están (Steam por IGDB y, si no, por título; el eShop por título, y si hay dudas, «por elegir»; IsThereAnyDeal
+ * por el número de Steam o por título) y luego apunta los precios que hayan cambiado. Lo que recuerda (cuándo miró, a
+ * quién ya intentó enlazar hoy, quién está por elegir) se queda en este navegador.
  */
 
 const LAST_KEY = "ludoteca:precios-mirados";
@@ -19,7 +29,7 @@ const CHANGE_EVENT = "ludoteca:precios-cambiados";
 const EVERY_MS = 6 * 60 * 60 * 1000;
 
 type UpdateWish = (id: string, patch: Partial<WishItem>) => void;
-type Links = Map<string, { eshop: string | null; steam: number | null }>;
+type Links = Map<string, { eshop: string | null; steam: number | null; itad: string | null }>;
 export type SyncResult = { linkedEshop: number; linkedSteam: number; pending: number; updated: number; failed: boolean };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -46,21 +56,18 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
 
 /** Pide los precios de ahora de estos deseos y apunta los que hayan cambiado. */
 async function refreshPrices(wishes: WishItem[], links: Links, updateWish: UpdateWish): Promise<{ updated: number; failed: boolean }> {
-  const linked = wishes.filter((w) => links.get(w.id)?.eshop || links.get(w.id)?.steam);
+  const linked = wishes.filter((w) => links.get(w.id)?.eshop || links.get(w.id)?.steam || links.get(w.id)?.itad);
   const eshop = [...new Set(linked.flatMap((w) => links.get(w.id)?.eshop ?? []))];
   const steam = [...new Set(linked.flatMap((w) => links.get(w.id)?.steam ?? []))];
-  if (!eshop.length && !steam.length) return { updated: 0, failed: false };
-  const res = await call<{ ok: boolean; eshop?: Record<string, Quote>; steam?: Record<string, Quote>; failed?: string[] }>("/api/precios", { eshop, steam });
+  const itad = [...new Set(linked.flatMap((w) => links.get(w.id)?.itad ?? []))];
+  if (!eshop.length && !steam.length && !itad.length) return { updated: 0, failed: false };
+  const res = await call<StorePrices & { ok: boolean; failed?: string[] }>("/api/precios", { eshop, steam, itad });
   if (!res.ok) return { updated: 0, failed: true };
   const today = todayIso();
   let updated = 0;
   for (const w of linked) {
     const link = links.get(w.id)!;
-    const quotes = [
-      ...(link.eshop && res.eshop?.[link.eshop] ? [{ store: ESHOP, quote: res.eshop[link.eshop] }] : []),
-      ...(link.steam && res.steam?.[String(link.steam)] ? [{ store: STEAM, quote: res.steam[String(link.steam)] }] : []),
-    ];
-    const records = newPriceRecords(w, quotes, today, newId);
+    const records = newPriceRecords(w, quotesFor({ eshopNsuid: link.eshop, steamAppId: link.steam, itadId: link.itad }, res), today, newId);
     if (records.length) {
       updateWish(w.id, { prices: [...w.prices, ...records] });
       updated++;
@@ -74,7 +81,7 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
   const tried = readJson<Record<string, string>>(TRIED_KEY, {});
   const pending = new Set(readJson<string[]>(PENDING_KEY, []));
   const own = wishlist.filter((w) => !w.demo);
-  const links: Links = new Map(own.map((w) => [w.id, { eshop: w.eshopNsuid ?? null, steam: w.steamAppId ?? null }]));
+  const links: Links = new Map(own.map((w) => [w.id, { eshop: w.eshopNsuid ?? null, steam: w.steamAppId ?? null, itad: w.itadId ?? null }]));
   // Cada deseo se intenta enlazar una vez al día (salvo al pulsar «Buscar en las tiendas»).
   const due = (kind: string, w: WishItem) => force || tried[`${kind}:${w.id}`] !== today;
   const result: SyncResult = { linkedEshop: 0, linkedSteam: 0, pending: 0, updated: 0, failed: false };
@@ -114,6 +121,30 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
         result.linkedSteam++;
       }
       tried[`steamtitulo:${w.id}`] = today;
+    } catch {
+      result.failed = true;
+    }
+  }
+
+  // Los de PC, con IsThereAnyDeal (para Epic Games y Ubisoft): por su número de Steam, que es lo más seguro, y si no,
+  // por título. Sin la clave de IsThereAnyDeal en el servidor, no se apunta como intentado: se probará otro día.
+  const itadTodo = own.filter((w) => w.platform === "PC" && w.itadId == null && due("itad", w));
+  if (itadTodo.length) {
+    try {
+      const steam = [...new Set(itadTodo.flatMap((w) => links.get(w.id)!.steam ?? []))];
+      const titles = [...new Set(itadTodo.map((w) => w.title))];
+      const res = await call<{ ok: boolean; reason?: string; steam?: Record<string, string>; titles?: Record<string, string> }>("/api/precios/itad", { steam, titles });
+      if (res.ok) {
+        for (const w of itadTodo) {
+          const appId = links.get(w.id)!.steam;
+          const id = (appId != null ? res.steam?.[String(appId)] : undefined) ?? res.titles?.[w.title];
+          if (id) {
+            updateWish(w.id, { itadId: id });
+            links.get(w.id)!.itad = id;
+          }
+          tried[`itad:${w.id}`] = today;
+        }
+      } else if (res.reason !== "no-configurado") result.failed = true;
     } catch {
       result.failed = true;
     }
@@ -185,7 +216,7 @@ export async function steamOptions(title: string): Promise<SteamCandidate[]> {
 /** Enlaza un deseo con el juego de Steam elegido y mira su precio enseguida. */
 export async function chooseSteam(wish: WishItem, appId: number, updateWish: UpdateWish): Promise<void> {
   updateWish(wish.id, { steamAppId: appId });
-  await refreshPrices([wish], new Map([[wish.id, { eshop: wish.eshopNsuid ?? null, steam: appId }]]), updateWish);
+  await refreshPrices([wish], new Map([[wish.id, { eshop: wish.eshopNsuid ?? null, steam: appId, itad: wish.itadId ?? null }]]), updateWish);
 }
 
 /** Enlaza un deseo con el producto del eShop elegido y mira su precio enseguida. */
@@ -196,7 +227,7 @@ export async function chooseEshop(wish: WishItem, nsuid: string, updateWish: Upd
     readJson<string[]>(PENDING_KEY, []).filter((id) => id !== wish.id),
   );
   window.dispatchEvent(new Event(CHANGE_EVENT));
-  await refreshPrices([wish], new Map([[wish.id, { eshop: nsuid, steam: wish.steamAppId ?? null }]]), updateWish);
+  await refreshPrices([wish], new Map([[wish.id, { eshop: nsuid, steam: wish.steamAppId ?? null, itad: wish.itadId ?? null }]]), updateWish);
 }
 
 function subscribe(onChange: () => void) {

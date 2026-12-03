@@ -2,10 +2,11 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { isSupabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/config";
 import { newId, todayIso } from "@/lib/model";
-import { type StorePrices, notificationFor, planAlerts } from "@/lib/offer-push";
+import { notificationFor, planAlerts } from "@/lib/offer-push";
+import type { StorePrices } from "@/lib/price-watch";
 import { type PushTarget, sendPush, vapidReady } from "@/lib/push";
 import { libraryFromRows } from "@/lib/repo/supabase";
-import { fetchEshopPrices, fetchSteamPrices } from "@/lib/store-prices";
+import { fetchEshopPrices, fetchItadPrices, fetchSteamPrices, itadKey } from "@/lib/store-prices";
 
 /*
  * Avisos de ofertas: la llama dos veces al día una tarea de GitHub con `Authorization: Bearer <clave>`. Lee de Supabase
@@ -48,9 +49,13 @@ export async function POST(request: Request) {
   // Los precios de ahora. Si una tienda no responde, sus deseos se quedan como estaban hasta la próxima vuelta.
   const eshopIds = [...new Set(wishes.flatMap((w) => w.eshopNsuid ?? []))];
   const steamIds = [...new Set(wishes.flatMap((w) => w.steamAppId ?? []))];
-  const [eshop, steam] = await Promise.allSettled([
+  // Epic Games y Ubisoft, por IsThereAnyDeal: solo con su clave puesta.
+  const key = itadKey();
+  const itadIds = key ? [...new Set(wishes.flatMap((w) => w.itadId ?? []))] : [];
+  const [eshop, steam, itad] = await Promise.allSettled([
     eshopIds.length ? fetchEshopPrices(eshopIds) : Promise.resolve({}),
     steamIds.length ? fetchSteamPrices(steamIds) : Promise.resolve({}),
+    itadIds.length ? fetchItadPrices(itadIds, key!) : Promise.resolve({}),
   ]);
   const prices: StorePrices = {};
   const failed: string[] = [];
@@ -58,6 +63,8 @@ export async function POST(request: Request) {
   else failed.push("eshop");
   if (steam.status === "fulfilled") prices.steam = steam.value;
   else failed.push("steam");
+  if (itad.status === "fulfilled") prices.itad = itad.value;
+  else failed.push("itad");
 
   const { changes, notify } = planAlerts(wishes, prices, todayIso(), newId);
   const payload = notificationFor(notify, new Date());

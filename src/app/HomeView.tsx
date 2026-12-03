@@ -59,7 +59,7 @@ function AnuarioNotice({ library }: { library: Library }) {
   );
 }
 
-/** Ofertas en la lista de deseos (eShop y Steam): las que están por debajo de su objetivo, o en oferta si no lo tienen. */
+/** Ofertas en la lista de deseos (eShop, Steam, Epic y Ubisoft): las que están por debajo de su objetivo, o en oferta si no lo tienen. */
 function OffersNotice({ library }: { library: Library }) {
   const now = new Date();
   const alerts = offerAlerts(library.wishlist, now);

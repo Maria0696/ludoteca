@@ -6,9 +6,9 @@ import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
-import { type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
+import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { checkedLabel, currentOffer, untilLabel } from "@/lib/price-watch";
+import { EPIC, UBISOFT, checkedLabel, currentOffer, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
@@ -38,8 +38,15 @@ function syncSummary(r: SyncResult): string {
   return r.failed ? `${done} Alguna tienda no ha respondido: se volverá a intentar.` : done;
 }
 
-function latestPrice(w: WishItem) {
-  return [...w.prices].sort((a, b) => b.date.localeCompare(a.date))[0];
+/**
+ * El precio que enseñar de un deseo: el de su oferta de ahora, si la hay (para que el precio y el descuento sean de la
+ * misma tienda); si no, el más barato de los vistos el último día (Steam, Epic y Ubisoft se miran a la vez).
+ */
+function shownPrice(w: WishItem, now: Date): PriceRecord | undefined {
+  const offer = currentOffer(w, now);
+  const latest = (list: PriceRecord[]) =>
+    list.reduce<PriceRecord | undefined>((best, p) => (!best || p.date > best.date || (p.date === best.date && p.amount < best.amount) ? p : best), undefined);
+  return latest(offer ? w.prices.filter((p) => p.store === offer.store) : w.prices);
 }
 
 export function WishlistView() {
@@ -71,8 +78,9 @@ export function WishlistView() {
         (!priorities.length || priorities.includes(w.priority)) &&
         (!platform || w.platform === platform),
     );
+    const today = new Date();
     const gap = (w: WishItem) => {
-      const p = latestPrice(w);
+      const p = shownPrice(w, today);
       return p && w.targetPrice != null ? p.amount - w.targetPrice : Number.POSITIVE_INFINITY;
     };
     return list.sort((a, b) => {
@@ -100,7 +108,7 @@ export function WishlistView() {
    * fila de plataforma, «sin precio visto»).
    */
   const priceLine = (w: WishItem, always: boolean) => {
-    const p = latestPrice(w);
+    const p = shownPrice(w, now);
     const diff = p && w.targetPrice != null ? p.amount - w.targetPrice : null;
     const offer = currentOffer(w, now);
     if (p) {
@@ -236,10 +244,10 @@ export function WishlistView() {
         {library.wishlist.length > 0 && (
           <p className={styles.priceStatus} aria-live="polite">
             {syncing ? (
-              "Mirando los precios en el eShop y en Steam…"
+              "Mirando los precios en el eShop, Steam, Epic y Ubisoft…"
             ) : (
               <>
-                Precios del eShop y Steam:{" "}
+                Precios del eShop, Steam, Epic y Ubisoft:{" "}
                 <span className={styles.nowrap}>
                   {checkedLabel(lastCheck, now)}
                   <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={searchStores}>
@@ -339,6 +347,15 @@ export function WishlistView() {
               })}
             </ul>
             </section>
+          )}
+          {/* Los precios de Epic y Ubisoft llegan por IsThereAnyDeal, que pide que se le mencione. */}
+          {library.wishlist.some((w) => w.prices.some((p) => p.store === EPIC || p.store === UBISOFT)) && (
+            <p className={styles.credit}>
+              Precios de Epic y Ubisoft:{" "}
+              <a href="https://isthereanydeal.com/" target="_blank" rel="noreferrer">
+                IsThereAnyDeal
+              </a>
+            </p>
           )}
         </>
       )}

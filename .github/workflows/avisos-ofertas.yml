@@ -1,7 +1,8 @@
 name: Avisos de ofertas
 
-# Dos veces al día pide a la app que mire los precios de los deseos con precio objetivo (eShop de Nintendo y Steam) y
-# que avise al móvil si alguno ha bajado a su objetivo. Los avisos se activan en Deseos, en la app instalada.
+# Dos veces al día pide a la app que mire los precios de los deseos con precio objetivo (eShop de Nintendo, Steam y,
+# por IsThereAnyDeal, Epic y Ubisoft) y que avise al móvil si alguno ha bajado a su objetivo. Los avisos se activan en
+# Deseos, en la app instalada.
 #
 # La app solo lo hace con la clave AVISOS_CLAVE: en Supabase solo está su huella (migración 0020). Si algo falla, la
 # tarea falla y GitHub te avisa por correo.

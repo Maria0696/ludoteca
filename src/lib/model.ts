@@ -215,6 +215,11 @@ export const wishSchema = z.object({
   eshopNsuid: z.string().regex(/^\d{14}$/).nullish(),
   /** Su número en Steam, para mirar el precio solo. */
   steamAppId: z.number().int().positive().nullish(),
+  /** Su id en IsThereAnyDeal, para mirar solo el precio en Epic Games y Ubisoft (deseos de PC). */
+  itadId: z
+    .string()
+    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    .nullish(),
   createdAt: z.string(),
   updatedAt: z.string(),
   demo: z.boolean().optional(),

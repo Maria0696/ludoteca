@@ -20,6 +20,7 @@ const sinServicios = {
   IGDB_CLIENT_ID: "",
   IGDB_CLIENT_SECRET: "",
   STEAM_API_KEY: "",
+  ITAD_API_KEY: "",
 };
 
 /** La pantalla de título ya vista hoy y las pistas ya leídas: cada prueba llega directa a lo suyo. */
