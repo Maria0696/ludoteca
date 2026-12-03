@@ -7,7 +7,7 @@ import {
   findOwned,
   groupMarks,
   isWished,
-  missingFrom,
+  missingGroups,
   nextInGroups,
   orderStory,
   ownedExtras,
@@ -130,7 +130,7 @@ test("con los que faltan ocultos, mover uno tuyo no los mueve", () => {
 test("lo que falta en IGDB descarta lo que ya tienes o ya está", () => {
   const [story] = buildStories([fallen, survivor], [prequel]);
   const catalog = [1, 2, 3, 4].map((igdbId) => ({ igdbId, title: `Juego ${igdbId}`, coverUrl: null, releaseDate: null }));
-  expect(missingFrom(story, catalog, [fallen, survivor]).map((c) => c.igdbId)).toEqual([4]);
+  expect(missingGroups(story, catalog, [fallen, survivor]).map((g) => g.lead.igdbId)).toEqual([4]);
 });
 
 /** Un juego del catálogo, como lo devuelve /api/catalogo. */
@@ -227,7 +227,7 @@ test("buscar los que faltan: IGDB propone y tú eliges", async ({ page }) => {
   );
   await openApp(page, "/sagas?saga=Prueba");
   await page.getByRole("button", { name: "Buscar los que faltan" }).click();
-  const review = page.getByRole("dialog", { name: "IGDB conoce 2 que te faltan" });
+  const review = page.getByRole("dialog", { name: "IGDB conoce 2 juegos que te faltan" });
   await review.getByRole("radiogroup", { name: "Hades III" }).getByRole("radio", { name: "No" }).click();
   await review.getByRole("button", { name: "Añadir 1" }).click();
   await expect(stopsOf(page).filter({ hasText: "Hades II" })).toHaveCount(1);
@@ -622,4 +622,48 @@ test("si IGDB no relaciona las ediciones, el mapa las junta por el título y lo 
   await reloadApp(page);
   await expect(stopsOf(page)).toHaveCount(2);
   await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+});
+
+test("lo que falta se cuenta por juegos: si tienes una versión, el juego no falta", () => {
+  const r = (igdbId: number, title: string, releaseDate: string, versionOf: number | null = null) => ({ igdbId, title, coverUrl: null, releaseDate, versionOf });
+  const owned = game("Rayman 2: The Great Escape HD", { saga: "Otra", igdbId: 5, releaseDate: "2011-01-01" });
+  const mine = game("Rayman", { saga: "Rayman", igdbId: 1, releaseDate: "1995-09-01" });
+  const [story] = buildStories([mine, game("Rayman Origins", { saga: "Rayman", igdbId: 6, releaseDate: "2011-11-15" })]);
+  const catalog = [
+    r(1, "Rayman", "1995-09-01"),
+    r(3, "Rayman Gold", "1997-01-01"),
+    r(2, "Rayman 2: The Great Escape", "1999-10-29"),
+    r(5, "Rayman 2: The Great Escape HD", "2011-01-01", 2),
+    r(7, "Rayman 3: Hoodlum Havoc", "2003-03-14"),
+    r(8, "Rayman 3 HD", "2012-03-20"),
+  ];
+  const groups = missingGroups(story, catalog, [mine, owned]);
+  expect(groups.map((g) => [g.lead.title, g.versions.map((x) => x.title)])).toEqual([["Rayman 3: Hoodlum Havoc", ["Rayman 3 HD"]]]);
+});
+
+test("buscar los que faltan en una saga con muchas versiones: una fila por juego, y se añade su original", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { title: "Rayman", saga: "Rayman", igdbId: 1, releaseDate: "1995-09-01" }, Celeste: { saga: "Rayman", igdbId: 20 } });
+  await page.route("**/api/catalogo/serie", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        games: [
+          { ...catalogGame(1, "Rayman", "1995-09-01"), versionOf: 0 },
+          { ...catalogGame(3, "Rayman Gold", "1997-01-01"), versionOf: 0 },
+          { ...catalogGame(2, "Rayman 2", "1999-10-29"), versionOf: 0 },
+          { ...catalogGame(5, "Rayman 2 Revolution", "2000-12-01"), versionOf: 2 },
+          { ...catalogGame(6, "Rayman Origins", "2011-11-15"), versionOf: 0 },
+        ],
+      },
+    }),
+  );
+  await openApp(page, "/sagas?saga=Rayman");
+  await page.getByRole("button", { name: "Buscar los que faltan" }).click();
+  const review = page.getByRole("dialog", { name: "IGDB conoce 2 juegos que te faltan" });
+  await expect(review.getByRole("listitem").filter({ hasText: "Rayman 2" }).first()).toContainText("+1 versión: Rayman 2 Revolution");
+  await review.getByRole("button", { name: "Añadir 2" }).click();
+  await expect(stopsOf(page).filter({ hasText: "Rayman 2" })).toHaveCount(1);
+  await expect(stopsOf(page).filter({ hasText: "Rayman Origins" })).toHaveCount(1);
+  await expect(stopsOf(page).filter({ hasText: "Revolution" })).toHaveCount(0);
 });

@@ -1,5 +1,6 @@
 import { type Game, type GameType, type SagaExtra, type SagaRole, normalizeTitle } from "./model";
 import { timesFinished } from "./runs";
+import { type Versionable, foldVersions } from "./versions";
 
 /*
  * Sagas: los juegos de cada saga (Star Wars Jedi, Half-Life…), agrupadas bajo su franquicia (Star Wars). En el código,
@@ -213,11 +214,22 @@ export function moveInStory(story: Story, id: string, dir: -1 | 1, withExtras = 
 
 type CatalogEntry = { igdbId: number; title: string; coverUrl: string | null; releaseDate: string | null };
 
-/** Lo que IGDB conoce de la serie y falta en la saga: ni lo tienes (en ninguna saga) ni está ya como «no lo tienes». */
-export function missingFrom<T extends CatalogEntry>(story: Story, catalog: T[], games: Game[]): T[] {
+/**
+ * Lo que IGDB conoce de la serie y falta en la saga, por juegos: cada uno con sus versiones dentro (ver `foldVersions`,
+ * que también junta con las paradas de la saga). Un juego no falta si alguna de sus versiones está en la saga o la
+ * tienes. Al frente de cada grupo, su original (o la versión más antigua, si el original no está en IGDB).
+ */
+export function missingGroups<T extends CatalogEntry & Versionable>(story: Story, catalog: T[], games: Game[]): { lead: T; versions: T[] }[] {
   const owned = new Set(games.flatMap((g) => (g.igdbId != null ? [g.igdbId] : [])));
-  const there = new Set(story.extras.flatMap((x) => (x.igdbId != null ? [x.igdbId] : [])));
-  return catalog.filter((c) => !owned.has(c.igdbId) && !there.has(c.igdbId));
+  const stops: Versionable[] = [...story.games, ...story.extras];
+  const inStory = new Set(stops.flatMap((s) => (s.igdbId != null ? [s.igdbId] : [])));
+  const fromCatalog = new Set<Versionable>(catalog.filter((c) => !inStory.has(c.igdbId)));
+  return foldVersions([...stops, ...fromCatalog]).flatMap((g) => {
+    const members = [g.lead, ...g.versions];
+    if (members.some((m) => !fromCatalog.has(m) || owned.has(m.igdbId!))) return [];
+    const [lead, ...versions] = members as T[];
+    return [{ lead, versions }];
+  });
 }
 
 /** Una saga para añadir: la que propone IGDB o una que se quitó (con sus juegos que no tienes, guardados). */

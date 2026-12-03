@@ -30,7 +30,7 @@ import {
   isWished,
   groupDone,
   groupMarks,
-  missingFrom,
+  missingGroups,
   moveInStory,
   nextInGroups,
   placeInStory,
@@ -79,7 +79,7 @@ export function SagasView() {
   const [fetching, setFetching] = useState(false);
   const [proposals, setProposals] = useState<(Proposal & { add: boolean })[] | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
-  const [missing, setMissing] = useState<{ story: string; items: (CatalogGame & { add: boolean })[] } | null>(null);
+  const [missing, setMissing] = useState<{ story: string; items: { lead: CatalogGame; versions: CatalogGame[]; add: boolean }[] } | null>(null);
   const [creating, setCreating] = useState<{ name: string; picks: CatalogGame[] } | null>(null);
   const [finding, setFinding] = useState(false);
   const [again, setAgain] = useState(false);
@@ -211,7 +211,7 @@ export function SagasView() {
       const res = await fetch("/api/catalogo/serie", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: story.name }) });
       const body = (await res.json()) as SeriesGamesResponse;
       if (!body.ok) return void toast.error(body.message);
-      const items = missingFrom(story, body.games, library.games);
+      const items = missingGroups(story, body.games, library.games);
       if (items.length) setMissing({ story: story.name, items: items.map((i) => ({ ...i, add: true })) });
       else toast(`IGDB no conoce más juegos de «${story.name}» que te falten.`);
     } catch {
@@ -472,7 +472,7 @@ export function SagasView() {
       <Dialog
         open={missing !== null}
         onClose={() => setMissing(null)}
-        title={`IGDB conoce ${missing?.items.length ?? 0} que te ${missing?.items.length === 1 ? "falta" : "faltan"}`}
+        title={`IGDB conoce ${missing?.items.length ?? 0} ${missing?.items.length === 1 ? "juego que te falta" : "juegos que te faltan"}`}
         footer={
           missing && (
             <>
@@ -484,7 +484,8 @@ export function SagasView() {
                 className="btn btn-ink"
                 disabled={!missing.items.some((i) => i.add)}
                 onClick={() => {
-                  const chosen = missing.items.filter((i) => i.add);
+                  // De cada juego, su original: las versiones se añaden a mano si te compras una.
+                  const chosen = missing.items.filter((i) => i.add).map((i) => i.lead);
                   placeInSaga(missing.story, chosen);
                   toast(`${count(chosen.length, "juego añadido", "juegos añadidos")} a «${missing.story}»`);
                   setMissing(null);
@@ -503,10 +504,10 @@ export function SagasView() {
             <ul className={styles.proposals}>
               {missing.items.map((item, i) => (
                 <ProposalRow
-                  key={item.igdbId}
-                  name={item.title}
-                  covers={[{ id: String(item.igdbId), src: item.coverUrl, title: item.title }]}
-                  detail={item.year ? String(item.year) : "Sin fecha"}
+                  key={item.lead.igdbId}
+                  name={item.lead.title}
+                  covers={[{ id: String(item.lead.igdbId), src: item.lead.coverUrl, title: item.lead.title }]}
+                  detail={versionsDetail(item.lead, item.versions)}
                   add={item.add}
                   onChange={(add) => setMissing({ ...missing, items: missing.items.map((x, j) => (j === i ? { ...x, add } : x)) })}
                 />
@@ -592,6 +593,13 @@ export function SagasView() {
       </Dialog>
     </div>
   );
+}
+
+/** «1999 · +2 versiones: Rayman 2 Revolution, Rayman DS». */
+function versionsDetail(lead: CatalogGame, versions: CatalogGame[]): string {
+  const year = lead.year ? String(lead.year) : "Sin fecha";
+  if (!versions.length) return year;
+  return `${year} · +${versions.length} ${versions.length === 1 ? "versión" : "versiones"}: ${versions.map((v) => v.title).join(", ")}`;
 }
 
 function AllOrNone({ onAll }: { onAll: (add: boolean) => void }) {
