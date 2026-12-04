@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addGame, cards, choosePlatform, expectCarcasaText, loadDemo, openApp, screenSettled } from "./helpers";
+import { addGame, cards, choosePlatform, expectCarcasaText, loadDemo, openApp, screenSettled, seedDemo } from "./helpers";
 
 const LONG_TITLE = "Un juego con un título larguísimo que no tiene carátula todavía";
 
@@ -514,4 +514,52 @@ test("en el móvil, copiar desde la copia de seguridad cabe sin desplazarse de l
   // Si algo no cabe, el móvil ensancha la página entera en vez de desplazarla: se compara con el ancho del aparato.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expectCarcasaText(page.locator("main"));
+});
+
+test("en el móvil, el mapa de una saga con títulos largos y muchas plataformas cabe", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await seedDemo(page);
+  const stamp = "2026-12-04T10:00:00.000Z";
+  // Hades y Celeste en una saga, y una edición de Hades con título largo y muchas plataformas.
+  await page.evaluate(
+    (stamp) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          const cursor = tx.objectStore("library").openCursor();
+          cursor.onsuccess = () => {
+            const c = cursor.result;
+            if (!c) return;
+            const value = c.value as { games?: Record<string, unknown>[]; extras?: unknown[] };
+            for (const g of value.games ?? []) {
+              if (g.title === "Hades") Object.assign(g, { saga: "Prueba", igdbId: 10, versionOf: 0, platforms: ["PC", "Switch", "PS4", "PS5", "Xbox Series", "iOS"] });
+              if (g.title === "Celeste") Object.assign(g, { saga: "Prueba" });
+            }
+            value.extras = [
+              ...(value.extras ?? []),
+              {
+                id: crypto.randomUUID(), saga: "Prueba", igdbId: 11, versionOf: 10, gameType: "edition", title: "Rayman: 30th Anniversary Edition Deluxe Collector",
+                coverUrl: null, releaseDate: "2026-02-10", sagaOrder: null, platforms: ["PS5", "Xbox Series", "Switch", "Switch 2", "PC", "PS4", "iOS"], createdAt: stamp, updatedAt: stamp,
+              },
+            ];
+            c.update(value);
+            c.continue();
+          };
+        };
+      }),
+    stamp,
+  );
+  await openApp(page, "/sagas?saga=Prueba");
+  const map = page.getByRole("list", { name: "Juegos de la saga" });
+  await expect(map.getByText("Rayman: 30th Anniversary Edition Deluxe Collector")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const spill = await map.evaluate((el) => {
+    const right = el.getBoundingClientRect().right;
+    return Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().right - right));
+  });
+  expect(spill, "algo del mapa se sale").toBeLessThanOrEqual(0);
 });

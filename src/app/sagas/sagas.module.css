@@ -392,12 +392,40 @@
 .missingTag {
   color: #8fe3a8;
 }
-/* Las plataformas en las que lo tienes, más claras que el resto; en las que no, del color de su línea. */
-.platforms {
-  color: var(--text);
+/*
+ * Las plataformas, en etiquetas: rellenas (papel) las que tienes; con borde discontinuo en las que salió y no lo
+ * tienes, en verde en los que no tienes y en el tono apagado en los tuyos.
+ */
+.plats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--faint);
 }
-.otherPlatforms {
-  color: inherit;
+.stop[data-hueca] > .stopText .plats,
+.versionLine[data-falta] .plats {
+  color: #8fe3a8;
+}
+.plat {
+  display: inline-block;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 17px;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+.plat[data-plataforma="tuya"] {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--window);
+}
+.plat[data-plataforma="falta"] {
+  border-style: dashed;
+}
+.plat[data-plataforma="mas"] {
+  border-color: transparent;
+  color: var(--faint);
 }
 /* Ya en deseos: el corazón rojo y relleno; al tocarlo, se quita. */
 .inWish {
@@ -748,12 +776,33 @@
   display: grid;
   gap: 6px;
 }
+/* Cada versión: año | título, etiquetas y estado | acciones. El año, de ancho fijo, para que el orden se lea bajando la vista. */
 .versionLine {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+  font-size: var(--size-meta);
+}
+.versionLine[data-falta] {
+  color: #8fe3a8;
+}
+.year {
+  padding-top: 8px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.versionMain {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  font-size: var(--size-meta);
+  gap: 2px 8px;
+  min-width: 0;
+  padding-top: 6px;
+}
+.versionMain a,
+.versionMain strong {
+  overflow-wrap: anywhere;
 }
 .versionLine strong {
   font-weight: 400;
@@ -761,7 +810,6 @@
 }
 .versionActions {
   display: inline-flex;
-  margin-left: auto;
 }
 
 /* Opciones de una parada: su marca y de qué juego es versión. */

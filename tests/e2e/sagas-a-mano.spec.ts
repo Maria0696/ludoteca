@@ -799,21 +799,23 @@ test("en el mapa cada juego dice sus plataformas, las tuyas y las que no tienes;
     await route.fulfill({ json: { ok: true, originals: { "103": 0, "556": 0 }, types: {}, platforms: { "103": ["Switch", "PC", "PS4"], "556": ["GBA", "PS1"] } } });
   });
   await openApp(page, "/sagas?saga=Prueba");
-  // Tuyos: las de tus copias, y «también en» las que no tienes.
+  // Tuyos: rellenas las de tus copias; con borde, en las que salió y no lo tienes.
   const celeste = stopsOf(page).filter({ hasText: "Celeste" });
-  await expect(celeste.locator('[data-plataformas="tuyas"]')).toHaveText("Lo tienes en Switch, PC");
-  await expect(celeste.locator('[data-plataformas="otras"]')).toContainText("también en PS4, Xbox Series");
+  await expect(celeste.locator('[data-plataforma="tuya"]')).toHaveText(["Switch", "PC"]);
+  await expect(celeste.locator('[data-plataforma="falta"]')).toHaveText(["PS4", "Xbox Series"]);
   // Sin saber en cuáles salió (y sin IGDB), solo las tuyas.
   const hades = stopsOf(page).filter({ has: page.getByRole("link", { name: "Hades", exact: true }) });
-  await expect(hades.locator('[data-plataformas="tuyas"]')).toHaveText("Lo tienes en Switch");
-  await expect(hades.locator('[data-plataformas="otras"]')).toHaveCount(0);
-  // Los que faltan: hasta cuatro, y el resto como «+N» (la lista entera, para lectores de pantalla y al pasar por encima).
+  await expect(hades.locator('[data-plataforma="tuya"]')).toHaveText(["Switch"]);
+  await expect(hades.locator('[data-plataforma="falta"]')).toHaveCount(0);
+  // Los que faltan: 5 plataformas caben (hasta 6), todas y sin «+N».
   const hades2 = stopsOf(page).filter({ hasText: "Hades II" }).filter({ hasNotText: "Hades III" });
-  await expect(hades2.locator('[data-plataformas="salio"] [aria-hidden]')).toHaveText("PS5, Switch 2, PC +2");
-  await expect(hades2.locator('[data-plataformas="salio"]')).toHaveAttribute("title", "PS5, Switch 2, PC, Jaguar, Saturn");
+  await expect(hades2.locator('[data-plataforma="falta"]')).toHaveText(["PS5", "Switch 2", "PC", "Jaguar", "Saturn"]);
+  await expect(hades2.locator('[data-plataforma="mas"]')).toHaveCount(0);
+  // «No lo tienes», solo para lectores de pantalla.
+  await expect(hades2.getByText("No lo tienes")).toHaveClass(/sr-only/);
   // Sin saberlas, se piden a IGDB al abrir la saga, tuyos o no; solo las que faltan.
-  await expect(stopsOf(page).filter({ hasText: "Hades III" })).toContainText("PS1, GBA");
-  await expect(stopsOf(page).filter({ hasText: "Hollow Knight" }).locator('[data-plataformas="otras"]')).toContainText("también en PS4, PC");
+  await expect(stopsOf(page).filter({ hasText: "Hades III" }).locator('[data-plataforma="falta"]')).toHaveText(["PS1", "GBA"]);
+  await expect(stopsOf(page).filter({ hasText: "Hollow Knight" }).locator('[data-plataforma="falta"]')).toHaveText(["PS4", "PC"]);
   expect(asked.sort()).toEqual([103, 556]);
 });
 
@@ -830,4 +832,38 @@ test("las etiquetas de plataforma: hasta 6; con más, 5 y el resto aparte, prime
     shown: [{ name: "Switch", mine: true }, ...["PS5", "PS4", "PS3", "PC"].map((name) => ({ name, mine: false }))],
     hidden: ["iOS", "Android"],
   });
+});
+
+test("cada versión, en una línea: el año delante, sin el tipo a la vista; las tuyas con su estado", async ({ page }) => {
+  await seedDemo(page);
+  await seed(
+    page,
+    {
+      Hades: { saga: "Prueba", igdbId: 10, versionOf: 0, gameType: "main", platforms: ["PC"] },
+      Celeste: { saga: "Prueba", igdbId: 30, versionOf: 10, gameType: "port", platforms: ["Switch"] },
+    },
+    {
+      extras: [
+        extra({ saga: "Prueba", title: "Hades Gold", igdbId: 11, versionOf: 10, gameType: "edition", releaseDate: "2021-05-01", platforms: ["PS5", "PS4", "PS3", "Switch", "PC", "iOS", "Android"] }),
+        extra({ saga: "Prueba", title: "Hades Beta", igdbId: 12, versionOf: 10, gameType: "port", releaseDate: null, platforms: [] }),
+      ],
+    },
+  );
+  await openApp(page, "/sagas?saga=Prueba");
+  const group = page.getByRole("group", { name: "Versiones de «Hades»" });
+  const line = (title: string) => group.locator("[data-version]").filter({ hasText: title });
+  const gold = line("Hades Gold");
+  await expect(gold.locator("[data-anio]")).toHaveText("2021");
+  // El tipo no se pinta en la línea: al pasar por encima del título.
+  await expect(gold).not.toContainText("Edición");
+  await expect(gold.getByText("Hades Gold")).toHaveAttribute("title", "Edición");
+  await expect(gold.locator("[data-plataforma]")).toHaveText(["PS5", "PS4", "PS3", "Switch", "PC", "+2"]);
+  await expect(gold.locator("[data-plataformas]")).toHaveAttribute("title", "PS5, PS4, PS3, Switch, PC, Android, iOS");
+  // Sin fecha, «—»; sin plataformas, ninguna fila vacía.
+  const beta = line("Hades Beta");
+  await expect(beta.locator("[data-anio]")).toHaveText("—");
+  await expect(beta.locator("[data-plataformas]")).toHaveCount(0);
+  // La versión tuya enlaza a su ficha y dice su estado.
+  await expect(line("Celeste").getByRole("link", { name: "Celeste" })).toBeVisible();
+  await expect(line("Celeste")).toContainText("Completado");
 });
