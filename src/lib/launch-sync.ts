@@ -9,7 +9,8 @@ import { useLibrary } from "./store";
 /*
  * Al abrir la app, pone al día cuándo salen los deseos enlazados con IGDB: los que aún no han salido, una vez al día
  * (las fechas cambian a menudo); los que no tienen fecha (los nuevos, o los que IGDB no fecha), una vez a la semana. Los
- * que ya salieron no se vuelven a mirar. Lo que recuerda (cuándo miró cada juego) se queda en este navegador.
+ * que ya salieron no se vuelven a mirar. Lo que recuerda (cuándo miró cada juego, con la fecha ya guardada) se queda en
+ * este navegador.
  */
 
 const CHECKED_KEY = "ludoteca:lanzamientos-mirados";
@@ -44,13 +45,15 @@ export function launchesToCheck(wishlist: WishItem[], checked: Record<string, st
 }
 
 let running = false;
+/** Los juegos ya mirados desde que se abrió la app: no se repiten (si un guardado falla, se reintenta la próxima vez). */
+const askedNow = new Set<number>();
 
 /** Mira las fechas que toque y apunta las que hayan cambiado. Si IGDB no responde, se intentará la próxima vez. */
 export async function syncLaunches(wishlist: WishItem[], updateWish: UpdateWish): Promise<void> {
   if (running) return;
   const today = todayIso();
   const checked = readChecked();
-  const due = launchesToCheck(wishlist, checked, today);
+  const due = launchesToCheck(wishlist, checked, today).filter((w) => !askedNow.has(w.igdbId!));
   if (!due.length) return;
   running = true;
   try {
@@ -65,13 +68,20 @@ export async function syncLaunches(wishlist: WishItem[], updateWish: UpdateWish)
         .then((r) => r.json())
         .catch(() => null)) as LaunchesResponse | null;
       if (!res?.ok) break;
+      for (const id of batch) askedNow.add(id);
+      // Un juego con una fecha nueva no se da por mirado hasta la próxima vez, cuando ya esté guardada: si el guardado
+      // falla (y la app deshace el cambio), se vuelve a intentar al abrirla.
+      const changed = new Set<number>();
       for (const w of due) {
         const info = w.igdbId != null && batch.includes(w.igdbId) ? res.launches[String(w.igdbId)] : undefined;
         if (!info) continue;
         const launch = launchFor(w, info);
-        if (launch !== (w.launch ?? null)) updateWish(w.id, { launch });
+        if (launch !== (w.launch ?? null)) {
+          updateWish(w.id, { launch });
+          changed.add(w.igdbId!);
+        }
       }
-      for (const id of batch) checked[String(id)] = today;
+      for (const id of batch) if (!changed.has(id)) checked[String(id)] = today;
     }
     // Solo se recuerdan los juegos que siguen en la lista.
     const kept = new Set(wishlist.flatMap((w) => (w.igdbId != null ? [String(w.igdbId)] : [])));
