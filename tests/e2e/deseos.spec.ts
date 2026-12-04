@@ -112,8 +112,22 @@ test("«+ Plataforma» desea el juego en otra plataforma sin rellenarlo todo", a
   await expect(rows).toHaveCount(2);
   const pc = rows.filter({ hasText: "PC" });
   await expect(pc).toContainText("Objetivo 29,99 €");
-  await expect(pc).toContainText("prioridad alta");
+  // La prioridad del que ya tenías: compartida, una sola vez, junto al título.
+  await expect(cards(page).getByText("prioridad alta", { exact: true })).toHaveCount(1);
+  await expect(pc).not.toContainText("prioridad");
   await expect(pc).not.toContainText("edición física");
+});
+
+test("con prioridades distintas por plataforma, cada fila dice la suya y el título ninguna", async ({ page }) => {
+  await withWishes(page, [
+    wish({ title: "Laufey", platform: "PS5", priority: "alta", igdbId: 77 }),
+    wish({ title: "Laufey", platform: "PC", priority: "baja", igdbId: 77 }),
+  ]);
+  await openApp(page, "/deseos");
+  const rows = page.getByRole("list", { name: "Plataformas de Laufey" }).getByRole("listitem");
+  await expect(rows.filter({ hasText: "PS5" })).toContainText("prioridad alta");
+  await expect(rows.filter({ hasText: "PC" })).toContainText("prioridad baja");
+  await expect(cards(page).getByText(/^prioridad/)).toHaveCount(2);
 });
 
 test("las plataformas no distinguen mayúsculas: «ps5» guardado desactiva «PS5», y «pc» escrito con «Otra…» se guarda como «PC»", async ({ page }) => {

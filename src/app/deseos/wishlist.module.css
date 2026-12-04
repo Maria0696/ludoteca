@@ -69,12 +69,12 @@
 .list {
   display: grid;
 }
+/* Un juego, una tarjeta: carátula y, a su lado, el título y una fila por plataforma. */
 .item {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  grid-template-areas: "cover info have" "cover sec have";
-  gap: 0 28px;
-  align-items: center;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 24px;
+  align-items: start;
   padding: 16px 4px;
   border-bottom: 2px solid var(--line);
 }
@@ -86,8 +86,7 @@
   border-bottom: 0;
 }
 .cover {
-  grid-area: cover;
-  width: 76px;
+  width: 64px;
   box-shadow: var(--pixel-frame-soft);
 }
 /* En la miniatura no cabe el título: basta con el cartón. */
@@ -95,27 +94,78 @@
 .cover :global(.cover-fallback span) {
   display: none;
 }
-.info {
-  grid-area: info;
+.body {
   display: grid;
   gap: 4px;
   min-width: 0;
   font-family: var(--font-term);
 }
-.info strong {
+/* El título, su prioridad (si la comparten todas) y «+ Plataforma»; lo que no cabe, debajo. */
+.titleLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+}
+.title {
   font-size: 26px;
   font-weight: 400;
   line-height: 1;
   color: var(--white);
   overflow-wrap: anywhere;
 }
-/* Solo la línea de plataforma y prioridad: la etiqueta de precio lleva sus tamaños. */
-.info > span {
+.priority {
+  color: var(--muted);
   font-size: var(--size-meta);
 }
+.addPlatform {
+  flex: none;
+  margin-left: -6px;
+}
+/* Una fila por plataforma, como una tabla: plataforma, precio, acciones calladas y «Ya lo tengo», en columnas. */
+.platforms {
+  display: grid;
+}
+.platformRow {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) auto auto;
+  grid-template-areas: "plat price sec have" ". notes notes notes";
+  gap: 0 20px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 2px solid var(--line);
+}
+.platformRow:first-child {
+  border-top: 0;
+}
+.platformRow:last-child {
+  padding-bottom: 0;
+}
+.platformCell {
+  grid-area: plat;
+  display: grid;
+  gap: 2px;
+  line-height: 1.1;
+  min-width: 0;
+}
+.platformName {
+  color: var(--paper);
+  font-size: var(--size-body);
+  overflow-wrap: anywhere;
+}
+.rowMeta {
+  color: var(--muted);
+  font-size: var(--size-note);
+}
+.priceCell {
+  grid-area: price;
+  min-width: 0;
+}
 .notes {
+  grid-area: notes;
   font-size: var(--size-label);
-  margin-top: 4px;
+  margin-top: 2px;
   max-width: 60ch;
 }
 /* El precio: una etiqueta bajo el título y, a su lado, de dónde y el objetivo. */
@@ -124,7 +174,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
-  margin-top: 6px;
 }
 .tag {
   display: inline-flex;
@@ -208,63 +257,23 @@
 .nowrap {
   white-space: nowrap;
 }
-/* Un juego en varias plataformas: el título una vez y, debajo, una fila por plataforma con su precio y sus botones. */
-.item.group {
-  grid-template-columns: 76px minmax(0, 1fr);
-  grid-template-areas: "cover body";
-  align-items: start;
-}
-.groupBody {
-  grid-area: body;
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.groupTitle {
-  font-family: var(--font-term);
-  font-size: 26px;
-  font-weight: 400;
-  line-height: 1;
-  color: var(--white);
-  overflow-wrap: anywhere;
-}
-.platformRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "info have" "sec have";
-  gap: 0 28px;
-  align-items: center;
-  padding: 10px 0;
-  border-top: 2px solid var(--line);
-}
-.platformRow:first-child {
-  border-top: 0;
-  padding-top: 4px;
-}
-.platformRow:last-child {
-  padding-bottom: 0;
-}
-.platformName {
-  color: var(--paper);
-}
 .priceMeta {
   color: var(--muted);
   font-size: var(--size-note);
   line-height: 1.15;
 }
-/* «Ya lo tengo» enmarcado arriba; precio, editar y quitar, callados debajo. */
+/* «Ya lo tengo», enmarcado y al final de la fila; a su izquierda, las calladas. */
 .actions {
   grid-area: have;
   display: grid;
   justify-items: end;
 }
-/* Las calladas, bajo el título: el texto del primer botón, alineado con el del título. */
 .secondary {
+  grid-area: sec;
   display: flex;
   flex-wrap: wrap;
-  grid-area: sec;
+  justify-content: end;
   gap: 2px;
-  margin: 4px 0 0 -12px;
 }
 .secondary :global(.btn) {
   padding-inline: 8px;
@@ -314,12 +323,20 @@
   display: none;
 }
 
-@media (max-width: 1100px) {
-  .item {
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+/* Sin sitio para todo en una línea: las calladas bajan, bajo el precio. */
+@media (max-width: 1200px) {
+  .platformRow {
+    grid-template-columns: 10rem minmax(0, 1fr) auto;
+    grid-template-areas: "plat price have" ". notes notes" ". sec sec";
   }
-  .item.group {
-    grid-template-columns: 64px minmax(0, 1fr);
+  .secondary {
+    justify-content: start;
+    margin: 2px 0 0 -8px;
+  }
+  /* «Ya lo tengo», a la altura del precio, no en medio de las tres líneas. */
+  .actions {
+    align-self: start;
+    margin-top: 2px;
   }
 }
 @media (max-width: 899px) {
@@ -338,41 +355,47 @@
     flex: 1;
     min-height: 44px;
   }
+  /* Carátula y título arriba; las plataformas, debajo y a todo el ancho, cada una con su línea, «Ya lo tengo» y las calladas. */
   .item {
-    grid-template-columns: 64px minmax(0, 1fr);
-    grid-template-areas: "cover info" "have have" "sec sec";
-    gap: 12px 16px;
-  }
-  .cover {
-    width: 64px;
-  }
-  /* En el móvil, cada plataforma como una tarjeta sola: su línea, «Ya lo tengo» y las calladas, una debajo de otra. */
-  /* Carátula y título arriba; las plataformas, debajo y a todo el ancho. */
-  .item.group {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 56px minmax(0, 1fr);
     grid-template-areas: "cover title" "rows rows";
+    gap: 12px 14px;
     align-items: center;
   }
-  .groupBody {
+  .cover {
+    grid-area: cover;
+    width: 56px;
+  }
+  .body {
     display: contents;
   }
-  .groupTitle {
+  .titleLine {
     grid-area: title;
   }
   .platforms {
     grid-area: rows;
+    font-family: var(--font-term);
   }
   .platformRow {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "info" "have" "sec";
-    gap: 12px 16px;
+    grid-template-areas: "plat" "price" "notes" "have" "sec";
+    gap: 8px;
+    padding: 12px 0;
   }
-  /* En el móvil, debajo y a lo ancho: «Ya lo tengo» y, tras ella, las calladas. */
+  .platformRow:first-child {
+    padding-top: 0;
+  }
+  .platformCell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
   .actions {
     justify-items: start;
   }
   .secondary {
-    margin: -8px 0 0 -12px;
+    margin: -4px 0 0 -12px;
   }
   /* Se tocan con el pulgar: 44 px de alto. */
   .actions :global(.btn),
@@ -389,16 +412,4 @@
     height: 40px;
     margin: -12px -6px -12px 0;
   }
-}
-
-/* El título de la tarjeta y, a su lado, «+ Plataforma» (debajo si no cabe). */
-.titleLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  min-width: 0;
-}
-.addPlatform {
-  flex: none;
 }

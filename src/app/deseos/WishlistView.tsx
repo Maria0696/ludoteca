@@ -312,56 +312,52 @@ export function WishlistView() {
             <section className="window" aria-label="Deseos">
             <ul className={styles.list}>
               {groups.map((group) => {
-                if (group.length === 1) {
-                  const w = group[0];
-                  return (
-                    <li key={w.id} className={styles.item}>
-                      <Cover src={w.coverUrl} title={w.title} caption={w.platform ?? undefined} className={styles.cover} />
-                      <div className={styles.info}>
-                        <span className={styles.titleLine}>
-                          <strong>{w.title}</strong>
-                          {platformButton(w, w.title)}
-                        </span>
-                        <span className="muted">
-                          {w.platform ?? "Cualquier plataforma"} · prioridad {PRIORITY_LABEL[w.priority].toLowerCase()}
-                          {w.demo ? " · demostración" : ""}
-                        </span>
-                        {priceLine(w, false)}
-                        {w.notes && <p className={styles.notes}>{w.notes}</p>}
-                      </div>
-                      {buttons(w, w.title)}
-                      {haveButton(w)}
-                    </li>
-                  );
-                }
-                // Varias plataformas: el título una vez y, debajo, una fila por plataforma con su precio y sus botones.
+                // Un juego, una tarjeta: el título una vez y, debajo, una fila por plataforma con su precio y sus botones.
                 const title = [...group].sort((a, b) => a.title.length - b.title.length)[0].title;
                 const rows = [...group].sort((a, b) => (a.platform ?? "").localeCompare(b.platform ?? "", "es"));
+                const several = group.length > 1;
+                // La prioridad, una vez junto al título si todas las plataformas la comparten; si no, en cada fila.
+                const shared = group.every((w) => w.priority === group[0].priority) ? group[0].priority : null;
+                const platformRows = rows.map((w) => {
+                  const meta = [shared ? null : `prioridad ${PRIORITY_LABEL[w.priority].toLowerCase()}`, w.demo ? "demostración" : null].filter(Boolean);
+                  const row = (
+                    <>
+                      <p className={styles.platformCell}>
+                        <span className={styles.platformName}>{w.platform ?? "Cualquier plataforma"}</span>
+                        {meta.length > 0 && <span className={styles.rowMeta}>{meta.join(" · ")}</span>}
+                      </p>
+                      <div className={styles.priceCell}>{priceLine(w, several)}</div>
+                      {w.notes && <p className={styles.notes}>{w.notes}</p>}
+                      {buttons(w, several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title)}
+                      {haveButton(w)}
+                    </>
+                  );
+                  return several ? (
+                    <li key={w.id} className={styles.platformRow}>
+                      {row}
+                    </li>
+                  ) : (
+                    <div key={w.id} className={styles.platformRow}>
+                      {row}
+                    </div>
+                  );
+                });
                 return (
-                  <li key={group[0].id} className={`${styles.item} ${styles.group}`}>
+                  <li key={group[0].id} className={styles.item}>
                     <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
-                    <div className={styles.groupBody}>
-                      <span className={styles.titleLine}>
-                        <strong className={styles.groupTitle}>{title}</strong>
+                    <div className={styles.body}>
+                      <div className={styles.titleLine}>
+                        <strong className={styles.title}>{title}</strong>
+                        {shared && <span className={styles.priority}>prioridad {PRIORITY_LABEL[shared].toLowerCase()}</span>}
                         {platformButton(group[0], title)}
-                      </span>
-                      <ul className={styles.platforms} aria-label={`Plataformas de ${title}`}>
-                        {rows.map((w) => (
-                          <li key={w.id} className={styles.platformRow}>
-                            <div className={styles.info}>
-                              <span className="muted">
-                                <span className={styles.platformName}>{w.platform ?? "Cualquier plataforma"}</span> · prioridad{" "}
-                                {PRIORITY_LABEL[w.priority].toLowerCase()}
-                                {w.demo ? " · demostración" : ""}
-                              </span>
-                              {priceLine(w, true)}
-                              {w.notes && <p className={styles.notes}>{w.notes}</p>}
-                            </div>
-                            {buttons(w, `${title} (${w.platform ?? "cualquier plataforma"})`)}
-                            {haveButton(w)}
-                          </li>
-                        ))}
-                      </ul>
+                      </div>
+                      {several ? (
+                        <ul className={styles.platforms} aria-label={`Plataformas de ${title}`}>
+                          {platformRows}
+                        </ul>
+                      ) : (
+                        <div className={styles.platforms}>{platformRows}</div>
+                      )}
                     </div>
                   </li>
                 );
