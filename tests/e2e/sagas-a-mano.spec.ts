@@ -200,6 +200,7 @@ test("los que faltan se enseñan u ocultan, se añaden a deseos y se quitan de l
   // Cada «Deshacer», el de su aviso: el anterior puede seguir saliendo de la pantalla cuando llega el siguiente.
   await toastUndo(page, "quitado de la lista de deseos");
   await expect(page.getByRole("button", { name: "Quitar «Hades II» de deseos" })).toBeVisible();
+  await page.getByRole("button", { name: "Opciones de «Hades II»" }).click();
   await page.getByRole("button", { name: "Quitar «Hades II» de la saga" }).click();
   await expect(stopsOf(page).filter({ hasText: "Hades II" })).toHaveCount(0);
   await toastUndo(page, "quitado de la saga");
@@ -212,6 +213,7 @@ test("quitar de la saga un juego tuyo lo saca del mapa, pero su ficha conserva l
   await seedDemo(page);
   await seed(page, { Hades: { saga: "Prueba" }, Celeste: { saga: "Prueba" }, "Hollow Knight": { saga: "Prueba" } });
   await openApp(page, "/sagas?saga=Prueba");
+  await page.getByRole("button", { name: "Opciones de «Hollow Knight»" }).click();
   await page.getByRole("button", { name: "Quitar «Hollow Knight» de la saga" }).click();
   await expect(stopsOf(page)).toHaveCount(2);
   await reloadApp(page);
@@ -866,4 +868,34 @@ test("cada versión, en una línea: el año delante, sin el tipo a la vista; las
   // La versión tuya enlaza a su ficha y dice su estado.
   await expect(line("Celeste").getByRole("link", { name: "Celeste" })).toBeVisible();
   await expect(line("Celeste")).toContainText("Completado");
+});
+
+test("los botones de cada versión van en «⋯»; a la vista, solo el corazón de lo que ya está en deseos", async ({ page }) => {
+  await seedDemo(page);
+  await seed(
+    page,
+    { Hades: { saga: "Prueba", igdbId: 10, versionOf: 0 }, Celeste: { saga: "Prueba" } },
+    {
+      extras: [
+        extra({ saga: "Prueba", title: "Hades Gold", igdbId: 11, versionOf: 10, releaseDate: "2021-01-01" }),
+        extra({ saga: "Prueba", title: "Hades II", igdbId: 555, versionOf: 0, releaseDate: "2025-09-25" }),
+      ],
+    },
+  );
+  await openApp(page, "/sagas?saga=Prueba");
+  const group = page.getByRole("group", { name: "Versiones de «Hades»" });
+  await expect(group.getByRole("button", { name: "Opciones de «Hades Gold»" })).toBeVisible();
+  await expect(group.getByRole("button", { name: "Añadir «Hades Gold» a deseos" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /de la saga$/ })).toHaveCount(0);
+  // La parada principal de un juego que no tienes conserva su corazón a la vista.
+  await expect(page.getByRole("button", { name: "Añadir «Hades II» a deseos" })).toBeVisible();
+  await group.getByRole("button", { name: "Opciones de «Hades Gold»" }).click();
+  await page.getByRole("button", { name: "Añadir «Hades Gold» a deseos" }).click();
+  // En deseos: el corazón rojo, fuera del panel, que se ha cerrado.
+  await expect(group.getByRole("button", { name: "Quitar «Hades Gold» de deseos" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Quitar «Hades Gold» de la saga" })).toHaveCount(0);
+  // Con el panel de la parada principal abierto, su corazón no se repite.
+  await page.getByRole("button", { name: "Opciones de «Hades II»" }).click();
+  await expect(page.getByRole("button", { name: "Añadir «Hades II» a deseos" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Quitar «Hades II» de la saga" })).toBeVisible();
 });

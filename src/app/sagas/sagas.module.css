@@ -821,6 +821,16 @@
   border: 2px solid var(--frame-soft);
   background: var(--raised);
 }
+/* Lo que antes eran botones sueltos en cada línea: deseos y quitar de la saga. */
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.panelActions svg {
+  width: 16px;
+  height: 16px;
+}
 .stopOptions :global(.chip) svg {
   width: 14px;
   height: 14px;

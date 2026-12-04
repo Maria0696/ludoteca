@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, DownloadCloud, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, DownloadCloud, Ellipsis, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -796,8 +796,11 @@ function StoryMap({
     s.kind === "juego" ? <StatusMark status={s.game.status} /> : <span className="sr-only">No lo tienes</span>;
 
   const toggleOptions = (id: string) => setOptions((o) => (o === id ? null : id));
-  /** Deseos, con un corazón: hueco para añadirlo; rojo y relleno si ya está, y entonces lo quita. Solo en los que no tienes. */
-  const wishControl = (s: Stop) =>
+  /**
+   * El corazón a la vista, solo en los que no tienes: rojo y relleno si ya está en deseos (y entonces lo quita); hueco,
+   * para añadirlo, solo en la parada principal (en las versiones, «Añadir a deseos» va en «⋯»).
+   */
+  const wishControl = (s: Stop, isLead: boolean) =>
     s.kind !== "falta" ? null : wished(s.extra) ? (
       <button
         type="button"
@@ -811,11 +814,11 @@ function StoryMap({
         <Heart aria-hidden fill="currentColor" />
         <span className="sr-only">En deseos</span>
       </button>
-    ) : (
+    ) : isLead ? (
       <button type="button" className="btn btn-quiet btn-icon" aria-label={`Añadir «${infoOf(s).title}» a deseos`} title="Añadir a deseos" onClick={() => onWish(s.extra)}>
         <Heart aria-hidden />
       </button>
-    );
+    ) : null;
   const optionsButton = (s: Stop) => (
     <button
       type="button"
@@ -824,25 +827,48 @@ function StoryMap({
       aria-expanded={options === s.id}
       onClick={() => toggleOptions(s.id)}
     >
-      <SlidersHorizontal aria-hidden />
+      <Ellipsis aria-hidden />
     </button>
   );
-  const dropButton = (s: Stop) => (
-    <button
-      type="button"
-      className="btn btn-quiet btn-icon"
-      aria-label={`Quitar «${infoOf(s).title}» de la saga`}
-      onClick={() => (s.kind === "juego" ? onDropGame(s.game) : onDropExtra(s.extra))}
-    >
-      <X aria-hidden />
-    </button>
-  );
-  /** Su marca (solo la parada) y de qué juego es versión. */
+  /**
+   * El panel de «⋯»: añadir a deseos (si no lo tienes y su corazón no está ya a la vista), quitar de la saga, su marca
+   * (solo la parada), su tipo y de qué juego es versión.
+   */
   const optionsPanel = (s: Stop, group: StopGroup) => {
     const title = infoOf(s).title;
     const isLead = group.lead.id === s.id;
+    const canWish = s.kind === "falta" && !isLead && !wished(s.extra);
     return (
       <div className={styles.stopOptions}>
+        <div className={styles.panelActions}>
+          {canWish && (
+            <button
+              type="button"
+              className="btn btn-sm btn-quiet"
+              aria-label={`Añadir «${title}» a deseos`}
+              onClick={() => {
+                onWish(s.extra);
+                setOptions(null);
+              }}
+            >
+              <Heart aria-hidden />
+              Añadir a deseos
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-quiet"
+            aria-label={`Quitar «${title}» de la saga`}
+            onClick={() => {
+              setOptions(null);
+              if (s.kind === "juego") onDropGame(s.game);
+              else onDropExtra(s.extra);
+            }}
+          >
+            <X aria-hidden />
+            Quitar de la saga
+          </button>
+        </div>
         {isLead && (
           <div className={styles.orders} role="radiogroup" aria-label={`Marca de «${title}»`}>
             {ROLES.map(({ value, label, Icon }) => (
@@ -1028,9 +1054,8 @@ function StoryMap({
                     </button>
                   </>
                 )}
-                {wishControl(lead)}
+                {wishControl(lead, true)}
                 {optionsButton(lead)}
-                {dropButton(lead)}
               </span>
               {(options === lead.id || group.versions.length > 0) && (
                 <div className={styles.below}>
@@ -1058,9 +1083,8 @@ function StoryMap({
                               {versionTail(v)}
                             </span>
                             <span className={styles.versionActions}>
-                              {wishControl(v)}
+                              {wishControl(v, false)}
                               {optionsButton(v)}
-                              {dropButton(v)}
                             </span>
                           </span>
                           {options === v.id && optionsPanel(v, group)}
