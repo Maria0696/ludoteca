@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { createBackup, parseBackup } from "../../src/lib/backup";
 import { type WishItem, createGame, emptyLibrary } from "../../src/lib/model";
-import { EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, offerAlerts, pickEshop, pickSteam, quotesFor, rankEshop } from "../../src/lib/price-watch";
+import { EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, priceGauge, offerAlerts, pickEshop, pickSteam, quotesFor, rankEshop } from "../../src/lib/price-watch";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
 import { parseEshopPrices, parseEshopSearch, parseItadLookup, parseItadLows, parseItadPrices, parseSteamPrices, parseSteamSearch } from "../../src/lib/store-prices";
 import { openApp } from "./helpers";
@@ -575,8 +575,14 @@ test("en Deseos sale el mínimo: el histórico en los de PC y el visto por la ap
   await openApp(page, "/deseos");
   await page.getByRole("button", { name: "Mirar ahora" }).click();
   const list = page.getByRole("region", { name: "Deseos" });
-  await expect(list.getByRole("listitem").filter({ hasText: "Red Dead" })).toContainText("Mínimo histórico: 12,00 € en Steam · 20 mar 2025");
-  await expect(list.getByRole("listitem").filter({ hasText: "Hades II" })).toContainText("Mínimo visto: 24,99 € en el eShop · desde 10 nov 2026");
+  const rdr = list.getByRole("listitem").filter({ hasText: "Red Dead" });
+  await expect(rdr).toContainText("mínimo 12,00 €");
+  await expect(rdr).toContainText("normal 59,99 €");
+  await expect(rdr.getByRole("img", { name: /mínimo histórico, 12,00 € en Steam \(20 mar 2025\)/ })).toBeVisible();
+  const hades = list.getByRole("listitem").filter({ hasText: "Hades II" });
+  await expect(hades).toContainText("mín. visto 24,99 €");
+  await expect(hades).toContainText("normal 29,99 €");
+  await expect(hades.getByRole("img", { name: /mínimo visto, 24,99 € en el eShop \(desde 10 nov 2026\)/ })).toBeVisible();
 });
 
 test("si la oferta de ahora es el mínimo histórico, lo dice bien claro", async ({ page }) => {
@@ -589,6 +595,19 @@ test("si la oferta de ahora es el mínimo histórico, lo dice bien claro", async
   await openApp(page, "/deseos");
   await page.getByRole("button", { name: "Mirar ahora" }).click();
   const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Red Dead" });
-  await expect(item).toContainText("¡Mínimo histórico!");
-  await expect(item).not.toContainText("Mínimo histórico:");
+  await expect(item).toContainText("¡en su mínimo!");
+  await expect(item).not.toContainText("mínimo 12,00 €");
+});
+
+test("la barra de precio: el de ahora entre el mínimo y el normal; sin mínimo, o si el normal no lo pasa, no hay barra", () => {
+  const now = new Date("2026-11-27T12:00:00Z");
+  const p = (amount: number, regular: number | null, store: string) => ({ id: crypto.randomUUID(), amount, regular, until: null, store, date: "2026-11-27" });
+  const pc = wish({ platform: "PC", prices: [p(19.99, 29.99, EPIC), p(19.99, 29.99, STEAM)] });
+  const low = historyLow(pc, { amount: 11.99, store: EPIC, date: "2026-09-17" });
+  const gauge = priceGauge(pc, low, now)!;
+  expect(gauge).toMatchObject({ amount: 19.99, regular: 29.99 });
+  expect(gauge.position).toBeCloseTo(8 / 18);
+  expect(priceGauge(pc, null, now)).toBeNull();
+  const flat = wish({ platform: "PC", prices: [p(11.99, null, STEAM)] });
+  expect(priceGauge(flat, historyLow(flat, { amount: 11.99, store: STEAM, date: "2026-09-17" }), now)).toBeNull();
 });

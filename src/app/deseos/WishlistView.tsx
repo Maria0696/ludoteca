@@ -1,14 +1,14 @@
 "use client";
 
 import { Ellipsis, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
-import { type MouseEvent, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { atHistoryLow, checkedLabel, currentOffer, historyLow, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
+import { atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
@@ -146,8 +146,10 @@ export function WishlistView() {
       const best = stores.length > 1 && stores[0].amount < stores[1].amount ? stores[0].store : null;
       const low = historyLow(w, w.itadId ? itadLows[w.itadId] : null);
       const atLow = atHistoryLow(w, low, now);
+      const gauge = priceGauge(w, low, now);
       return (
         <div className={styles.priceRow}>
+          <div className={styles.stripBox}>
           <p className={styles.strip}>
             {stores.map((s) => (
               <span key={s.store} className={styles.cell} data-store={s.store} data-best={s.store === best || undefined}>
@@ -160,6 +162,34 @@ export function WishlistView() {
               </span>
             ))}
           </p>
+          {/* La barra del precio: de su mínimo (el histórico de IsThereAnyDeal o, en el eShop, el que ha visto la app) al normal. */}
+          {low && gauge && (
+            <div className={styles.gauge}>
+              <span
+                className={styles.gaugeBar}
+                role="img"
+                aria-label={`Precio de ahora, ${formatMoney(gauge.amount)}: entre el ${low.source === "itad" ? "mínimo histórico" : "mínimo visto"}, ${formatMoney(low.amount)} ${storeIn(low.store)} (${low.source === "itad" ? formatDate(low.date) : `desde ${formatDate(low.since)}`}), y el normal, ${formatMoney(gauge.regular)}`}
+                style={{ "--pos": `${gauge.position * 100}%` } as CSSProperties}
+              >
+                <span className={styles.gaugeMark} />
+              </span>
+              <span className={styles.gaugeEnds}>
+                <span className={atLow ? styles.good : undefined}>
+                  {atLow ? (
+                    "¡en su mínimo!"
+                  ) : (
+                    <>
+                      {low.source === "itad" ? "mínimo" : "mín. visto"} <span className="num">{formatMoney(low.amount)}</span>
+                    </>
+                  )}
+                </span>
+                <span>
+                  normal <span className="num">{formatMoney(gauge.regular)}</span>
+                </span>
+              </span>
+            </div>
+          )}
+          </div>
           <p className={styles.priceMeta}>
             {diff != null && w.targetPrice != null && (
               <span>
@@ -175,18 +205,6 @@ export function WishlistView() {
               </span>
               {offer?.until ? `oferta ${untilLabel(offer.until, now)}` : ""}
             </span>
-            {/* El mínimo: el histórico de IsThereAnyDeal o, si no lo hay (el eShop), el más bajo que ha visto la app. */}
-            {low &&
-              (atLow ? (
-                <span>
-                  <span className={styles.lowBadge}>{low.source === "itad" ? "¡Mínimo histórico!" : `¡El más bajo visto desde ${formatDate(low.since)}!`}</span>
-                </span>
-              ) : (
-                <span>
-                  {low.source === "itad" ? "Mínimo histórico" : "Mínimo visto"}: <span className="num">{formatMoney(low.amount)}</span> {storeIn(low.store)} ·{" "}
-                  <span className={styles.nowrap}>{low.source === "itad" ? formatDate(low.date) : `desde ${formatDate(low.since)}`}</span>
-                </span>
-              ))}
           </p>
         </div>
       );
