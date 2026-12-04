@@ -184,7 +184,7 @@ export function WishlistView() {
               ) : (
                 <span>
                   {low.source === "itad" ? "Mínimo histórico" : "Mínimo visto"}: <span className="num">{formatMoney(low.amount)}</span> {storeIn(low.store)} ·{" "}
-                  {low.source === "itad" ? formatDate(low.date) : `desde ${formatDate(low.since)}`}
+                  <span className={styles.nowrap}>{low.source === "itad" ? formatDate(low.date) : `desde ${formatDate(low.since)}`}</span>
                 </span>
               ))}
           </p>
