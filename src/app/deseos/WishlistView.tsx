@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { EPIC, UBISOFT, checkedLabel, currentOffer, untilLabel } from "@/lib/price-watch";
+import { EPIC, UBISOFT, checkedLabel, currentOffer, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
@@ -106,29 +106,43 @@ export function WishlistView() {
   };
 
   /**
-   * El precio de un deseo, como una etiqueta: el último visto, su oferta y de dónde. Sin precio, el objetivo (o, en una
-   * fila de plataforma, «sin precio visto»).
+   * El precio de un deseo, como una tira: una casilla por tienda con su último precio, de la más barata a la más cara (la
+   * más barata, en verde, si lo es de verdad); al lado, el objetivo y la fecha. Sin precio, el objetivo (o, en una fila de
+   * plataforma, «sin precio visto»).
    */
   const priceLine = (w: WishItem, always: boolean) => {
     const p = shownPrice(w, now);
-    const diff = p && w.targetPrice != null ? p.amount - w.targetPrice : null;
-    const offer = currentOffer(w, now);
     if (p) {
+      const diff = w.targetPrice != null ? p.amount - w.targetPrice : null;
+      const offer = currentOffer(w, now);
+      const stores = storePrices(w, now);
+      const best = stores.length > 1 && stores[0].amount < stores[1].amount ? stores[0].store : null;
       return (
         <div className={styles.priceRow}>
-          <p className={diff != null && diff <= 0 ? `${styles.tag} ${styles.tagGood}` : styles.tag}>
-            <span className="sr-only">Último precio: </span>
-            <span className={`${styles.amount} num`}>{formatMoney(p.amount)}</span>
-            {diff != null && <span className={styles.verdict}>{diff <= 0 ? "En tu objetivo" : `${formatMoney(diff)} por encima`}</span>}
+          <p className={styles.strip}>
+            {stores.map((s) => (
+              <span key={s.store} className={styles.cell} data-store={s.store} data-best={s.store === best || undefined}>
+                <span className={styles.cellStore}>
+                  {s.store}
+                  {s.date !== p.date ? ` · ${formatDate(s.date)}` : ""}
+                  {s.percent ? <span className={styles.cellOff}>−{s.percent} %</span> : null}
+                </span>{" "}
+                <span className={`${styles.amount} num`}>{formatMoney(s.amount)}</span>
+              </span>
+            ))}
           </p>
-          {offer && (
-            <span className={styles.offer}>
-              −{offer.percent} %{offer.until ? ` ${untilLabel(offer.until, now)}` : ""}
+          <p className={styles.priceMeta}>
+            {diff != null && w.targetPrice != null && (
+              <span>
+                objetivo {formatMoney(w.targetPrice)} ·{" "}
+                <span className={diff <= 0 ? styles.good : undefined}>{diff <= 0 ? "en tu objetivo" : `${formatMoney(diff)} por encima`}</span>
+              </span>
+            )}
+            <span>
+              {formatDate(p.date)}
+              {offer?.until ? ` · oferta ${untilLabel(offer.until, now)}` : ""}
             </span>
-          )}
-          <span className={styles.priceMeta}>
-            {[p.store, formatDate(p.date), w.targetPrice != null ? `objetivo ${formatMoney(w.targetPrice)}` : null].filter(Boolean).join(" · ")}
-          </span>
+          </p>
         </div>
       );
     }
@@ -176,7 +190,7 @@ export function WishlistView() {
     </div>
   );
 
-  /** «+ Plataforma»: el mismo juego en otra plataforma, sin rellenarlo todo. Uno por tarjeta, junto al título. */
+  /** «+ Otra plataforma»: el mismo juego en otra plataforma, sin rellenarlo todo. Uno por tarjeta, al pie de sus plataformas. */
   const platformButton = (w: WishItem, title: string) => (
     <button
       type="button"
@@ -185,7 +199,7 @@ export function WishlistView() {
       onClick={() => setDialog({ kind: "platform", wish: w })}
     >
       <Plus aria-hidden />
-      Plataforma
+      Otra plataforma
     </button>
   );
 
@@ -312,56 +326,59 @@ export function WishlistView() {
             <section className="window" aria-label="Deseos">
             <ul className={styles.list}>
               {groups.map((group) => {
-                if (group.length === 1) {
-                  const w = group[0];
-                  return (
-                    <li key={w.id} className={styles.item}>
-                      <Cover src={w.coverUrl} title={w.title} caption={w.platform ?? undefined} className={styles.cover} />
-                      <div className={styles.info}>
-                        <span className={styles.titleLine}>
-                          <strong>{w.title}</strong>
-                          {platformButton(w, w.title)}
-                        </span>
-                        <span className="muted">
-                          {w.platform ?? "Cualquier plataforma"} · prioridad {PRIORITY_LABEL[w.priority].toLowerCase()}
-                          {w.demo ? " · demostración" : ""}
-                        </span>
-                        {priceLine(w, false)}
-                        {w.notes && <p className={styles.notes}>{w.notes}</p>}
-                      </div>
-                      {buttons(w, w.title)}
-                      {haveButton(w)}
-                    </li>
-                  );
-                }
-                // Varias plataformas: el título una vez y, debajo, una fila por plataforma con su precio y sus botones.
+                // Un juego, una tarjeta: el título una vez y, debajo, una fila por plataforma con su precio y sus botones.
                 const title = [...group].sort((a, b) => a.title.length - b.title.length)[0].title;
                 const rows = [...group].sort((a, b) => (a.platform ?? "").localeCompare(b.platform ?? "", "es"));
+                const several = group.length > 1;
+                // La prioridad, una vez junto al título si todas las plataformas la comparten; si no, en cada fila.
+                const shared = group.every((w) => w.priority === group[0].priority) ? group[0].priority : null;
+                const platformRows = rows.map((w) => {
+                  const meta = [shared ? null : `prioridad ${PRIORITY_LABEL[w.priority].toLowerCase()}`, w.demo ? "demostración" : null].filter(Boolean);
+                  const row = (
+                    <>
+                      <p className={styles.platformCell}>
+                        <span className={styles.platformName}>{w.platform ?? "Cualquier plataforma"}</span>
+                        {meta.length > 0 && <span className={styles.rowMeta}>{meta.join(" · ")}</span>}
+                      </p>
+                      <div className={styles.priceCell}>{priceLine(w, several)}</div>
+                      {w.notes && <p className={styles.notes}>{w.notes}</p>}
+                      {buttons(w, several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title)}
+                      {haveButton(w)}
+                    </>
+                  );
+                  return several ? (
+                    <li key={w.id} className={styles.platformRow}>
+                      {row}
+                    </li>
+                  ) : (
+                    <div key={w.id} className={styles.platformRow}>
+                      {row}
+                    </div>
+                  );
+                });
                 return (
-                  <li key={group[0].id} className={`${styles.item} ${styles.group}`}>
+                  <li key={group[0].id} className={styles.item}>
                     <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
-                    <div className={styles.groupBody}>
-                      <span className={styles.titleLine}>
-                        <strong className={styles.groupTitle}>{title}</strong>
-                        {platformButton(group[0], title)}
-                      </span>
-                      <ul className={styles.platforms} aria-label={`Plataformas de ${title}`}>
-                        {rows.map((w) => (
-                          <li key={w.id} className={styles.platformRow}>
-                            <div className={styles.info}>
-                              <span className="muted">
-                                <span className={styles.platformName}>{w.platform ?? "Cualquier plataforma"}</span> · prioridad{" "}
-                                {PRIORITY_LABEL[w.priority].toLowerCase()}
-                                {w.demo ? " · demostración" : ""}
-                              </span>
-                              {priceLine(w, true)}
-                              {w.notes && <p className={styles.notes}>{w.notes}</p>}
-                            </div>
-                            {buttons(w, `${title} (${w.platform ?? "cualquier plataforma"})`)}
-                            {haveButton(w)}
-                          </li>
-                        ))}
-                      </ul>
+                    <div className={styles.body}>
+                      <div className={styles.titleLine}>
+                        <strong className={styles.title}>{title}</strong>
+                        {shared && (
+                          <span className={styles.priority}>
+                            prioridad{" "}
+                            <span className={styles.priorityPill} data-priority={shared}>
+                              {PRIORITY_LABEL[shared].toLowerCase()}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      {several ? (
+                        <ul className={styles.platforms} aria-label={`Plataformas de ${title}`}>
+                          {platformRows}
+                        </ul>
+                      ) : (
+                        <div className={styles.platforms}>{platformRows}</div>
+                      )}
+                      <div className={styles.addRow}>{platformButton(group[0], title)}</div>
                     </div>
                   </li>
                 );

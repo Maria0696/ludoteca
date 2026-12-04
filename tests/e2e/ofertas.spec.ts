@@ -365,7 +365,8 @@ test("al abrir la app, un deseo de Switch se enlaza solo con el eShop y su ofert
   await expect.poll(async () => (await storedWishes(page))[0].eshopNsuid).toBe("70010000060676");
   await notice.getByRole("link", { name: "Ver deseos" }).click();
   const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hades II" });
-  await expect(item).toContainText("−20 % hasta el domingo 29");
+  await expect(item).toContainText("−20 %");
+  await expect(item).toContainText("oferta hasta el domingo 29");
   await expect(item).toContainText("23,99 €");
 });
 

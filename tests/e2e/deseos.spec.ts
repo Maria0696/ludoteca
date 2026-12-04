@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type WishItem, createGame } from "../../src/lib/model";
+import { storePrices } from "../../src/lib/price-watch";
 import { isWishedPlatform, platformWish, wishedPlatforms } from "../../src/lib/wish-groups";
 import { openApp } from "./helpers";
 
@@ -112,8 +113,38 @@ test("«+ Plataforma» desea el juego en otra plataforma sin rellenarlo todo", a
   await expect(rows).toHaveCount(2);
   const pc = rows.filter({ hasText: "PC" });
   await expect(pc).toContainText("Objetivo 29,99 €");
-  await expect(pc).toContainText("prioridad alta");
+  // La prioridad del que ya tenías: compartida, una sola vez, junto al título.
+  await expect(cards(page).getByText("prioridad alta", { exact: true })).toHaveCount(1);
+  await expect(pc).not.toContainText("prioridad");
   await expect(pc).not.toContainText("edición física");
+});
+
+test("con prioridades distintas por plataforma, cada fila dice la suya y el título ninguna", async ({ page }) => {
+  await withWishes(page, [
+    wish({ title: "Laufey", platform: "PS5", priority: "alta", igdbId: 77 }),
+    wish({ title: "Laufey", platform: "PC", priority: "baja", igdbId: 77 }),
+  ]);
+  await openApp(page, "/deseos");
+  const rows = page.getByRole("list", { name: "Plataformas de Laufey" }).getByRole("listitem");
+  await expect(rows.filter({ hasText: "PS5" })).toContainText("prioridad alta");
+  await expect(rows.filter({ hasText: "PC" })).toContainText("prioridad baja");
+  await expect(cards(page).getByText(/^prioridad/)).toHaveCount(2);
+});
+
+test("las plataformas no distinguen mayúsculas: «ps5» guardado desactiva «PS5», y «pc» escrito con «Otra…» se guarda como «PC»", async ({ page }) => {
+  await withWishes(page, [wish({ title: "Laufey", platform: "ps5" })]);
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Añadir otra plataforma a «Laufey»" }).click();
+  const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Laufey»" });
+  await expect(dialog.locator('option[value="PS5"]')).toBeDisabled();
+  await dialog.getByLabel("Plataforma").selectOption("__otra__");
+  await dialog.getByLabel("Plataforma").fill("pc");
+  await expect(dialog.getByLabel("Plataforma")).toHaveValue("PC");
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  await expect(page.getByText("Laufey: añadido para PC")).toBeVisible();
+  // Con «PC» bien escrito, sale la opción de vigilarlo en Steam.
+  const pc = page.getByRole("list", { name: "Plataformas de Laufey" }).getByRole("listitem").filter({ hasText: /^PC/ });
+  await expect(pc).toHaveCount(1);
 });
 
 test("con «Otra…», una plataforma ya deseada se rechaza; y «Cualquier plataforma» también admite otra", async ({ page }) => {
@@ -137,3 +168,96 @@ test("con «Otra…», una plataforma ya deseada se rechaza; y «Cualquier plata
   await expect(rows.filter({ hasText: "Cualquier plataforma" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Switch" })).toHaveCount(1);
 });
+
+const price = (store: string, amount: number, date: string, extra: { regular?: number; until?: string } = {}) => ({
+  id: crypto.randomUUID(),
+  store,
+  amount,
+  date,
+  ...extra,
+});
+
+test("los precios de cada tienda: el último de cada una, de la más barata a la más cara (empate, por nombre)", () => {
+  const now = new Date("2026-12-04T12:00:00Z");
+  const pc = wish({
+    title: "Rayman",
+    platform: "PC",
+    prices: [price("Steam", 29.99, "2026-11-20"), price("Ubisoft", 24.99, "2026-12-04"), price("Steam", 19.99, "2026-12-04"), price("Epic Games", 19.99, "2026-12-04")],
+  });
+  expect(storePrices(pc, now)).toEqual([
+    { store: "Epic Games", amount: 19.99, percent: null, date: "2026-12-04" },
+    { store: "Steam", amount: 19.99, percent: null, date: "2026-12-04" },
+    { store: "Ubisoft", amount: 24.99, percent: null, date: "2026-12-04" },
+  ]);
+  // Una oferta vigente lleva su descuento.
+  const offer = wish({ title: "Rayman", platform: "PC", prices: [price("Steam", 15.99, "2026-12-04", { regular: 19.99, until: "2026-12-10T10:00:00Z" })] });
+  expect(storePrices(offer, now)).toEqual([{ store: "Steam", amount: 15.99, percent: 20, date: "2026-12-04" }]);
+});
+
+test("el precio es una tira con una casilla por tienda; la más barata, marcada solo si lo es de verdad", async ({ page }) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const until = new Date(Date.now() + 5 * 86400000).toISOString();
+  await withWishes(page, [
+    wish({
+      title: "Rayman",
+      platform: "PC",
+      targetPrice: 15,
+      prices: [price("Epic Games", 19.99, today), price("Ubisoft", 19.99, today), price("Steam", 15.99, today, { regular: 19.99, until })],
+    }),
+    wish({ title: "Rayman", platform: "Switch", prices: [price("Nintendo eShop", 19.99, today)] }),
+    wish({ title: "Celeste", platform: "PC", prices: [price("Steam", 19.99, today), price("Epic Games", 19.99, today), price("Ubisoft", 19.99, today)] }),
+  ]);
+  await openApp(page, "/deseos");
+  const rows = page.getByRole("list", { name: "Plataformas de Rayman" }).getByRole("listitem");
+  const pc = rows.filter({ hasText: /^PC/ }).locator("[data-store]");
+  await expect(pc).toHaveText([/^Steam\s*−20 %\s*15,99\s€$/, /^Epic Games\s*19,99\s€$/, /^Ubisoft\s*19,99\s€$/]);
+  await expect(rows.filter({ hasText: /^PC/ }).locator("[data-store][data-best]")).toHaveText(/^Steam/);
+  await expect(rows.filter({ hasText: /^PC/ })).toContainText("objetivo 15,00 € · 0,99 € por encima");
+  await expect(rows.filter({ hasText: /^Switch/ }).locator("[data-store]")).toHaveText([/^Nintendo eShop\s*19,99\s€$/]);
+  // Las tres al mismo precio: ninguna marcada.
+  const celeste = cards(page).filter({ hasText: "Celeste" });
+  await expect(celeste.locator("[data-store]")).toHaveCount(3);
+  await expect(celeste.locator("[data-store][data-best]")).toHaveCount(0);
+});
+
+
+
+test("la tira no se sale: cada casilla cabe su tienda y su fecha, en el ordenador y en el móvil", async ({ page }) => {
+  const today = new Date().toISOString().slice(0, 10);
+  await withWishes(page, [
+    wish({ title: "Celeste", platform: "PC", targetPrice: 20, prices: [price("Steam", 19.99, today), price("Epic Games", 19.99, today), price("Ubisoft", 19.99, today), price("Game", 24.95, "2026-11-12")] }),
+  ]);
+  await openApp(page, "/deseos");
+  const fits = () =>
+    page.locator("[data-store]").evaluateAll((cells) => cells.every((c) => [...c.querySelectorAll("*")].every((e) => e.getBoundingClientRect().right <= c.getBoundingClientRect().right + 0.5)));
+  for (const width of [1440, 1210, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await fits(), `a ${width} px`).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
+test("la prioridad, en una pastilla a la derecha del título (la alta, en oro), y «+ Otra plataforma» al pie de las plataformas", async ({ page }) => {
+  await withWishes(page, [
+    wish({ title: "Rayman", platform: "PC", priority: "media", igdbId: 5 }),
+    wish({ title: "Rayman", platform: "Switch", priority: "media", igdbId: 5 }),
+    wish({ title: "Hades II", platform: "Switch 2", priority: "alta" }),
+  ]);
+  await openApp(page, "/deseos");
+  for (const title of ["Rayman", "Hades II"]) {
+    const card = cards(page).filter({ hasText: title });
+    const pill = card.locator("[data-priority]");
+    const have = (await card.getByRole("button", { name: "Ya lo tengo" }).last().boundingBox())!;
+    const pillBox = (await pill.boundingBox())!;
+    // A la derecha, alineada con «Ya lo tengo».
+    expect(Math.abs(pillBox.x + pillBox.width - (have.x + have.width))).toBeLessThan(4);
+    // Añadir, debajo de la última plataforma y alineado con la columna de plataformas.
+    const add = (await card.getByRole("button", { name: `Añadir otra plataforma a «${title}»` }).boundingBox())!;
+    expect(add.y).toBeGreaterThan(have.y + have.height);
+    await expect(card.getByRole("button", { name: `Añadir otra plataforma a «${title}»` })).toHaveText(/Otra plataforma/);
+  }
+  const color = (title: string) => cards(page).filter({ hasText: title }).locator("[data-priority]").evaluate((el) => getComputedStyle(el).color);
+  expect(await color("Hades II")).toBe("rgb(255, 215, 106)");
+  expect(await color("Rayman")).not.toBe("rgb(255, 215, 106)");
+});
+
