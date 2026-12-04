@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { formatMoney } from "../../src/lib/format";
 import { launchOfRelease, launchesFrom } from "../../src/lib/igdb-maps";
-import { daysSinceLaunch, isUpcoming, launchEnd, launchFor, launchLabel, launchSortKey, madridToday } from "../../src/lib/launch";
+import { daysSinceLaunch, isUpcoming, launchEnd, launchFor, launchLabel, launchSortKey, launchTile, madridToday } from "../../src/lib/launch";
 import { launchNotification, planLaunches } from "../../src/lib/launch-push";
 import { launchesToCheck } from "../../src/lib/launch-sync";
 import { type WishItem, createGame, emptyLibrary, wishSchema } from "../../src/lib/model";
@@ -93,13 +93,20 @@ test("si ya ha salido, en qué orden van, cómo se dice y cuánto hace que sali�
     "2027",
     "pendiente",
   ]);
-  expect(launchLabel("2027-03-12", today)).toEqual({ when: "Sale el 12 mar 2027", count: "faltan 98 días", soon: false });
-  expect(launchLabel("2026-12-05", today)).toEqual({ when: "Sale el 5 dic 2026", count: "mañana", soon: true });
+  expect(launchLabel("2027-03-12", today)).toEqual({ when: "Sale el 12 mar 2027", count: "Faltan 98 días", exact: true, soon: false });
+  expect(launchLabel("2026-12-05", today)).toEqual({ when: "Sale el 5 dic 2026", count: "Mañana", exact: true, soon: true });
   expect(launchLabel("2026-12-11", today).soon).toBe(true);
-  expect(launchLabel("2027-03", today).when).toBe("Sale en marzo de 2027");
-  expect(launchLabel("2027-T1", today).when).toBe("Sale en el primer trimestre de 2027");
-  expect(launchLabel("2027", today)).toEqual({ when: "Sale en 2027", count: null, soon: false });
-  expect(launchLabel("pendiente", today).when).toBe("Sin fecha de salida");
+  expect(launchLabel("2027-03", today)).toEqual({ when: "Sale en marzo de 2027", count: "Sale en marzo de 2027, aún sin día", exact: false, soon: false });
+  expect(launchLabel("2027-T1", today).count).toBe("Sale en el primer trimestre de 2027, aún sin día");
+  expect(launchLabel("2027", today).count).toBe("Sale en 2027, aún sin día");
+  expect(launchLabel("pendiente", today)).toEqual({ when: "Sin fecha de salida", count: "Aún sin fecha", exact: false, soon: false });
+  // La hoja de calendario.
+  expect(launchTile("2027-05-20")).toEqual({ top: "may", main: "20", bottom: "2027" });
+  expect(launchTile("2027-03-05")).toEqual({ top: "mar", main: "5", bottom: "2027" });
+  expect(launchTile("2027-03")).toEqual({ top: "2027", main: "mar", bottom: "sin día" });
+  expect(launchTile("2027-T2")).toEqual({ top: "2027", main: "T2", bottom: "sin día" });
+  expect(launchTile("2027")).toEqual({ top: "año", main: "2027", bottom: "sin día" });
+  expect(launchTile("pendiente")).toEqual({ top: "fecha", main: "¿?", bottom: "sin fecha" });
   expect(daysSinceLaunch("2026-12-04", today)).toBe(0);
   expect(daysSinceLaunch("2026-11-28", today)).toBe(6);
   expect(daysSinceLaunch("2026-11-27", today)).toBeNull();
@@ -177,11 +184,11 @@ async function withWishes(page: Page, wishes: WishItem[]) {
 
 const steam = (amount: number) => ({ id: crypto.randomUUID(), amount, regular: amount, until: null, store: "Steam", date: "2026-12-03" });
 
-test("en Deseos, los que no han salido van en «Próximamente», por fecha, con la cuenta atrás y «reserva»", async ({ page }) => {
+test("en Deseos, los que no han salido van en «Próximamente», por fecha, con su hoja de calendario y a cuánto se reserva", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-04T10:00:00"));
   await withWishes(page, [
     wish({ title: "The Witcher IV", platform: "PC", launch: "pendiente" }),
-    wish({ title: "God of War Laufey", platform: "PC", launch: "2027-03-12", prices: [steam(69.99)] }),
+    wish({ title: "God of War Laufey", platform: "PC", launch: "2027-03-12", targetPrice: 60, prices: [steam(69.99), { ...steam(69.99), store: "Epic Games" }] }),
     wish({ title: "The Duskbloods", platform: "Switch", launch: "2027" }),
     wish({ title: "Sea of Sorrow", platform: "Switch", launch: "2026-12-05" }),
     wish({ title: "007 First Light", platform: "PC", launch: "2026-12-02", prices: [steam(69.99)] }),
@@ -196,19 +203,26 @@ test("en Deseos, los que no han salido van en «Próximamente», por fecha, con 
   const titles = list.locator("strong[class*=title]");
   // A la venta: lo de siempre, y el que salió hace dos días con «¡Ya ha salido!».
   await expect(titles).toHaveText(["007 First Light¡Ya ha salido!", "Red Dead Redemption 2"]);
-  await expect(list.getByText("reserva")).toHaveCount(0);
+  await expect(list.getByText(/Reserva/)).toHaveCount(0);
   await expect(page.getByRole("combobox").filter({ hasText: "Título (A–Z)" })).toBeVisible();
 
   await next.click();
   await expect(next).toHaveAttribute("aria-selected", "true");
   await expect(titles).toHaveText(["Sea of Sorrow", "God of War Laufey", "The Duskbloods", "The Witcher IV"]);
   const item = (t: string) => list.getByRole("listitem").filter({ hasText: t });
-  await expect(item("Sea of Sorrow")).toContainText("Sale el 5 dic 2026mañana");
-  await expect(item("Sea of Sorrow")).toContainText("aún sin precio en tus tiendas");
-  await expect(item("God of War Laufey")).toContainText("Sale el 12 mar 2027faltan 98 días");
-  await expect(item("God of War Laufey").locator("[data-store='Steam']")).toContainText("reserva");
-  await expect(item("The Duskbloods")).toContainText("Sale en 2027sin día");
-  await expect(item("The Witcher IV")).toContainText("Sin fecha de salida");
+  const calendar = (t: string) => item(t).getByRole("img");
+  await expect(calendar("Sea of Sorrow")).toHaveAccessibleName("Sale el 5 dic 2026");
+  await expect(calendar("Sea of Sorrow")).toHaveText("dic52026");
+  await expect(item("Sea of Sorrow")).toContainText("MañanaAún no se puede reservar en tus tiendas");
+  await expect(calendar("God of War Laufey")).toHaveAccessibleName("Sale el 12 mar 2027");
+  await expect(item("God of War Laufey")).toContainText(`Faltan 98 díasReserva: ${formatMoney(69.99)} en Epic Games y Steam · objetivo ${formatMoney(60)}`);
+  // Sin la tira de precios ni la fecha en que se vio el precio.
+  await expect(item("God of War Laufey").locator("[data-store]")).toHaveCount(0);
+  await expect(item("God of War Laufey")).not.toContainText("3 dic 2026");
+  await expect(calendar("The Duskbloods")).toHaveText("año2027sin día");
+  await expect(item("The Duskbloods")).toContainText("Sale en 2027, aún sin día");
+  await expect(calendar("The Witcher IV")).toHaveAccessibleName("Sin fecha de salida");
+  await expect(item("The Witcher IV")).toContainText("Aún sin fecha");
   // El orden es por fecha: sin «Ordenar».
   await expect(page.getByRole("combobox").filter({ hasText: "Título (A–Z)" })).toHaveCount(0);
 
@@ -241,7 +255,7 @@ test("la fecha llega sola de IGDB (una vez al día), y a mano si el deseo no est
   await openApp(page, "/deseos");
   const next = page.getByRole("tab", { name: "Próximamente (1)" });
   await next.click();
-  await expect(page.getByRole("region", { name: "Deseos" })).toContainText("Sale el 12 mar 2027");
+  await expect(page.getByRole("region", { name: "Deseos" })).toContainText("Faltan 98 días");
   // Solo el que no tenía fecha; el que ya salió, no.
   expect(asked).toEqual([[10]]);
   // Con la fecha nueva, se vuelve a mirar al abrir otra vez (por si no se hubiera guardado); con la misma, ya no hasta mañana.

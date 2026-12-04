@@ -6,10 +6,10 @@ import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
-import { daysSinceLaunch, isUpcoming, launchLabel, launchSortKey } from "@/lib/launch";
+import { daysSinceLaunch, isUpcoming, launchLabel, launchSortKey, launchTile } from "@/lib/launch";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle, todayIso } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
+import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
@@ -154,11 +154,10 @@ export function WishlistView() {
   /**
    * El precio de un deseo, como una tira: una casilla por tienda con su último precio, de la más barata a la más cara (la
    * más barata, en verde, si lo es de verdad); al lado, el objetivo y la fecha. Sin precio, el objetivo (o, en una fila de
-   * plataforma, «sin precio visto»). Si aún no ha salido, cada casilla dice «reserva»; sin precio, que aún no lo tiene.
+   * plataforma, «sin precio visto»).
    */
   const priceLine = (w: WishItem, always: boolean) => {
     const p = shownPrice(w, now);
-    const preorder = isUpcoming(w.launch, today);
     if (p) {
       const diff = w.targetPrice != null ? p.amount - w.targetPrice : null;
       const offer = currentOffer(w, now);
@@ -176,7 +175,6 @@ export function WishlistView() {
                 <span className={styles.cellStore}>
                   {s.store}
                   {s.date !== p.date ? ` · ${formatDate(s.date)}` : ""}
-                  {preorder && <span className={styles.cellPreorder}>reserva</span>}
                   {s.percent ? <span className={styles.cellOff}>−{s.percent} %</span> : null}
                 </span>{" "}
                 <span className={`${styles.amount} num`}>{formatMoney(s.amount)}</span>
@@ -230,7 +228,7 @@ export function WishlistView() {
         </div>
       );
     }
-    if (w.targetPrice == null && !always && !preorder) return null;
+    if (w.targetPrice == null && !always) return null;
     return (
       <div className={styles.priceRow}>
         {w.targetPrice != null && (
@@ -238,27 +236,51 @@ export function WishlistView() {
             <span className={`${styles.verdict} num`}>Objetivo {formatMoney(w.targetPrice)}</span>
           </p>
         )}
-        <span className={styles.priceMeta}>{preorder ? "aún sin precio en tus tiendas" : "sin precio visto"}</span>
+        <span className={styles.priceMeta}>sin precio visto</span>
       </div>
     );
   };
 
-  /** Cuándo sale, y cuánto falta si se sabe el día; esta semana, resaltado. */
-  const launchLine = (launch: string) => {
-    const { when, count, soon } = launchLabel(launch, today);
+  /**
+   * Un deseo que aún no ha salido, en vez de su tira de precios: su hoja de calendario y, al lado, cuánto falta (o lo que
+   * se sabe) y a cuánto se puede reservar, en una frase.
+   */
+  const launchBlock = (w: WishItem, launch: string) => {
+    const { when, count, exact, soon } = launchLabel(launch, today);
+    const tile = launchTile(launch);
+    const stores = storePrices(w, now);
+    const cheapest = stores[0]?.amount ?? shownPrice(w, now)?.amount ?? null;
+    const where = stores.filter((s) => s.amount === cheapest).map((s) => (s.store === ESHOP ? "el eShop" : s.store));
+    const places = where.length > 1 ? `${where.slice(0, -1).join(", ")} y ${where.at(-1)}` : where[0];
     return (
-      <p className={styles.launch}>
-        {when}
-        {count ? (
-          <span className={styles.countdown} data-soon={soon || undefined}>
+      <div className={styles.launchRow}>
+        <span className={styles.calendar} data-exact={exact || undefined} role="img" aria-label={when}>
+          <span className={styles.calTop}>{tile.top}</span>
+          <span className={styles.calMain}>{tile.main}</span>
+          <span className={styles.calBottom}>{tile.bottom}</span>
+        </span>
+        <p className={styles.launchText}>
+          <span className={styles.launchCount} data-exact={exact || undefined} data-soon={soon || undefined}>
             {count}
           </span>
-        ) : launch !== "pendiente" ? (
-          <span className={styles.countdown} data-vague>
-            sin día
+          <span className={styles.launchBuy}>
+            {cheapest != null ? (
+              <>
+                Reserva: <span className="num">{formatMoney(cheapest)}</span>
+                {places ? ` en ${places}` : ""}
+              </>
+            ) : (
+              "Aún no se puede reservar en tus tiendas"
+            )}
+            {w.targetPrice != null && (
+              <>
+                {" · objetivo "}
+                <span className="num">{formatMoney(w.targetPrice)}</span>
+              </>
+            )}
           </span>
-        ) : null}
-      </p>
+        </p>
+      </div>
     );
   };
 
@@ -504,11 +526,12 @@ export function WishlistView() {
                   const meta = [shared ? null : `prioridad ${PRIORITY_LABEL[w.priority].toLowerCase()}`, w.demo ? "demostración" : null].filter(Boolean);
                   const name = several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title;
                   const seen = shownPrice(w, now);
+                  const upcoming = w.launch && isUpcoming(w.launch, today) ? w.launch : null;
                   const row = (
                     <>
                       <p className={styles.platformCell}>
                         <span className={styles.platformName}>{w.platform ?? "Cualquier plataforma"}</span>
-                        {seen && (
+                        {seen && !upcoming && (
                           <span className={styles.rowDate} data-row-date>
                             · {formatDate(seen.date)}
                           </span>
@@ -517,10 +540,7 @@ export function WishlistView() {
                         {/* Precio, Editar y Quitar, plegados tras «⋯»: este, el del móvil. */}
                         {moreButton(w, name, styles.moreBtn)}
                       </p>
-                      <div className={styles.priceCell}>
-                        {w.launch && isUpcoming(w.launch, today) && launchLine(w.launch)}
-                        {priceLine(w, several)}
-                      </div>
+                      <div className={styles.priceCell}>{upcoming ? launchBlock(w, upcoming) : priceLine(w, several)}</div>
                       {w.notes && <p className={styles.notes}>{w.notes}</p>}
                       {buttons(w, name)}
                       {haveButton(w)}

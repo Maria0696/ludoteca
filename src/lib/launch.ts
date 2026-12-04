@@ -41,19 +41,42 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-/** Cuándo sale, en una frase («Sale el 12 mar 2027», «Sale en marzo de 2027»…), y la cuenta atrás si se sabe el día. */
-export function launchLabel(launch: string, today: string): { when: string; count: string | null; soon: boolean } {
-  if (launch === "pendiente") return { when: "Sin fecha de salida", count: null, soon: false };
+/**
+ * Cuándo sale, en una frase («Sale el 12 mar 2027», «Sale en marzo de 2027»…), y lo que se dice junto a su hoja de
+ * calendario: si se sabe el día, cuánto falta («Faltan 98 días», «Mañana»); si no, lo que se sabe («Sale en 2027, aún
+ * sin día», «Aún sin fecha»). `exact`, si se sabe el día; `soon`, si es esta semana.
+ */
+export function launchLabel(launch: string, today: string): { when: string; count: string; exact: boolean; soon: boolean } {
+  if (launch === "pendiente") return { when: "Sin fecha de salida", count: "Aún sin fecha", exact: false, soon: false };
   if (DAY.test(launch)) {
     const days = daysBetween(today, launch);
-    const count = days <= 0 ? "¡sale hoy!" : days === 1 ? "mañana" : `faltan ${days} días`;
-    return { when: `Sale el ${formatDate(launch)}`, count, soon: days <= 7 };
+    const count = days <= 0 ? "¡Sale hoy!" : days === 1 ? "Mañana" : `Faltan ${days} días`;
+    return { when: `Sale el ${formatDate(launch)}`, count, exact: true, soon: days <= 7 };
   }
   const year = launch.slice(0, 4);
   const quarter = /-T([1-4])$/.exec(launch);
-  if (quarter) return { when: `Sale en el ${QUARTERS[Number(quarter[1]) - 1]} trimestre de ${year}`, count: null, soon: false };
-  if (launch.length === 7) return { when: `Sale en ${MONTHS[Number(launch.slice(5, 7)) - 1]} de ${year}`, count: null, soon: false };
-  return { when: `Sale en ${year}`, count: null, soon: false };
+  const when = quarter
+    ? `Sale en el ${QUARTERS[Number(quarter[1]) - 1]} trimestre de ${year}`
+    : launch.length === 7
+      ? `Sale en ${MONTHS[Number(launch.slice(5, 7)) - 1]} de ${year}`
+      : `Sale en ${year}`;
+  return { when, count: `${when}, aún sin día`, exact: false, soon: false };
+}
+
+const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/**
+ * La hoja de calendario: arriba, abajo y en grande. Un día: el mes, el día y el año. Si no se sabe el día: el año y el
+ * mes («mar») o el trimestre («T1»), o «año» y el año; sin fecha, «¿?».
+ */
+export function launchTile(launch: string): { top: string; main: string; bottom: string } {
+  if (launch === "pendiente") return { top: "fecha", main: "¿?", bottom: "sin fecha" };
+  const year = launch.slice(0, 4);
+  if (DAY.test(launch)) return { top: MONTHS_SHORT[Number(launch.slice(5, 7)) - 1], main: String(Number(launch.slice(8, 10))), bottom: year };
+  const quarter = /-T([1-4])$/.exec(launch);
+  if (quarter) return { top: year, main: `T${quarter[1]}`, bottom: "sin día" };
+  if (launch.length === 7) return { top: year, main: MONTHS_SHORT[Number(launch.slice(5, 7)) - 1], bottom: "sin día" };
+  return { top: "año", main: year, bottom: "sin día" };
 }
 
 /** Cuántos días hace que salió, si se sabe el día y fue esta semana (hoy, 0); si no, null. */
