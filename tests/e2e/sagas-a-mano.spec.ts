@@ -13,6 +13,7 @@ import {
   ownedExtras,
   placeInStory,
   roleOf,
+  stopPlatforms,
   storyGroups,
   storyStops,
 } from "../../src/lib/sagas";
@@ -570,7 +571,7 @@ test("de qué es versión y qué es cada juego lo pregunta a IGDB, solo por lo q
     page,
     {
       Hades: { saga: "Prueba", igdbId: 10, releaseDate: "2020-09-17" },
-      Celeste: { saga: "Prueba", igdbId: 20, versionOf: 0, gameType: "main", releaseDate: "2018-01-25" },
+      Celeste: { saga: "Prueba", igdbId: 20, versionOf: 0, gameType: "main", platforms: ["Switch", "PC"], releaseDate: "2018-01-25" },
     },
     {
       extras: [
@@ -757,4 +758,60 @@ test("«Juntar versiones»: las sugeridas de golpe, las demás a mano, y se pued
   await reloadApp(page);
   await expect(stopsOf(page)).toHaveCount(3);
   await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+});
+
+test("las plataformas de cada parada: en las que lo tienes y en las que no, por familias y sin repetir", () => {
+  const game = createGame({ title: "Rayman 2" });
+  const copy = (platform: string) => ({ id: crypto.randomUUID(), gameId: game.id, platform, format: "fisico" as const, availability: "comprado" as const, createdAt: stamp, updatedAt: stamp });
+  const other = { ...copy("PS5"), gameId: "otro" };
+  const copies = [copy("PC"), copy("PS1"), copy("PC"), copy("DS"), other];
+  // Sin saber en cuáles salió, solo las tuyas.
+  expect(stopPlatforms({ kind: "juego", id: game.id, game }, copies)).toEqual({ mine: ["PS1", "DS", "PC"], rest: [] });
+  // Sabiéndolo, también en las que no lo tienes (sin repetir las tuyas).
+  const known = { ...game, platforms: ["PC", "Dreamcast", "N64", "PS1", "iOS"] };
+  expect(stopPlatforms({ kind: "juego", id: game.id, game: known }, copies)).toEqual({ mine: ["PS1", "DS", "PC"], rest: ["N64", "Dreamcast", "iOS"] });
+  const x = extra({ platforms: ["PC", "Jaguar", "GBA", "PS1", "Saturn"] });
+  expect(stopPlatforms({ kind: "falta", id: x.id, extra: x }, copies)).toEqual({ mine: [], rest: ["PS1", "GBA", "PC", "Jaguar", "Saturn"] });
+  const unknown = extra({ platforms: null });
+  expect(stopPlatforms({ kind: "falta", id: unknown.id, extra: unknown }, [])).toEqual({ mine: [], rest: [] });
+});
+
+test("en el mapa cada juego dice sus plataformas, las tuyas y las que no tienes; si no se sabían, las trae IGDB", async ({ page }) => {
+  await seedDemo(page);
+  await seed(
+    page,
+    {
+      Hades: { saga: "Prueba" },
+      Celeste: { saga: "Prueba", platforms: ["PC", "Switch", "PS4", "Xbox Series"] },
+      "Hollow Knight": { saga: "Prueba", igdbId: 103, versionOf: 0, gameType: "main" },
+    },
+    {
+      extras: [
+        extra({ saga: "Prueba", title: "Hades II", igdbId: 555, releaseDate: "2025-09-25", versionOf: 0, gameType: "main", platforms: ["PC", "Switch 2", "Saturn", "PS5", "Jaguar"] }),
+        extra({ saga: "Prueba", title: "Hades III", igdbId: 556, releaseDate: "2030-01-01", versionOf: 0, gameType: "main" }),
+      ],
+    },
+  );
+  let asked: number[] = [];
+  await page.route("**/api/catalogo/versiones", async (route) => {
+    asked = (route.request().postDataJSON() as { igdbIds: number[] }).igdbIds;
+    await route.fulfill({ json: { ok: true, originals: { "103": 0, "556": 0 }, types: {}, platforms: { "103": ["Switch", "PC", "PS4"], "556": ["GBA", "PS1"] } } });
+  });
+  await openApp(page, "/sagas?saga=Prueba");
+  // Tuyos: las de tus copias, y «también en» las que no tienes.
+  const celeste = stopsOf(page).filter({ hasText: "Celeste" });
+  await expect(celeste.locator('[data-plataformas="tuyas"]')).toHaveText("Lo tienes en Switch, PC");
+  await expect(celeste.locator('[data-plataformas="otras"]')).toContainText("también en PS4, Xbox Series");
+  // Sin saber en cuáles salió (y sin IGDB), solo las tuyas.
+  const hades = stopsOf(page).filter({ has: page.getByRole("link", { name: "Hades", exact: true }) });
+  await expect(hades.locator('[data-plataformas="tuyas"]')).toHaveText("Lo tienes en Switch");
+  await expect(hades.locator('[data-plataformas="otras"]')).toHaveCount(0);
+  // Los que faltan: hasta cuatro, y el resto como «+N» (la lista entera, para lectores de pantalla y al pasar por encima).
+  const hades2 = stopsOf(page).filter({ hasText: "Hades II" }).filter({ hasNotText: "Hades III" });
+  await expect(hades2.locator('[data-plataformas="salio"] [aria-hidden]')).toHaveText("PS5, Switch 2, PC +2");
+  await expect(hades2.locator('[data-plataformas="salio"]')).toHaveAttribute("title", "PS5, Switch 2, PC, Jaguar, Saturn");
+  // Sin saberlas, se piden a IGDB al abrir la saga, tuyos o no; solo las que faltan.
+  await expect(stopsOf(page).filter({ hasText: "Hades III" })).toContainText("PS1, GBA");
+  await expect(stopsOf(page).filter({ hasText: "Hollow Knight" }).locator('[data-plataformas="otras"]')).toContainText("también en PS4, PC");
+  expect(asked.sort()).toEqual([103, 556]);
 });

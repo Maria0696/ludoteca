@@ -73,6 +73,15 @@ export const PLATFORM_FAMILIES: readonly { name: string; platforms: readonly str
 
 export const DEFAULT_PLATFORMS = PLATFORM_FAMILIES.flatMap((family) => family.platforms);
 
+/** Plataformas sin repetir, en el orden de sus familias; las que la Ludoteca no conoce (Saturn, iOS…), al final. */
+export function sortPlatforms(list: Iterable<string>): string[] {
+  const at = (p: string) => {
+    const i = DEFAULT_PLATFORMS.indexOf(p);
+    return i < 0 ? DEFAULT_PLATFORMS.length : i;
+  };
+  return [...new Set(list)].sort((a, b) => at(a) - at(b) || a.localeCompare(b, "es"));
+}
+
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha con formato AAAA-MM-DD");
 const optionalText = z.string().trim().max(2000).nullish();
 
@@ -144,6 +153,8 @@ export const gameSchema = z.object({
   /** Su marca en el mapa de la saga; sin ella, según su tipo (los DLC, con la pieza de puzle). */
   sagaRole: z.enum(SAGA_ROLES).nullish(),
   versionOf,
+  /** En qué plataformas salió, según IGDB (en las que lo tienes son las de tus copias); sin él, aún no se sabe. */
+  platforms: z.array(z.string().trim().min(1).max(60)).max(60).nullish(),
   releaseDate: isoDate.nullish(),
   ageRating: optionalText,
   hoursPlayed: z.number().min(0).max(100000).nullish(),
@@ -239,6 +250,8 @@ export const sagaExtraSchema = z.object({
   gameType: z.enum(GAME_TYPES).nullish(),
   sagaRole: z.enum(SAGA_ROLES).nullish(),
   versionOf,
+  /** En qué plataformas salió, según IGDB; sin él, aún no se sabe. */
+  platforms: z.array(z.string().trim().min(1).max(60)).max(60).nullish(),
   createdAt: z.string(),
   updatedAt: z.string(),
   demo: z.boolean().optional(),

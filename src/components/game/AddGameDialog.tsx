@@ -17,7 +17,7 @@ import { TitleWithCatalog } from "./CatalogSearch";
 import { PlatformTiles } from "./PlatformTiles";
 import styles from "./loot.module.css";
 
-type Picked = Pick<CatalogGame, "igdbId" | "coverUrl" | "backdropUrl" | "genres" | "modes" | "moods" | "lengthHours" | "criticRating" | "summary" | "developer" | "franchise" | "saga" | "gameType" | "baseGame" | "releaseDate" | "ageRating">;
+type Picked = Pick<CatalogGame, "igdbId" | "coverUrl" | "backdropUrl" | "genres" | "modes" | "moods" | "lengthHours" | "criticRating" | "summary" | "developer" | "franchise" | "saga" | "gameType" | "baseGame" | "platforms" | "releaseDate" | "ageRating">;
 type Phase = "form" | "shake" | "open";
 type Won = { id: string; copyId: string | null; title: string; coverUrl?: string | null; line: string; copy: boolean };
 
@@ -108,6 +108,7 @@ export function AddGameDialog({
           saga: picked?.saga ?? null,
           gameType: picked?.gameType ?? null,
           baseGame: picked?.baseGame ?? null,
+          platforms: picked?.platforms ?? null,
           releaseDate: picked?.releaseDate ?? null,
           ageRating: picked?.ageRating ?? null,
         },

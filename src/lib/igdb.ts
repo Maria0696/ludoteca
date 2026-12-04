@@ -127,7 +127,7 @@ export async function fetchCatalogGames(query: (fields: string) => string, optio
       coverUrl: g.cover ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${g.cover.image_id}.jpg` : null,
       backdropUrl: art ? `https://images.igdb.com/igdb/image/upload/t_1080p/${art}.jpg` : null,
       genres: [...new Set((g.genres ?? []).map((x) => GENRES_ES[x.name] ?? x.name))],
-      platforms: [...new Set((g.platforms ?? []).map((p) => PLATFORM_NAMES[p.abbreviation ?? ""] ?? PLATFORM_NAMES[p.name] ?? p.abbreviation ?? p.name))],
+      platforms: platformNames(g.platforms),
       modes: mapModes((g.game_modes ?? []).map((x) => x.name)),
       moods: guessMoods([...(g.genres ?? []), ...(g.themes ?? [])].map((x) => x.name)),
       lengthHours: seconds ? Math.round((seconds / 3600) * 2) / 2 : null,
@@ -144,6 +144,10 @@ export async function fetchCatalogGames(query: (fields: string) => string, optio
     };
   });
 }
+
+/** Las plataformas de IGDB con los nombres de la Ludoteca, sin repetir. */
+const platformNames = (list: IgdbGame["platforms"] = []) =>
+  [...new Set(list.map((p) => PLATFORM_NAMES[p.abbreviation ?? ""] ?? PLATFORM_NAMES[p.name] ?? p.abbreviation ?? p.name))];
 
 const franchiseOf = (g: IgdbGame) => g.franchise?.name ?? g.franchises?.[0]?.name ?? g.collections?.[0]?.name ?? null;
 
@@ -164,20 +168,29 @@ export async function seriesByIgdbIds(ids: number[]): Promise<{ sagas: Record<st
 /**
  * De qué juego es versión cada uno, por su número de IGDB (0 si de ninguno): una edición, el de su `version_parent`;
  * un remake, remaster, port o versión ampliada, el juego que lo tiene en `remakes`, `remasters`, `ports` o
- * `expanded_games`. Y, de paso, qué es cada uno y de cuál. Para el mapa de su saga.
+ * `expanded_games`. Y, de paso, qué es cada uno y de cuál, y en qué plataformas salió. Para el mapa de su saga.
  */
-export async function originalsByIgdbIds(
-  ids: number[],
-): Promise<{ originals: Record<string, number>; types: Record<string, { gameType: GameType | null; baseGame: string | null }> }> {
+export async function originalsByIgdbIds(ids: number[]): Promise<{
+  originals: Record<string, number>;
+  types: Record<string, { gameType: GameType | null; baseGame: string | null }>;
+  platforms: Record<string, string[]>;
+}> {
   const list = ids.join(",");
-  type Own = { id: number; game_type?: number; version_parent?: { id: number; name?: string } | null; parent_game?: { name?: string } | null };
+  type Own = {
+    id: number;
+    game_type?: number;
+    version_parent?: { id: number; name?: string } | null;
+    parent_game?: { name?: string } | null;
+    platforms?: IgdbGame["platforms"];
+  };
   const [own, parents] = await Promise.all([
-    igdb<Own[]>("games", `fields version_parent,${TYPE_FIELDS}; where id = (${list}); limit ${ids.length};`),
+    igdb<Own[]>("games", `fields version_parent,platforms.abbreviation,platforms.name,${TYPE_FIELDS}; where id = (${list}); limit ${ids.length};`),
     versionParents(list),
   ]);
   const out = originalsFrom(ids, parents, own);
   const types = Object.fromEntries(own.map((g) => [String(g.id), { gameType: gameTypeOf(g), baseGame: baseGameOf(g) }]));
-  return { originals: out, types };
+  const platforms = Object.fromEntries(own.map((g) => [String(g.id), platformNames(g.platforms)]));
+  return { originals: out, types, platforms };
 }
 
 /** Los juegos que tienen como versión (rehecho, remasterizado, port o ampliado) alguno de estos (`1,2,3`). */

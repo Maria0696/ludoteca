@@ -12,8 +12,8 @@ type Types = NonNullable<Extract<VersionsResponse, { ok: true }>["types"]>;
 
 /**
  * Con una saga abierta, pregunta a IGDB lo que aún no se sabe de sus juegos (tuyos o no): de cuál es versión cada uno
- * (0 si de ninguno; si IGDB no lo sabe, lo seguro por el título) y qué es (juego base, DLC…). Solo rellena huecos:
- * lo que ella haya decidido no se toca. Si IGDB no responde, se deja para otra vez, sin avisar.
+ * (0 si de ninguno; si IGDB no lo sabe, lo seguro por el título), qué es (juego base, DLC…) y en qué plataformas
+ * salió. Solo rellena huecos: lo que ella haya decidido no se toca. Si IGDB no responde, se deja para otra vez, sin avisar.
  */
 export function useVersionLinks(story: Story | null) {
   const { actions } = useLibrary();
@@ -21,7 +21,8 @@ export function useVersionLinks(story: Story | null) {
 
   useEffect(() => {
     if (!story) return;
-    const unknown = (x: Game | SagaExtra) => x.igdbId != null && (x.versionOf == null || x.gameType == null) && !asked.current.has(x.igdbId);
+    const unknown = (x: Game | SagaExtra) =>
+      x.igdbId != null && (x.versionOf == null || x.gameType == null || x.platforms == null) && !asked.current.has(x.igdbId);
     const games = story.games.filter(unknown);
     const extras = story.extras.filter(unknown);
     const ids = [...new Set([...games, ...extras].map((x) => x.igdbId!))];
@@ -30,6 +31,7 @@ export function useVersionLinks(story: Story | null) {
     void (async () => {
       const originals: Record<string, number> = {};
       const types: Types = {};
+      const platforms: Record<string, string[]> = {};
       try {
         for (let i = 0; i < ids.length; i += BATCH) {
           const res = await fetch("/api/catalogo/versiones", {
@@ -41,6 +43,7 @@ export function useVersionLinks(story: Story | null) {
           if (!body.ok) throw new Error(body.message);
           Object.assign(originals, body.originals);
           Object.assign(types, body.types ?? {});
+          Object.assign(platforms, body.platforms ?? {});
         }
       } catch {
         for (const id of ids) asked.current.delete(id);
@@ -55,6 +58,7 @@ export function useVersionLinks(story: Story | null) {
         if (x.versionOf == null && key in originals) patch.versionOf = originals[key] || (titleVersionOf(x, stops) ?? 0);
         const type = types[key];
         if (x.gameType == null && type?.gameType) patch.gameType = type.gameType;
+        if (x.platforms == null && platforms[key]) patch.platforms = platforms[key];
         return patch;
       };
       const gamePatches = games.flatMap((g) => {
@@ -64,10 +68,11 @@ export function useVersionLinks(story: Story | null) {
         return Object.keys(patch).length ? [{ id: g.id, patch }] : [];
       });
       const extraPatches = extras.flatMap((x) => {
-        const { versionOf, gameType } = fill(x);
+        const { versionOf, gameType, platforms: found } = fill(x);
         const patch: Partial<SagaExtra> = {};
         if (versionOf != null) patch.versionOf = versionOf;
         if (gameType) patch.gameType = gameType;
+        if (found) patch.platforms = found;
         return Object.keys(patch).length ? [{ id: x.id, patch }] : [];
       });
       if (gamePatches.length) actions.updateGames(gamePatches);

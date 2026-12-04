@@ -44,6 +44,7 @@ function catalogFields(c: CatalogGame) {
     saga: c.saga,
     gameType: c.gameType,
     baseGame: c.baseGame,
+    platforms: c.platforms,
     releaseDate: c.releaseDate,
     ageRating: c.ageRating,
   } satisfies Partial<Game>;

@@ -392,6 +392,13 @@
 .missingTag {
   color: #8fe3a8;
 }
+/* Las plataformas en las que lo tienes, más claras que el resto; en las que no, del color de su línea. */
+.platforms {
+  color: var(--text);
+}
+.otherPlatforms {
+  color: inherit;
+}
 /* Ya en deseos: el corazón rojo y relleno; al tocarlo, se quita. */
 .inWish {
   color: #ff4d5e;
