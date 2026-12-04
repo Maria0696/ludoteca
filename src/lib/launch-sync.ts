@@ -13,13 +13,17 @@ import { useLibrary } from "./store";
  * este navegador.
  */
 
-const CHECKED_KEY = "ludoteca:lanzamientos-mirados";
+// «-2»: las marcas de la primera versión pudieron quedar puestas sin la fecha guardada (antes de la migración 0025);
+// con otro nombre, se ignoran y se vuelve a mirar todo una vez. La vieja se borra.
+const CHECKED_KEY = "ludoteca:lanzamientos-mirados-2";
+const OLD_KEY = "ludoteca:lanzamientos-mirados";
 const BATCH = 50;
 
 type UpdateWish = (id: string, patch: Partial<WishItem>) => void;
 
 function readChecked(): Record<string, string> {
   try {
+    window.localStorage.removeItem(OLD_KEY);
     return JSON.parse(window.localStorage.getItem(CHECKED_KEY) ?? "{}") as Record<string, string>;
   } catch {
     return {};
