@@ -236,3 +236,28 @@ test("la tira no se sale: cada casilla cabe su tienda y su fecha, en el ordenado
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+test("la prioridad, en una pastilla a la derecha del título (la alta, en oro), y «+ Otra plataforma» al pie de las plataformas", async ({ page }) => {
+  await withWishes(page, [
+    wish({ title: "Rayman", platform: "PC", priority: "media", igdbId: 5 }),
+    wish({ title: "Rayman", platform: "Switch", priority: "media", igdbId: 5 }),
+    wish({ title: "Hades II", platform: "Switch 2", priority: "alta" }),
+  ]);
+  await openApp(page, "/deseos");
+  for (const title of ["Rayman", "Hades II"]) {
+    const card = cards(page).filter({ hasText: title });
+    const pill = card.locator("[data-priority]");
+    const have = (await card.getByRole("button", { name: "Ya lo tengo" }).last().boundingBox())!;
+    const pillBox = (await pill.boundingBox())!;
+    // A la derecha, alineada con «Ya lo tengo».
+    expect(Math.abs(pillBox.x + pillBox.width - (have.x + have.width))).toBeLessThan(4);
+    // Añadir, debajo de la última plataforma y alineado con la columna de plataformas.
+    const add = (await card.getByRole("button", { name: `Añadir otra plataforma a «${title}»` }).boundingBox())!;
+    expect(add.y).toBeGreaterThan(have.y + have.height);
+    await expect(card.getByRole("button", { name: `Añadir otra plataforma a «${title}»` })).toHaveText(/Otra plataforma/);
+  }
+  const color = (title: string) => cards(page).filter({ hasText: title }).locator("[data-priority]").evaluate((el) => getComputedStyle(el).color);
+  expect(await color("Hades II")).toBe("rgb(255, 215, 106)");
+  expect(await color("Rayman")).not.toBe("rgb(255, 215, 106)");
+});
+

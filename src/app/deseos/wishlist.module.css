@@ -100,7 +100,7 @@
   min-width: 0;
   font-family: var(--font-term);
 }
-/* El título, su prioridad (si la comparten todas) y «+ Plataforma»; lo que no cabe, debajo. */
+/* El título y, a la derecha (sobre «Ya lo tengo»), su prioridad si la comparten todas las plataformas. */
 .titleLine {
   display: flex;
   flex-wrap: wrap;
@@ -116,12 +116,32 @@
   overflow-wrap: anywhere;
 }
 .priority {
+  margin-left: auto;
   color: var(--muted);
   font-size: var(--size-meta);
+  white-space: nowrap;
+}
+/* En línea con «prioridad» (no un bloque aparte), para que se lea como una frase. */
+.priorityPill {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 1px 8px;
+  box-shadow: inset 0 0 0 2px var(--line);
+  color: var(--paper);
+}
+/* La alta, en oro: la que más importa de la lista. */
+.priorityPill[data-priority="alta"] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+  color: var(--gold);
+}
+/* «+ Otra plataforma»: al pie de las plataformas, donde aparecerá la nueva, tras una línea a trazos. */
+.addRow {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 2px dashed var(--line);
 }
 .addPlatform {
-  flex: none;
-  margin-left: -6px;
+  margin-left: -8px;
 }
 /* Una fila por plataforma, como una tabla: plataforma, precio, acciones calladas y «Ya lo tengo», en columnas. */
 .platforms {
@@ -392,7 +412,7 @@
   /* Carátula y título arriba; las plataformas, debajo y a todo el ancho, cada una con su línea, «Ya lo tengo» y las calladas. */
   .item {
     grid-template-columns: 56px minmax(0, 1fr);
-    grid-template-areas: "cover title" "rows rows";
+    grid-template-areas: "cover title" "rows rows" "add add";
     gap: 12px 14px;
     align-items: center;
   }
@@ -405,6 +425,13 @@
   }
   .titleLine {
     grid-area: title;
+  }
+  /* En el móvil no hay columna de «Ya lo tengo» a la que alinearla: tras el título, o debajo a la izquierda. */
+  .priority {
+    margin-left: 0;
+  }
+  .addRow {
+    grid-area: add;
   }
   .platforms {
     grid-area: rows;
@@ -445,7 +472,7 @@
   /* Se tocan con el pulgar: 44 px de alto. */
   .actions :global(.btn),
   .secondary :global(.btn),
-  .titleLine .addPlatform {
+  .addRow .addPlatform {
     height: 44px;
   }
   .cols {

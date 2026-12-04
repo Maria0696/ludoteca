@@ -190,7 +190,7 @@ export function WishlistView() {
     </div>
   );
 
-  /** «+ Plataforma»: el mismo juego en otra plataforma, sin rellenarlo todo. Uno por tarjeta, junto al título. */
+  /** «+ Otra plataforma»: el mismo juego en otra plataforma, sin rellenarlo todo. Uno por tarjeta, al pie de sus plataformas. */
   const platformButton = (w: WishItem, title: string) => (
     <button
       type="button"
@@ -199,7 +199,7 @@ export function WishlistView() {
       onClick={() => setDialog({ kind: "platform", wish: w })}
     >
       <Plus aria-hidden />
-      Plataforma
+      Otra plataforma
     </button>
   );
 
@@ -362,8 +362,14 @@ export function WishlistView() {
                     <div className={styles.body}>
                       <div className={styles.titleLine}>
                         <strong className={styles.title}>{title}</strong>
-                        {shared && <span className={styles.priority}>prioridad {PRIORITY_LABEL[shared].toLowerCase()}</span>}
-                        {platformButton(group[0], title)}
+                        {shared && (
+                          <span className={styles.priority}>
+                            prioridad{" "}
+                            <span className={styles.priorityPill} data-priority={shared}>
+                              {PRIORITY_LABEL[shared].toLowerCase()}
+                            </span>
+                          </span>
+                        )}
                       </div>
                       {several ? (
                         <ul className={styles.platforms} aria-label={`Plataformas de ${title}`}>
@@ -372,6 +378,7 @@ export function WishlistView() {
                       ) : (
                         <div className={styles.platforms}>{platformRows}</div>
                       )}
+                      <div className={styles.addRow}>{platformButton(group[0], title)}</div>
                     </div>
                   </li>
                 );

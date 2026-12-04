@@ -29,3 +29,13 @@ Primero se eligió una línea de texto con todas las tiendas bajo el precio; al 
 - Cuentan todas las tiendas con precio, también las apuntadas a mano («Game», «Amazon»), con su último precio.
 - La tira no es una lista para el lector de pantalla (cada casilla se lee «Steam, 15,99 €»), para no meter listas
   dentro de las filas.
+
+## Después: la cabecera de la tarjeta
+
+Al verla, preguntó si «prioridad media» y «+ Plataforma» iban bien pegados al título. De tres maquetas (como está;
+«+ Otra plataforma» al pie; lo mismo con la prioridad a la derecha) eligió la tercera:
+
+- La prioridad, si la comparten todas las plataformas, en una pastilla a la derecha del título, alineada con «Ya lo
+  tengo»; la alta, en oro (licencia elegida por ella sobre la regla del oro). En el móvil, tras el título o debajo a la
+  izquierda.
+- «+ Otra plataforma» (antes «+ Plataforma», junto al título), al pie de la lista de plataformas, tras una línea a trazos.
