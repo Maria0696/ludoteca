@@ -392,12 +392,41 @@
 .missingTag {
   color: #8fe3a8;
 }
-/* Las plataformas en las que lo tienes, más claras que el resto; en las que no, del color de su línea. */
-.platforms {
-  color: var(--text);
+/*
+ * Las plataformas, en etiquetas: rellenas (papel) las que tienes; con borde discontinuo en las que salió y no lo
+ * tienes, en verde en los que no tienes y en el tono apagado en los tuyos.
+ */
+.plats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--faint);
 }
-.otherPlatforms {
-  color: inherit;
+.stop[data-hueca] > .stopText .plats,
+.versionLine[data-falta] .plats {
+  color: #8fe3a8;
+}
+.plat {
+  display: inline-block;
+  padding: 0 6px;
+  font-size: var(--size-meta);
+  line-height: 20px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border: 1px solid currentColor;
+}
+.plat[data-plataforma="tuya"] {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--window);
+}
+.plat[data-plataforma="falta"] {
+  border-style: dashed;
+}
+.plat[data-plataforma="mas"] {
+  border-color: transparent;
+  color: var(--faint);
 }
 /* Ya en deseos: el corazón rojo y relleno; al tocarlo, se quita. */
 .inWish {
@@ -698,7 +727,8 @@
     width: 44px;
     height: 44px;
   }
-  .stopMeta :global(.state b) {
+  .stopMeta :global(.state b),
+  .versionMain :global(.state b) {
     display: none;
   }
   .proposal {
@@ -734,11 +764,16 @@
   .below {
     grid-column: 1 / -1;
   }
+  /* Las versiones, a la derecha de la línea de puntos del camino: que no pase por encima de sus años. */
+  .versions {
+    margin-left: 32px;
+  }
 }
 
 /* Las versiones del mismo juego, dentro de su parada: en pequeño, una por línea. */
 .versions {
   display: grid;
+  min-width: 0;
   gap: 4px;
   margin-top: 6px;
   padding-left: 10px;
@@ -746,14 +781,36 @@
 }
 .version {
   display: grid;
+  min-width: 0;
   gap: 6px;
 }
+/* Cada versión: año | título, etiquetas y estado | acciones. El año, de ancho fijo, para que el orden se lea bajando la vista. */
 .versionLine {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+  font-size: var(--size-meta);
+}
+.versionLine[data-falta] {
+  color: #8fe3a8;
+}
+.year {
+  padding-top: 8px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.versionMain {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  font-size: var(--size-meta);
+  gap: 2px 8px;
+  min-width: 0;
+  padding-top: 6px;
+}
+.versionMain a,
+.versionMain strong {
+  overflow-wrap: anywhere;
 }
 .versionLine strong {
   font-weight: 400;
@@ -761,7 +818,6 @@
 }
 .versionActions {
   display: inline-flex;
-  margin-left: auto;
 }
 
 /* Opciones de una parada: su marca y de qué juego es versión. */
@@ -772,6 +828,16 @@
   padding: 10px;
   border: 2px solid var(--frame-soft);
   background: var(--raised);
+}
+/* Lo que antes eran botones sueltos en cada línea: deseos y quitar de la saga. */
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.panelActions svg {
+  width: 16px;
+  height: 16px;
 }
 .stopOptions :global(.chip) svg {
   width: 14px;
@@ -786,6 +852,8 @@
 }
 .versionSelect {
   min-height: 36px;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   padding: 0 8px;
   border: 2px solid var(--control);

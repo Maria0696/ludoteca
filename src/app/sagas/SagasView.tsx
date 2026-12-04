@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, DownloadCloud, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, DownloadCloud, Ellipsis, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -35,6 +35,7 @@ import {
   nextInGroups,
   placeInStory,
   proposeStories,
+  platformChips,
   stopPlatforms,
   storyGroups,
 } from "@/lib/sagas";
@@ -776,54 +777,30 @@ function StoryMap({
   const [over, setOver] = useState<number | null>(null);
   const editable = order === "historia";
 
-  /**
-   * Las plataformas: en tus juegos, primero las tuyas, claras, y luego «también en» las que no tienes; en los que no
-   * tienes, en las que salió. Las que no tienes, hasta 4; con más, las 3 primeras y «+N» (todas, al pasar por encima).
-   */
-  const platformsTag = (s: Stop) => {
-    const { mine, rest } = platformsOf(s);
-    const shown = rest.length > 4 ? `${rest.slice(0, 3).join(", ")} +${rest.length - 3}` : rest.join(", ");
-    return (
-      <>
-        {mine.length > 0 && (
-          <>
-            <span className={styles.platforms} data-plataformas="tuyas">
-              <span className="sr-only">Lo tienes en </span>
-              {mine.join(", ")}
-            </span>
-            {" · "}
-          </>
-        )}
-        {rest.length > 0 && (
-          <>
-            <span className={styles.otherPlatforms} title={rest.join(", ")} data-plataformas={s.kind === "juego" ? "otras" : "salio"}>
-              {s.kind === "juego" && "también en "}
-              <span aria-hidden>{shown}</span>
-              <span className="sr-only">{rest.join(", ")}</span>
-            </span>
-            {" · "}
-          </>
-        )}
-      </>
-    );
-  };
+  /** «año · tipo» y, de un juego tuyo, su estado. «No lo tienes», solo para lectores de pantalla (lo dicen el verde y la parada hueca). */
   const metaOf = (s: Stop) =>
     s.kind === "juego" ? (
       <>
         {yearOf(s.game.releaseDate)} · {kindOf(s.game.gameType)}
-        {platformsTag(s)}
         <StatusMark status={s.game.status} />
       </>
     ) : (
       <span className={styles.missingTag}>
-        {yearOf(s.extra.releaseDate)} · {kindOf(s.extra.gameType)}
-        {platformsTag(s)}No lo tienes
+        {yearOf(s.extra.releaseDate)}
+        {s.extra.gameType ? ` · ${gameTypeLabel(s.extra.gameType)}` : ""}
+        <span className="sr-only">. No lo tienes</span>
       </span>
     );
+  /** Una versión: su estado si es tuya; si no, «No lo tienes» para lectores de pantalla. El tipo, en el `title` del título. */
+  const versionTail = (s: Stop) =>
+    s.kind === "juego" ? <StatusMark status={s.game.status} /> : <span className="sr-only">. No lo tienes</span>;
 
   const toggleOptions = (id: string) => setOptions((o) => (o === id ? null : id));
-  /** Deseos, con un corazón: hueco para añadirlo; rojo y relleno si ya está, y entonces lo quita. Solo en los que no tienes. */
-  const wishControl = (s: Stop) =>
+  /**
+   * El corazón a la vista, solo en los que no tienes: rojo y relleno si ya está en deseos (y entonces lo quita); hueco,
+   * para añadirlo, solo en la parada principal (en las versiones, «Añadir a deseos» va en «⋯»).
+   */
+  const wishControl = (s: Stop, isLead: boolean) =>
     s.kind !== "falta" ? null : wished(s.extra) ? (
       <button
         type="button"
@@ -837,11 +814,11 @@ function StoryMap({
         <Heart aria-hidden fill="currentColor" />
         <span className="sr-only">En deseos</span>
       </button>
-    ) : (
+    ) : isLead ? (
       <button type="button" className="btn btn-quiet btn-icon" aria-label={`Añadir «${infoOf(s).title}» a deseos`} title="Añadir a deseos" onClick={() => onWish(s.extra)}>
         <Heart aria-hidden />
       </button>
-    );
+    ) : null;
   const optionsButton = (s: Stop) => (
     <button
       type="button"
@@ -850,25 +827,48 @@ function StoryMap({
       aria-expanded={options === s.id}
       onClick={() => toggleOptions(s.id)}
     >
-      <SlidersHorizontal aria-hidden />
+      <Ellipsis aria-hidden />
     </button>
   );
-  const dropButton = (s: Stop) => (
-    <button
-      type="button"
-      className="btn btn-quiet btn-icon"
-      aria-label={`Quitar «${infoOf(s).title}» de la saga`}
-      onClick={() => (s.kind === "juego" ? onDropGame(s.game) : onDropExtra(s.extra))}
-    >
-      <X aria-hidden />
-    </button>
-  );
-  /** Su marca (solo la parada) y de qué juego es versión. */
+  /**
+   * El panel de «⋯»: añadir a deseos (si no lo tienes y su corazón no está ya a la vista), quitar de la saga, su marca
+   * (solo la parada), su tipo y de qué juego es versión.
+   */
   const optionsPanel = (s: Stop, group: StopGroup) => {
     const title = infoOf(s).title;
     const isLead = group.lead.id === s.id;
+    const canWish = s.kind === "falta" && !isLead && !wished(s.extra);
     return (
       <div className={styles.stopOptions}>
+        <div className={styles.panelActions}>
+          {canWish && (
+            <button
+              type="button"
+              className="btn btn-sm btn-quiet"
+              aria-label={`Añadir «${title}» a deseos`}
+              onClick={() => {
+                onWish(s.extra);
+                setOptions(null);
+              }}
+            >
+              <Heart aria-hidden />
+              Añadir a deseos
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-quiet"
+            aria-label={`Quitar «${title}» de la saga`}
+            onClick={() => {
+              setOptions(null);
+              if (s.kind === "juego") onDropGame(s.game);
+              else onDropExtra(s.extra);
+            }}
+          >
+            <X aria-hidden />
+            Quitar de la saga
+          </button>
+        </div>
         {isLead && (
           <div className={styles.orders} role="radiogroup" aria-label={`Marca de «${title}»`}>
             {ROLES.map(({ value, label, Icon }) => (
@@ -1039,6 +1039,7 @@ function StoryMap({
                   <strong>{title}</strong>
                 )}
                 <span className={styles.stopMeta}>{metaOf(lead)}</span>
+                <PlatformChips {...platformsOf(lead)} missing={lead.kind === "falta"} />
                 {isNext && <span className={styles.nextTag}>▶ Siguiente{next && next.id !== lead.id ? `: ${next.title}` : ""}</span>}
               </span>
               <span className={styles.arrows}>
@@ -1053,9 +1054,8 @@ function StoryMap({
                     </button>
                   </>
                 )}
-                {wishControl(lead)}
+                {wishControl(lead, true)}
                 {optionsButton(lead)}
-                {dropButton(lead)}
               </span>
               {(options === lead.id || group.versions.length > 0) && (
                 <div className={styles.below}>
@@ -1064,22 +1064,27 @@ function StoryMap({
                   <span role="group" aria-label={`Versiones de «${title}»`} className={styles.versions}>
                     {group.versions.map((v) => {
                       const vTitle = infoOf(v).title;
+                      const vType = (infoOf(v).gameType && gameTypeLabel(infoOf(v).gameType!)) || undefined;
                       return (
-                        <span key={v.id} className={styles.version}>
-                          <span className={styles.versionLine}>
-                            <span aria-hidden>→</span>
-                            {v.kind === "juego" ? (
-                              <Link href={`/juego/${v.id}`} draggable={false}>
-                                {vTitle}
-                              </Link>
-                            ) : (
-                              <strong>{vTitle}</strong>
-                            )}
-                            <span className={styles.stopMeta}>{metaOf(v)}</span>
+                        <span key={v.id} className={styles.version} data-version="">
+                          <span className={styles.versionLine} data-falta={v.kind === "falta" || undefined}>
+                            <span className={styles.year} data-anio="">
+                              {yearOf(infoOf(v).releaseDate)}
+                            </span>
+                            <span className={styles.versionMain}>
+                              {v.kind === "juego" ? (
+                                <Link href={`/juego/${v.id}`} draggable={false} title={vType}>
+                                  {vTitle}
+                                </Link>
+                              ) : (
+                                <strong title={vType}>{vTitle}</strong>
+                              )}
+                              <PlatformChips {...platformsOf(v)} missing={v.kind === "falta"} />
+                              {versionTail(v)}
+                            </span>
                             <span className={styles.versionActions}>
-                              {wishControl(v)}
+                              {wishControl(v, false)}
                               {optionsButton(v)}
-                              {dropButton(v)}
                             </span>
                           </span>
                           {options === v.id && optionsPanel(v, group)}
@@ -1144,3 +1149,28 @@ function StoryMap({
 }
 
 const infoOf = (s: Stop) => (s.kind === "juego" ? s.game : s.extra);
+
+/**
+ * Las plataformas de una parada, en etiquetas: rellenas las que tienes; con borde, en las que salió y no lo tienes. Hasta
+ * 6; con más, 5 y «+N». La lista entera, al pasar por encima y para lectores de pantalla. Sin ninguna, nada.
+ */
+function PlatformChips({ mine, rest, missing }: { mine: string[]; rest: string[]; missing: boolean }) {
+  const { shown, hidden } = platformChips(mine, rest);
+  if (!shown.length) return null;
+  const read = [mine.length ? `Lo tienes en ${mine.join(", ")}.` : "", rest.length ? `${missing ? "Salió" : "También salió"} en ${rest.join(", ")}.` : ""];
+  return (
+    <span className={styles.plats} title={[...mine, ...rest].join(", ")} data-plataformas="">
+      {shown.map((c) => (
+        <span key={c.name} className={styles.plat} data-plataforma={c.mine ? "tuya" : "falta"} aria-hidden>
+          {c.name}
+        </span>
+      ))}
+      {hidden.length > 0 && (
+        <span className={styles.plat} data-plataforma="mas" aria-hidden>
+          +{hidden.length}
+        </span>
+      )}
+      <span className="sr-only">{read.filter(Boolean).join(" ")}</span>
+    </span>
+  );
+}

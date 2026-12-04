@@ -12,6 +12,7 @@ import {
   orderStory,
   ownedExtras,
   placeInStory,
+  platformChips,
   roleOf,
   stopPlatforms,
   storyGroups,
@@ -199,6 +200,7 @@ test("los que faltan se enseñan u ocultan, se añaden a deseos y se quitan de l
   // Cada «Deshacer», el de su aviso: el anterior puede seguir saliendo de la pantalla cuando llega el siguiente.
   await toastUndo(page, "quitado de la lista de deseos");
   await expect(page.getByRole("button", { name: "Quitar «Hades II» de deseos" })).toBeVisible();
+  await page.getByRole("button", { name: "Opciones de «Hades II»" }).click();
   await page.getByRole("button", { name: "Quitar «Hades II» de la saga" }).click();
   await expect(stopsOf(page).filter({ hasText: "Hades II" })).toHaveCount(0);
   await toastUndo(page, "quitado de la saga");
@@ -211,6 +213,7 @@ test("quitar de la saga un juego tuyo lo saca del mapa, pero su ficha conserva l
   await seedDemo(page);
   await seed(page, { Hades: { saga: "Prueba" }, Celeste: { saga: "Prueba" }, "Hollow Knight": { saga: "Prueba" } });
   await openApp(page, "/sagas?saga=Prueba");
+  await page.getByRole("button", { name: "Opciones de «Hollow Knight»" }).click();
   await page.getByRole("button", { name: "Quitar «Hollow Knight» de la saga" }).click();
   await expect(stopsOf(page)).toHaveCount(2);
   await reloadApp(page);
@@ -798,20 +801,103 @@ test("en el mapa cada juego dice sus plataformas, las tuyas y las que no tienes;
     await route.fulfill({ json: { ok: true, originals: { "103": 0, "556": 0 }, types: {}, platforms: { "103": ["Switch", "PC", "PS4"], "556": ["GBA", "PS1"] } } });
   });
   await openApp(page, "/sagas?saga=Prueba");
-  // Tuyos: las de tus copias, y «también en» las que no tienes.
+  // Tuyos: rellenas las de tus copias; con borde, en las que salió y no lo tienes.
   const celeste = stopsOf(page).filter({ hasText: "Celeste" });
-  await expect(celeste.locator('[data-plataformas="tuyas"]')).toHaveText("Lo tienes en Switch, PC");
-  await expect(celeste.locator('[data-plataformas="otras"]')).toContainText("también en PS4, Xbox Series");
+  await expect(celeste.locator('[data-plataforma="tuya"]')).toHaveText(["Switch", "PC"]);
+  await expect(celeste.locator('[data-plataforma="falta"]')).toHaveText(["PS4", "Xbox Series"]);
   // Sin saber en cuáles salió (y sin IGDB), solo las tuyas.
   const hades = stopsOf(page).filter({ has: page.getByRole("link", { name: "Hades", exact: true }) });
-  await expect(hades.locator('[data-plataformas="tuyas"]')).toHaveText("Lo tienes en Switch");
-  await expect(hades.locator('[data-plataformas="otras"]')).toHaveCount(0);
-  // Los que faltan: hasta cuatro, y el resto como «+N» (la lista entera, para lectores de pantalla y al pasar por encima).
+  await expect(hades.locator('[data-plataforma="tuya"]')).toHaveText(["Switch"]);
+  await expect(hades.locator('[data-plataforma="falta"]')).toHaveCount(0);
+  // Los que faltan: 5 plataformas caben (hasta 6), todas y sin «+N».
   const hades2 = stopsOf(page).filter({ hasText: "Hades II" }).filter({ hasNotText: "Hades III" });
-  await expect(hades2.locator('[data-plataformas="salio"] [aria-hidden]')).toHaveText("PS5, Switch 2, PC +2");
-  await expect(hades2.locator('[data-plataformas="salio"]')).toHaveAttribute("title", "PS5, Switch 2, PC, Jaguar, Saturn");
+  await expect(hades2.locator('[data-plataforma="falta"]')).toHaveText(["PS5", "Switch 2", "PC", "Jaguar", "Saturn"]);
+  await expect(hades2.locator('[data-plataforma="mas"]')).toHaveCount(0);
+  // «No lo tienes», solo para lectores de pantalla.
+  await expect(hades2.getByText("No lo tienes")).toHaveClass(/sr-only/);
+  // Separado de lo anterior, para que no se lea todo junto («Juego baseNo lo tienes»).
+  await expect(hades2.getByText("No lo tienes")).toHaveText(". No lo tienes");
   // Sin saberlas, se piden a IGDB al abrir la saga, tuyos o no; solo las que faltan.
-  await expect(stopsOf(page).filter({ hasText: "Hades III" })).toContainText("PS1, GBA");
-  await expect(stopsOf(page).filter({ hasText: "Hollow Knight" }).locator('[data-plataformas="otras"]')).toContainText("también en PS4, PC");
+  await expect(stopsOf(page).filter({ hasText: "Hades III" }).locator('[data-plataforma="falta"]')).toHaveText(["PS1", "GBA"]);
+  await expect(stopsOf(page).filter({ hasText: "Hollow Knight" }).locator('[data-plataforma="falta"]')).toHaveText(["PS4", "PC"]);
   expect(asked.sort()).toEqual([103, 556]);
+});
+
+test("las etiquetas de plataforma: hasta 6; con más, 5 y el resto aparte, primero las tuyas", () => {
+  expect(platformChips([], [])).toEqual({ shown: [], hidden: [] });
+  expect(platformChips(["PC"], ["PS1", "N64"])).toEqual({
+    shown: [{ name: "PC", mine: true }, { name: "PS1", mine: false }, { name: "N64", mine: false }],
+    hidden: [],
+  });
+  const six = ["PS5", "PS4", "PS3", "Switch", "PC", "iOS"];
+  expect(platformChips([], six).shown.map((c) => c.name)).toEqual(six);
+  expect(platformChips([], six).hidden).toEqual([]);
+  expect(platformChips(["Switch"], ["PS5", "PS4", "PS3", "PC", "iOS", "Android"])).toEqual({
+    shown: [{ name: "Switch", mine: true }, ...["PS5", "PS4", "PS3", "PC"].map((name) => ({ name, mine: false }))],
+    hidden: ["iOS", "Android"],
+  });
+});
+
+test("cada versión, en una línea: el año delante, sin el tipo a la vista; las tuyas con su estado", async ({ page }) => {
+  await seedDemo(page);
+  await seed(
+    page,
+    {
+      Hades: { saga: "Prueba", igdbId: 10, versionOf: 0, gameType: "main", platforms: ["PC"] },
+      Celeste: { saga: "Prueba", igdbId: 30, versionOf: 10, gameType: "port", platforms: ["Switch"] },
+    },
+    {
+      extras: [
+        extra({ saga: "Prueba", title: "Hades Gold", igdbId: 11, versionOf: 10, gameType: "edition", releaseDate: "2021-05-01", platforms: ["PS5", "PS4", "PS3", "Switch", "PC", "iOS", "Android"] }),
+        extra({ saga: "Prueba", title: "Hades Beta", igdbId: 12, versionOf: 10, gameType: "port", releaseDate: null, platforms: [] }),
+      ],
+    },
+  );
+  await openApp(page, "/sagas?saga=Prueba");
+  const group = page.getByRole("group", { name: "Versiones de «Hades»" });
+  const line = (title: string) => group.locator("[data-version]").filter({ hasText: title });
+  const gold = line("Hades Gold");
+  await expect(gold.locator("[data-anio]")).toHaveText("2021");
+  // El tipo no se pinta en la línea: al pasar por encima del título.
+  await expect(gold).not.toContainText("Edición");
+  await expect(gold.getByText("Hades Gold")).toHaveAttribute("title", "Edición");
+  await expect(gold.locator("[data-plataforma]")).toHaveText(["PS5", "PS4", "PS3", "Switch", "PC", "+2"]);
+  await expect(gold.locator("[data-plataformas]")).toHaveAttribute("title", "PS5, PS4, PS3, Switch, PC, Android, iOS");
+  // Sin fecha, «—»; sin plataformas, ninguna fila vacía.
+  const beta = line("Hades Beta");
+  await expect(beta.locator("[data-anio]")).toHaveText("—");
+  await expect(beta.locator("[data-plataformas]")).toHaveCount(0);
+  // La versión tuya enlaza a su ficha y dice su estado.
+  await expect(line("Celeste").getByRole("link", { name: "Celeste" })).toBeVisible();
+  await expect(line("Celeste")).toContainText("Completado");
+});
+
+test("los botones de cada versión van en «⋯»; a la vista, solo el corazón de lo que ya está en deseos", async ({ page }) => {
+  await seedDemo(page);
+  await seed(
+    page,
+    { Hades: { saga: "Prueba", igdbId: 10, versionOf: 0 }, Celeste: { saga: "Prueba" } },
+    {
+      extras: [
+        extra({ saga: "Prueba", title: "Hades Gold", igdbId: 11, versionOf: 10, releaseDate: "2021-01-01" }),
+        extra({ saga: "Prueba", title: "Hades II", igdbId: 555, versionOf: 0, releaseDate: "2025-09-25" }),
+      ],
+    },
+  );
+  await openApp(page, "/sagas?saga=Prueba");
+  const group = page.getByRole("group", { name: "Versiones de «Hades»" });
+  await expect(group.getByRole("button", { name: "Opciones de «Hades Gold»" })).toBeVisible();
+  await expect(group.getByRole("button", { name: "Añadir «Hades Gold» a deseos" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /de la saga$/ })).toHaveCount(0);
+  // La parada principal de un juego que no tienes conserva su corazón a la vista.
+  await expect(page.getByRole("button", { name: "Añadir «Hades II» a deseos" })).toBeVisible();
+  await group.getByRole("button", { name: "Opciones de «Hades Gold»" }).click();
+  await page.getByRole("button", { name: "Añadir «Hades Gold» a deseos" }).click();
+  // En deseos: el corazón rojo, fuera del panel, que se ha cerrado.
+  await expect(group.getByRole("button", { name: "Quitar «Hades Gold» de deseos" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Quitar «Hades Gold» de la saga" })).toHaveCount(0);
+  // Con el panel de la parada principal abierto, su corazón no se repite.
+  await page.getByRole("button", { name: "Opciones de «Hades II»" }).click();
+  await expect(page.getByRole("button", { name: "Añadir «Hades II» a deseos" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Quitar «Hades II» de la saga" })).toBeVisible();
 });
