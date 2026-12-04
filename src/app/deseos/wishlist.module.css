@@ -394,12 +394,50 @@
 .good {
   color: var(--ok);
 }
-/* «¡Mínimo histórico!»: la oferta de ahora es la más barata que ha tenido. */
-.lowBadge {
-  padding: 0 5px;
-  background: var(--ok);
-  color: var(--gold-ink);
-  line-height: 1.2;
+/* Las casillas de precio y, pegada debajo y con su ancho, la barra del mínimo al precio normal. */
+.stripBox {
+  display: inline-grid;
+  gap: 6px;
+  /* Con una sola tienda, la barra no se queda en nada. */
+  min-width: min(17rem, 100%);
+  max-width: 100%;
+}
+.stripBox > .strip {
+  justify-self: start;
+}
+.gauge {
+  display: grid;
+  gap: 3px;
+  /* Con el ancho de la tira, sin ensancharla. */
+  width: 0;
+  min-width: 100%;
+}
+.gaugeBar {
+  position: relative;
+  height: 8px;
+  background: linear-gradient(90deg, var(--ok), var(--gold) 55%, var(--danger));
+}
+.gaugeMark {
+  position: absolute;
+  top: -5px;
+  left: var(--pos);
+  width: 4px;
+  height: 18px;
+  margin-left: -2px;
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--window);
+}
+.gaugeEnds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 10px;
+  color: var(--muted);
+  font-size: var(--size-note);
+  line-height: 1.15;
+}
+.gaugeEnds > span {
+  white-space: nowrap;
 }
 .priceMeta > span {
   display: block;
@@ -644,6 +682,10 @@
   .secondaryOpen::before,
   .secondaryOpen::after {
     right: 4px;
+  }
+  .stripBox {
+    display: grid;
+    width: 100%;
   }
   /* Los precios, sin caja: una tienda por línea, separadas por puntos, como un tique. */
   .strip {

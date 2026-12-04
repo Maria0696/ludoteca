@@ -149,6 +149,20 @@ export function atHistoryLow(wish: WishItem, low: HistoryLow | null, now: Date):
   return before.length > 0 && before.every((p) => offer.amount <= p.amount);
 }
 
+/**
+ * Para la barra de precio: el precio de ahora (el más barato), el normal (el más alto sin rebaja de las últimas de
+ * cada tienda) y dónde queda el de ahora entre el mínimo (0) y el normal (1). Sin mínimo, o si el normal no pasa del
+ * mínimo, no hay barra.
+ */
+export function priceGauge(wish: WishItem, low: HistoryLow | null, now: Date): { amount: number; regular: number; position: number } | null {
+  const stores = storePrices(wish, now);
+  if (!low || !stores.length) return null;
+  const amount = stores[0].amount;
+  const regular = Math.max(...stores.map((s) => lastOf(wish, s.store)?.regular ?? s.amount));
+  if (regular <= low.amount) return null;
+  return { amount, regular, position: Math.min(1, Math.max(0, (amount - low.amount) / (regular - low.amount))) };
+}
+
 /** El último precio de cada tienda de un deseo, de la más barata a la más cara (empate: por nombre), para compararlas. */
 export function storePrices(wish: WishItem, now: Date): { store: string; amount: number; percent: number | null; date: string }[] {
   const stores = [...new Set(wish.prices.map((p) => p.store).filter((s): s is string => !!s))];
