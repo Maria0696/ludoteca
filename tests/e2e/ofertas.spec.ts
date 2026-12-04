@@ -383,6 +383,7 @@ test("si el eShop tiene varias opciones, el deseo queda por elegir y se elige vi
   );
   await openApp(page, "/deseos");
   const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Zelda" });
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await item.getByRole("button", { name: "Elegir en el eShop" }).click();
   const dialog = page.getByRole("dialog", { name: /eShop/ });
   // El precio lleva un espacio que no se parte entre la cifra y el «€».
@@ -390,6 +391,7 @@ test("si el eShop tiene varias opciones, el deseo queda por elegir y se elige vi
   await dialog.getByRole("button", { name: /79,99\s€/ }).click();
   await expect.poll(async () => (await storedWishes(page))[0].eshopNsuid).toBe("70010000096822");
   await expect(item).toContainText("79,99 €");
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await expect(item.getByRole("button", { name: "Elegir en el eShop" })).toHaveCount(0);
   expect(asked.eshop).toContain("70010000096822");
 });
@@ -481,6 +483,7 @@ test("un deseo de PC escrito a mano se enlaza solo con Steam por su título, y s
   expect(asked.steamSearch).toEqual(["Hades II"]);
   expect(asked.steam).toContain(1145350);
   await expect.poll(async () => (await storedWishes(page))[0].steamAppId).toBe(1145350);
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await expect(item.getByRole("button", { name: "Elegir en Steam" })).toHaveCount(0);
 });
 
@@ -497,6 +500,7 @@ test("si Steam no tiene un único juego con ese título, se elige viendo el prec
   });
   await openApp(page, "/deseos");
   const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hades Ultimate" });
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await item.getByRole("button", { name: "Elegir en Steam" }).click();
   const dialog = page.getByRole("dialog", { name: /Steam/ });
   await expect(dialog.getByRole("list").getByRole("button")).toContainText([/Hades\s*6,12\s€/, /Hades II\s*20,29\s€/, /Hades Free Demo\s*sin precio/]);
@@ -509,6 +513,7 @@ test("si Steam no tiene un único juego con ese título, se elige viendo el prec
   await expect(dialog).toHaveCount(0);
   await expect(item).toContainText("6,12 €");
   await expect.poll(async () => (await storedWishes(page))[0].steamAppId).toBe(1145360);
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await expect(item.getByRole("button", { name: "Elegir en Steam" })).toHaveCount(0);
   expect(asked.steam).toContain(1145360);
 });

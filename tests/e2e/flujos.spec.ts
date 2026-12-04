@@ -15,6 +15,7 @@ test("pasar un deseo a la biblioteca conservando sus datos", async ({ page }) =>
   await dialog.getByLabel("Notas").fill("Edición con caja si aparece.");
   await dialog.getByRole("button", { name: "Añadir deseo" }).click();
 
+  await page.getByRole("button", { name: "Más acciones de Okami HD" }).click();
   await page.getByRole("button", { name: "Precio" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Precio (€)").fill("15,99");

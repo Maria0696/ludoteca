@@ -67,7 +67,7 @@ test("un juego deseado en varias plataformas sale en una sola tarjeta, con una f
   await expect(rows.filter({ hasText: "PS5" })).toContainText("sin precio visto");
   // Cada plataforma, con sus botones.
   await expect(card.getByRole("button", { name: "Ya lo tengo" })).toHaveCount(2);
-  await expect(card.getByRole("button", { name: "Quitar 007 First Light (PS5) de la lista" })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Más acciones de/ })).toHaveCount(2);
 
   // Con el filtro de plataforma, solo la fila de esa plataforma.
   await page.getByRole("combobox").filter({ hasText: "Todas las plataformas" }).selectOption("PC");
@@ -76,6 +76,7 @@ test("un juego deseado en varias plataformas sale en una sola tarjeta, con una f
   await page.getByRole("combobox").filter({ hasText: "PC" }).first().selectOption("");
 
   // Si queda una sola plataforma, la tarjeta vuelve a ser la de siempre.
+  await card.getByRole("button", { name: "Más acciones de 007 First Light (PS5)" }).click();
   await card.getByRole("button", { name: "Quitar 007 First Light (PS5) de la lista" }).click();
   await expect(card.getByRole("list", { name: /^Plataformas de/ })).toHaveCount(0);
   await expect(card).toContainText("34,99");
@@ -97,7 +98,7 @@ test("otra plataforma de un deseo copia título, carátula, IGDB, géneros y pri
 test("«+ Plataforma» desea el juego en otra plataforma sin rellenarlo todo", async ({ page }) => {
   await withWishes(page, [wish({ title: "God of War Laufey", platform: "PS5", igdbId: 77, priority: "alta", notes: "edición física" })]);
   await openApp(page, "/deseos");
-  await page.getByRole("button", { name: "Añadir otra plataforma a «God of War Laufey»" }).click();
+  await addPlatform(page, "God of War Laufey");
   const dialog = page.getByRole("dialog", { name: "Otra plataforma para «God of War Laufey»" });
   // La que ya deseas, desactivada.
   await expect(dialog.locator('option[value="PS5"]')).toBeDisabled();
@@ -134,7 +135,7 @@ test("con prioridades distintas por plataforma, cada fila dice la suya y el tít
 test("las plataformas no distinguen mayúsculas: «ps5» guardado desactiva «PS5», y «pc» escrito con «Otra…» se guarda como «PC»", async ({ page }) => {
   await withWishes(page, [wish({ title: "Laufey", platform: "ps5" })]);
   await openApp(page, "/deseos");
-  await page.getByRole("button", { name: "Añadir otra plataforma a «Laufey»" }).click();
+  await addPlatform(page, "Laufey");
   const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Laufey»" });
   await expect(dialog.locator('option[value="PS5"]')).toBeDisabled();
   await dialog.getByLabel("Plataforma").selectOption("__otra__");
@@ -150,7 +151,7 @@ test("las plataformas no distinguen mayúsculas: «ps5» guardado desactiva «PS
 test("con «Otra…», una plataforma ya deseada se rechaza; y «Cualquier plataforma» también admite otra", async ({ page }) => {
   await withWishes(page, [wish({ title: "Celeste", platform: "PC" }), wish({ title: "Hollow Knight", platform: null })]);
   await openApp(page, "/deseos");
-  await page.getByRole("button", { name: "Añadir otra plataforma a «Celeste»" }).click();
+  await addPlatform(page, "Celeste");
   const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Celeste»" });
   await dialog.getByLabel("Plataforma").selectOption("__otra__");
   await dialog.getByLabel("Plataforma").fill(" pc ");
@@ -159,7 +160,7 @@ test("con «Otra…», una plataforma ya deseada se rechaza; y «Cualquier plata
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   await expect(cards(page).filter({ hasText: "Celeste" }).getByRole("button", { name: "Ya lo tengo" })).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Añadir otra plataforma a «Hollow Knight»" }).click();
+  await addPlatform(page, "Hollow Knight");
   const second = page.getByRole("dialog", { name: "Otra plataforma para «Hollow Knight»" });
   await second.getByLabel("Plataforma").selectOption("Switch");
   await second.getByRole("button", { name: "Añadir plataforma" }).click();
@@ -237,7 +238,7 @@ test("la tira no se sale: cada casilla cabe su tienda y su fecha, en el ordenado
   }
 });
 
-test("la prioridad, en una pastilla a la derecha del título (la alta, en oro), y «+ Otra plataforma» al pie de las plataformas", async ({ page }) => {
+test("la prioridad, en una pastilla a la derecha del título (la alta, en oro), y «Otra plataforma» en el «⋯» del juego", async ({ page }) => {
   await withWishes(page, [
     wish({ title: "Rayman", platform: "PC", priority: "media", igdbId: 5 }),
     wish({ title: "Rayman", platform: "Switch", priority: "media", igdbId: 5 }),
@@ -246,18 +247,40 @@ test("la prioridad, en una pastilla a la derecha del título (la alta, en oro), 
   await openApp(page, "/deseos");
   for (const title of ["Rayman", "Hades II"]) {
     const card = cards(page).filter({ hasText: title });
-    const pill = card.locator("[data-priority]");
     const have = (await card.getByRole("button", { name: "Ya lo tengo" }).last().boundingBox())!;
-    const pillBox = (await pill.boundingBox())!;
-    // A la derecha, alineada con «Ya lo tengo».
-    expect(Math.abs(pillBox.x + pillBox.width - (have.x + have.width))).toBeLessThan(4);
-    // Añadir, debajo de la última plataforma y alineado con la columna de plataformas.
-    const add = (await card.getByRole("button", { name: `Añadir otra plataforma a «${title}»` }).boundingBox())!;
-    expect(add.y).toBeGreaterThan(have.y + have.height);
-    await expect(card.getByRole("button", { name: `Añadir otra plataforma a «${title}»` })).toHaveText(/Otra plataforma/);
+    const pillBox = (await card.locator("[data-priority]").boundingBox())!;
+    // «⋯», a la derecha del todo (en la columna de los «⋯» de las plataformas) y la pastilla, justo antes.
+    const more = card.getByRole("button", { name: `Opciones de «${title}»` });
+    const moreBox = (await more.boundingBox())!;
+    const rowMore = (await card.getByRole("button", { name: /^Más acciones de/ }).last().boundingBox())!;
+    expect(Math.abs(moreBox.x + moreBox.width - (rowMore.x + rowMore.width))).toBeLessThan(2);
+    expect(have.x + have.width).toBeLessThanOrEqual(rowMore.x);
+    expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(moreBox.x);
+    expect(Math.abs(pillBox.y + pillBox.height / 2 - (moreBox.y + moreBox.height / 2))).toBeLessThan(4);
+    // Sin fila suelta al pie: «Otra plataforma», en el menú de «⋯», que sale debajo y pegado a la derecha.
+    const add = card.getByRole("button", { name: `Añadir otra plataforma a «${title}»` });
+    await expect(add).toBeHidden();
+    const before = (await card.boundingBox())!;
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    const addBox = (await add.boundingBox())!;
+    expect(addBox.y).toBeGreaterThanOrEqual(moreBox.y + moreBox.height);
+    expect(addBox.y).toBeLessThan(moreBox.y + moreBox.height + 24);
+    expect(addBox.x + addBox.width).toBeLessThanOrEqual(moreBox.x + moreBox.width + 2);
+    await expect(add).toHaveText(/Otra plataforma/);
+    // Por encima de la tarjeta: no la estira.
+    expect((await card.boundingBox())!.height).toBe(before.height);
+    await page.keyboard.press("Escape");
+    await expect(add).toBeHidden();
+    await expect(more).toBeFocused();
   }
   const color = (title: string) => cards(page).filter({ hasText: title }).locator("[data-priority]").evaluate((el) => getComputedStyle(el).color);
   expect(await color("Hades II")).toBe("rgb(255, 215, 106)");
   expect(await color("Rayman")).not.toBe("rgb(255, 215, 106)");
 });
 
+/** «Otra plataforma» está en el «⋯» del juego. */
+async function addPlatform(page: Page, title: string) {
+  await page.getByRole("button", { name: `Opciones de «${title}»` }).click();
+  await page.getByRole("button", { name: `Añadir otra plataforma a «${title}»` }).click();
+}

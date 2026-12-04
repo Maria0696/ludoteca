@@ -264,7 +264,8 @@ test("Deseos en la carcasa: título en píxeles, una ventana y todo legible", as
   const rowFrames = await win.getByRole("listitem").evaluateAll((els) => els.map((e) => getComputedStyle(e).boxShadow));
   for (const shadow of rowFrames) expect(shadow).toBe("none");
   await expectCarcasaText(page.locator("main"));
-  // Editar y quitar dicen lo que hacen.
+  // Editar y quitar (en el «⋯» de la plataforma) dicen lo que hacen.
+  await page.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" }).click();
   await expect(page.getByRole("button", { name: "Editar Hollow Knight: Silksong" })).toHaveText("Editar");
   await expect(page.getByRole("button", { name: "Quitar Hollow Knight: Silksong de la lista" })).toHaveText("Quitar");
   // En el diálogo de editar, quitar un precio también dice lo que hace.
@@ -273,6 +274,7 @@ test("Deseos en la carcasa: título en píxeles, una ventana y todo legible", as
   await page.keyboard.press("Escape");
   // Sus diálogos también están en la carcasa.
   for (const open of [/^Precio$/, "Ya lo tengo", "Editar Hollow Knight: Silksong"]) {
+    if (open !== "Ya lo tengo") await page.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" }).click();
     await page.getByRole("button", { name: open }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
@@ -282,7 +284,7 @@ test("Deseos en la carcasa: título en píxeles, una ventana y todo legible", as
   }
 });
 
-test("Deseos: cada plataforma es una fila (plataforma, tira de precios, calladas y «Ya lo tengo») y solo «Ya lo tengo» va enmarcado", async ({ page }) => {
+test("Deseos: cada plataforma es una fila (plataforma, tira de precios, «Ya lo tengo» y «⋯») y solo «Ya lo tengo» va enmarcado", async ({ page }) => {
   await loadDemo(page);
   await page.goto("/deseos");
   const row = (title: string) => page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: title });
@@ -312,17 +314,28 @@ test("Deseos: cada plataforma es una fila (plataforma, tira de precios, calladas
   await expect(row("Pentiment")).not.toContainText("€");
   await expect(row("Pentiment")).not.toContainText("—");
   await expect(row("Pentiment")).not.toContainText("todavía");
-  // Una sola acción enmarcada; las demás, calladas y con su nombre.
+  // Una sola acción enmarcada, «Ya lo tengo»; a su derecha, «⋯» con Precio, Editar y Quitar, plegados.
   const background = (name: string | RegExp) => silksong.getByRole("button", { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(await background("Ya lo tengo")).not.toBe("rgba(0, 0, 0, 0)");
-  for (const name of [/^Precio/, /^Editar/, /^Quitar/]) expect(await background(name)).toBe("rgba(0, 0, 0, 0)");
-  // En la misma línea que el precio: las calladas y, al final, «Ya lo tengo».
-  const edit = (await silksong.getByRole("button", { name: /^Editar/ }).boundingBox())!;
+  expect(await background(/^Más acciones de/)).toBe("rgba(0, 0, 0, 0)");
+  for (const name of [/^Precio/, /^Editar/, /^Quitar/]) await expect(silksong.getByRole("button", { name })).toBeHidden();
+  // En la misma línea que el precio: «Ya lo tengo» y, al final, «⋯».
+  const more = silksong.getByRole("button", { name: /^Más acciones de/ });
+  const moreBox = (await more.boundingBox())!;
   const have = (await silksong.getByRole("button", { name: "Ya lo tengo" }).boundingBox())!;
-  expect(Math.abs(middle(edit) - middle(tagBox))).toBeLessThan(20);
   expect(Math.abs(middle(have) - middle(tagBox))).toBeLessThan(20);
-  expect(edit.x).toBeGreaterThan(tagBox.x + tagBox.width);
-  expect(have.x).toBeGreaterThan(edit.x + edit.width);
+  expect(Math.abs(middle(moreBox) - middle(have))).toBeLessThan(4);
+  expect(have.x).toBeGreaterThan(tagBox.x + tagBox.width);
+  expect(moreBox.x).toBeGreaterThanOrEqual(have.x + have.width);
+  // Abierto, su menú sale justo debajo de «⋯», pegado a su derecha, y la fila no se mueve.
+  await more.click();
+  const menu = page.locator(`#${await more.getAttribute("aria-controls")}`);
+  const first = (await menu.getByRole("button").first().boundingBox())!;
+  expect(first.y).toBeGreaterThanOrEqual(moreBox.y + moreBox.height);
+  expect(first.y).toBeLessThan(moreBox.y + moreBox.height + 24);
+  expect(first.x + first.width).toBeLessThanOrEqual(moreBox.x + moreBox.width + 2);
+  await expect(silksong.getByRole("button", { name: /^Editar/ })).toBeVisible();
+  expect((await silksong.getByRole("button", { name: "Ya lo tengo" }).boundingBox())!.y).toBe(have.y);
 });
 
 test("Deseos: un deseo sin carátula no enseña texto diminuto en la miniatura", async ({ page }) => {
@@ -557,4 +570,3 @@ test("en el ordenador, Deseos no repite los filtros en un botón «Filtros»", a
   await expect(page.getByRole("group", { name: "Prioridad" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Filtros/ })).toBeHidden();
 });
-

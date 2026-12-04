@@ -65,15 +65,18 @@ export function WishlistView() {
   // El menú de «⋯» se cierra con Escape (y vuelve a «⋯») o tocando fuera de él.
   useEffect(() => {
     if (!more) return;
-    const toggle = () => document.querySelector<HTMLButtonElement>(`[aria-controls="${more}"]`);
+    // El «⋯» de una plataforma está dos veces (uno en el móvil, otro en el ordenador); vale el que se ve.
+    const toggles = () => [...document.querySelectorAll<HTMLButtonElement>(`[aria-controls="${more}"]`)];
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      toggle()?.focus();
+      toggles()
+        .find((b) => b.checkVisibility())
+        ?.focus();
       setMore(null);
     };
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (document.getElementById(more)?.contains(target) || toggle()?.contains(target)) return;
+      if (document.getElementById(more)?.contains(target) || toggles().some((b) => b.contains(target))) return;
       setMore(null);
     };
     document.addEventListener("keydown", onKey);
@@ -240,6 +243,20 @@ export function WishlistView() {
   );
 
   /** La acción principal, enmarcada y sola a la derecha. */
+  /** El «⋯» de una plataforma: en el móvil, junto a su nombre; en el ordenador, a la derecha de «Ya lo tengo». */
+  const moreButton = (w: WishItem, name: string, className: string) => (
+    <button
+      type="button"
+      className={`btn btn-sm btn-quiet btn-icon ${className}`}
+      aria-label={`Más acciones de ${name}`}
+      aria-expanded={more === `acciones-${w.id}`}
+      aria-controls={`acciones-${w.id}`}
+      onClick={() => setMore((open) => (open === `acciones-${w.id}` ? null : `acciones-${w.id}`))}
+    >
+      <Ellipsis aria-hidden />
+    </button>
+  );
+
   const haveButton = (w: WishItem) => (
     <div className={styles.actions}>
       <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: "convert", wish: w })}>
@@ -389,22 +406,14 @@ export function WishlistView() {
                           </span>
                         )}
                         {meta.length > 0 && <span className={styles.rowMeta}>{meta.join(" · ")}</span>}
-                        {/* Solo en el móvil: Precio, Editar y Quitar, plegados tras «⋯». */}
-                        <button
-                          type="button"
-                          className={`btn btn-sm btn-quiet btn-icon ${styles.moreBtn}`}
-                          aria-label={`Más acciones de ${name}`}
-                          aria-expanded={more === `acciones-${w.id}`}
-                          aria-controls={`acciones-${w.id}`}
-                          onClick={() => setMore((open) => (open === `acciones-${w.id}` ? null : `acciones-${w.id}`))}
-                        >
-                          <Ellipsis aria-hidden />
-                        </button>
+                        {/* Precio, Editar y Quitar, plegados tras «⋯»: este, el del móvil. */}
+                        {moreButton(w, name, styles.moreBtn)}
                       </p>
                       <div className={styles.priceCell}>{priceLine(w, several)}</div>
                       {w.notes && <p className={styles.notes}>{w.notes}</p>}
                       {buttons(w, name)}
                       {haveButton(w)}
+                      {moreButton(w, name, styles.rowMore)}
                     </>
                   );
                   return several ? (
@@ -431,7 +440,7 @@ export function WishlistView() {
                             </span>
                           </span>
                         )}
-                        {/* Solo en el móvil: «Otra plataforma», tras el «⋯» del juego. */}
+                        {/* «Otra plataforma», tras el «⋯» del juego. */}
                         <button
                           type="button"
                           className={`btn btn-sm btn-quiet btn-icon ${styles.moreBtn}`}
@@ -443,7 +452,7 @@ export function WishlistView() {
                           <Ellipsis aria-hidden />
                         </button>
                       </div>
-                      {/* En el ordenador, al pie de la tarjeta; en el móvil, el menú del «⋯» del juego, bajo el título. */}
+                      {/* El menú del «⋯» del juego: en el ordenador flota bajo «⋯»; en el móvil, bajo el título, empuja lo de debajo. */}
                       <div id={gameMenu} className={more === gameMenu ? `${styles.addRow} ${styles.secondaryOpen}` : styles.addRow} onClick={closeOnChoice}>
                         {platformButton(group[0], title)}
                       </div>
