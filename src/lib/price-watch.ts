@@ -100,6 +100,31 @@ export function newPriceRecords(wish: WishItem, quotes: { store: string; quote: 
   });
 }
 
+/** El descuento de un precio, si es una oferta vigente (hasta su fin, si se sabe; si no, vista hace menos de 2 días). */
+function livePercent(p: PriceRecord, now: Date): number | null {
+  if (p.regular == null || p.regular <= p.amount) return null;
+  const valid = p.until ? new Date(p.until).getTime() > now.getTime() : daysBetween(new Date(`${p.date}T12:00:00`), now) < STEAM_FRESH_DAYS;
+  return valid ? Math.round((1 - p.amount / p.regular) * 100) : null;
+}
+
+/**
+ * El último precio de cada tienda de un deseo, del más barato al más caro, para compararlas de un vistazo. Las tiendas con
+ * el mismo importe, el mismo descuento y la misma fecha van juntas (por nombre).
+ */
+export function storePrices(wish: WishItem, now: Date): { stores: string[]; amount: number; percent: number | null; date: string }[] {
+  const groups = new Map<string, { stores: string[]; amount: number; percent: number | null; date: string }>();
+  const stores = [...new Set(wish.prices.map((p) => p.store).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "es"));
+  for (const store of stores) {
+    const p = lastOf(wish, store)!;
+    const percent = livePercent(p, now);
+    const key = `${p.amount}|${percent}|${p.date}`;
+    const group = groups.get(key);
+    if (group) group.stores.push(store);
+    else groups.set(key, { stores: [store], amount: p.amount, percent, date: p.date });
+  }
+  return [...groups.values()].sort((a, b) => a.amount - b.amount || (a.percent ?? 0) - (b.percent ?? 0) || a.stores[0].localeCompare(b.stores[0], "es"));
+}
+
 /**
  * La oferta de ahora de un deseo, si la hay: en cada tienda vigilada, su último precio, si está rebajado y sigue vigente
  * (hasta su fecha de fin, si la tienda la dice; si no, como en Steam, si se vio hace menos de 2 días). Con varias, la
@@ -109,10 +134,9 @@ export function currentOffer(wish: WishItem, now: Date): Offer | null {
   let best: Offer | null = null;
   for (const store of [ESHOP, STEAM, EPIC, UBISOFT]) {
     const p = lastOf(wish, store);
-    if (!p || p.regular == null || p.regular <= p.amount) continue;
-    const valid = p.until ? new Date(p.until).getTime() > now.getTime() : daysBetween(new Date(`${p.date}T12:00:00`), now) < STEAM_FRESH_DAYS;
-    if (!valid) continue;
-    const offer = { store, amount: p.amount, regular: p.regular, percent: Math.round((1 - p.amount / p.regular) * 100), until: p.until ?? null };
+    const percent = p ? livePercent(p, now) : null;
+    if (!p || percent == null) continue;
+    const offer = { store, amount: p.amount, regular: p.regular!, percent, until: p.until ?? null };
     if (!best || offer.amount < best.amount) best = offer;
   }
   return best;

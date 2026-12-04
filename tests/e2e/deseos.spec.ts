@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type WishItem, createGame } from "../../src/lib/model";
+import { storePrices } from "../../src/lib/price-watch";
 import { isWishedPlatform, platformWish, wishedPlatforms } from "../../src/lib/wish-groups";
 import { openApp } from "./helpers";
 
@@ -167,3 +168,50 @@ test("con «Otra…», una plataforma ya deseada se rechaza; y «Cualquier plata
   await expect(rows.filter({ hasText: "Cualquier plataforma" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Switch" })).toHaveCount(1);
 });
+
+const price = (store: string, amount: number, date: string, extra: { regular?: number; until?: string } = {}) => ({
+  id: crypto.randomUUID(),
+  store,
+  amount,
+  date,
+  ...extra,
+});
+
+test("los precios de cada tienda: el último de cada una, del más barato al más caro, juntas las de mismo importe", () => {
+  const now = new Date("2026-12-04T12:00:00Z");
+  const pc = wish({
+    title: "Rayman",
+    platform: "PC",
+    prices: [price("Steam", 29.99, "2026-11-20"), price("Ubisoft", 24.99, "2026-12-04"), price("Steam", 19.99, "2026-12-04"), price("Epic Games", 19.99, "2026-12-04")],
+  });
+  expect(storePrices(pc, now)).toEqual([
+    { stores: ["Epic Games", "Steam"], amount: 19.99, percent: null, date: "2026-12-04" },
+    { stores: ["Ubisoft"], amount: 24.99, percent: null, date: "2026-12-04" },
+  ]);
+  // Una oferta vigente lleva su descuento y no se junta con el mismo importe sin oferta.
+  const offer = wish({
+    title: "Rayman",
+    platform: "PC",
+    prices: [price("Steam", 15.99, "2026-12-04", { regular: 19.99, until: "2026-12-10T10:00:00Z" }), price("Epic Games", 15.99, "2026-12-04")],
+  });
+  expect(storePrices(offer, now)).toEqual([
+    { stores: ["Epic Games"], amount: 15.99, percent: null, date: "2026-12-04" },
+    { stores: ["Steam"], amount: 15.99, percent: 20, date: "2026-12-04" },
+  ]);
+});
+
+test("en la tarjeta, con varias tiendas, una línea con el precio de cada una; con una sola, nada nuevo", async ({ page }) => {
+  await withWishes(page, [
+    wish({
+      title: "Rayman",
+      platform: "PC",
+      prices: [price("Steam", 19.99, "2026-12-04"), price("Epic Games", 19.99, "2026-12-04"), price("Ubisoft", 24.99, "2026-12-04")],
+    }),
+    wish({ title: "Okami", platform: "Switch", prices: [price("Nintendo eShop", 19.99, "2026-12-04")] }),
+  ]);
+  await openApp(page, "/deseos");
+  await expect(cards(page).filter({ hasText: "Rayman" })).toContainText("Epic Games y Steam 19,99 € · Ubisoft 24,99 €");
+  await expect(cards(page).filter({ hasText: "Okami" })).not.toContainText("En cada tienda");
+  await expect(cards(page).filter({ hasText: "Okami" })).not.toContainText("Nintendo eShop 19,99");
+});
+

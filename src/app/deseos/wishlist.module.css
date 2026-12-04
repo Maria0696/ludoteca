@@ -257,6 +257,19 @@
 .nowrap {
   white-space: nowrap;
 }
+/* El precio de cada tienda, en su propia línea bajo la tienda y la fecha. */
+.stores {
+  flex-basis: 100%;
+  color: var(--paper);
+  font-size: var(--size-note);
+  line-height: 1.15;
+}
+/* «Epic Games y Ubisoft 19,99 €» no se parte: si no cabe, baja entero (en el móvil, sí, para no salirse). */
+@media (min-width: 900px) {
+  .storeGroup {
+    white-space: nowrap;
+  }
+}
 .priceMeta {
   color: var(--muted);
   font-size: var(--size-note);

@@ -1,14 +1,14 @@
 "use client";
 
 import { ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { EPIC, UBISOFT, checkedLabel, currentOffer, untilLabel } from "@/lib/price-watch";
+import { EPIC, UBISOFT, checkedLabel, currentOffer, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
@@ -50,6 +50,9 @@ function shownPrice(w: WishItem, now: Date): PriceRecord | undefined {
     list.reduce<PriceRecord | undefined>((best, p) => (!best || p.date > best.date || (p.date === best.date && p.amount < best.amount) ? p : best), undefined);
   return latest(offer ? w.prices.filter((p) => p.store === offer.store) : w.prices);
 }
+
+/** «Steam», «Steam y Epic Games», «Steam, Epic Games y Ubisoft». */
+const listJoin = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`);
 
 export function WishlistView() {
   const { library, actions } = useLibrary();
@@ -113,6 +116,7 @@ export function WishlistView() {
     const p = shownPrice(w, now);
     const diff = p && w.targetPrice != null ? p.amount - w.targetPrice : null;
     const offer = currentOffer(w, now);
+    const stores = storePrices(w, now);
     if (p) {
       return (
         <div className={styles.priceRow}>
@@ -129,6 +133,20 @@ export function WishlistView() {
           <span className={styles.priceMeta}>
             {[p.store, formatDate(p.date), w.targetPrice != null ? `objetivo ${formatMoney(w.targetPrice)}` : null].filter(Boolean).join(" · ")}
           </span>
+          {/* Con varias tiendas (Steam, Epic, Ubisoft…), el último precio de cada una, para ver de un vistazo dónde está más barato. */}
+          {stores.flatMap((g) => g.stores).length > 1 && (
+            <p className={styles.stores}>
+              <span className="sr-only">En cada tienda: </span>
+              {stores.map((g, i) => (
+                <Fragment key={g.stores.join()}>
+                  {i > 0 && " · "}
+                  <span className={styles.storeGroup}>
+                    {`${listJoin(g.stores)} ${formatMoney(g.amount)}${g.percent ? ` −${g.percent} %` : ""}${g.date !== p.date ? ` (${formatDate(g.date)})` : ""}`}
+                  </span>
+                </Fragment>
+              ))}
+            </p>
+          )}
         </div>
       );
     }
