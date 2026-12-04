@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
@@ -166,8 +166,9 @@ export function WishlistView() {
   };
 
   /** Las acciones calladas de un deseo; `name` lo nombra en las etiquetas (con su plataforma, si comparte tarjeta). */
-  const buttons = (w: WishItem, name: string) => (
+  const buttons = (w: WishItem, name: string, extra?: ReactNode) => (
     <div id={`acciones-${w.id}`} className={more === w.id ? `${styles.secondary} ${styles.secondaryOpen}` : styles.secondary}>
+      {extra}
       {pendingEshop.has(w.id) && !w.eshopNsuid && (
         <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDialog({ kind: "eshop", wish: w })}>
           <ListChecks aria-hidden />
@@ -366,7 +367,8 @@ export function WishlistView() {
                       </p>
                       <div className={styles.priceCell}>{priceLine(w, several)}</div>
                       {w.notes && <p className={styles.notes}>{w.notes}</p>}
-                      {buttons(w, name)}
+                      {/* En el móvil, «Otra plataforma» también va en «⋯» (en el ordenador, al pie de la tarjeta). */}
+                      {buttons(w, name, <span className={styles.menuOnly}>{platformButton(w, title)}</span>)}
                       {haveButton(w)}
                     </>
                   );

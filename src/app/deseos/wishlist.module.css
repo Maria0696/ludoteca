@@ -184,7 +184,8 @@
 }
 /* Solo en el móvil: la fecha junto a la plataforma y «⋯» con las acciones calladas. */
 .platformCell .rowDate,
-.platformCell .moreBtn {
+.platformCell .moreBtn,
+.menuOnly {
   display: none;
 }
 .notes {
@@ -417,7 +418,7 @@
   /* Carátula y título arriba; las plataformas, debajo y a todo el ancho, cada una con su línea, «Ya lo tengo» y las calladas. */
   .item {
     grid-template-columns: 56px minmax(0, 1fr);
-    grid-template-areas: "cover title" "rows rows" "add add";
+    grid-template-areas: "cover title" "rows rows";
     gap: 12px 14px;
     align-items: center;
   }
@@ -434,9 +435,6 @@
   /* En el móvil no hay columna de «Ya lo tengo» a la que alinearla: tras el título, o debajo a la izquierda. */
   .priority {
     margin-left: 0;
-  }
-  .addRow {
-    grid-area: add;
   }
   .platforms {
     grid-area: rows;
@@ -461,12 +459,17 @@
     margin: -4px 0 0 -12px;
   }
   /* En el móvil, de arriba abajo: la plataforma con su fecha y «⋯»; los precios, como un tique; «Ya lo tengo», a lo ancho. */
-  .platformRow {
-    position: relative;
-  }
   .platformCell {
+    position: relative;
     align-items: center;
     padding-right: 40px;
+  }
+  /* «Otra plataforma», dentro de «⋯»; sin fila suelta al pie. */
+  .menuOnly {
+    display: contents;
+  }
+  .addRow {
+    display: none;
   }
   .platformCell .rowDate {
     display: inline;
@@ -474,10 +477,11 @@
     font-size: var(--size-note);
   }
   /* Arriba a la derecha de la fila, aunque la línea de la plataforma tenga más datos y salte. */
+  /* Centrado con la primera línea de la plataforma (unos 23 px de alto), aunque salte a dos. */
   .platformCell .moreBtn {
     display: inline-flex;
     position: absolute;
-    top: 0;
+    top: -10.5px;
     right: -10px;
     width: 44px;
     height: 44px;
