@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { EPIC, UBISOFT, checkedLabel, currentOffer, storePrices, untilLabel } from "@/lib/price-watch";
+import { checkedLabel, currentOffer, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
@@ -469,15 +469,6 @@ export function WishlistView() {
               })}
             </ul>
             </section>
-          )}
-          {/* Los precios de Epic y Ubisoft llegan por IsThereAnyDeal, que pide que se le mencione. */}
-          {library.wishlist.some((w) => w.prices.some((p) => p.store === EPIC || p.store === UBISOFT)) && (
-            <p className={styles.credit}>
-              Precios de Epic y Ubisoft:{" "}
-              <a href="https://isthereanydeal.com/" target="_blank" rel="noreferrer">
-                IsThereAnyDeal
-              </a>
-            </p>
           )}
         </>
       )}
