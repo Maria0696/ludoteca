@@ -14,6 +14,7 @@ import { DateInput } from "@/components/ui/DateInput";
 import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib/format";
 import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, todayIso } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
+import { groupWishes, isWishedPlatform, platformWish, wishedPlatforms } from "@/lib/wish-groups";
 import styles from "./wishlist.module.css";
 
 /** Alta o edición de un deseo. */
@@ -364,6 +365,92 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
               onChange={setDate}
             />
             {submitted && dateError && <p className="error">{dateError}</p>}
+          </div>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * Desear el mismo juego en otra plataforma: solo la plataforma (y el objetivo, si quieres); lo demás se copia del deseo
+ * que ya tienes (ver `platformWish`). `wishId` es uno de los deseos del juego: el grupo se toma de la lista entera, así
+ * que un filtro de plataforma no esconde las ya deseadas.
+ */
+export function AddPlatformDialog({ wishId, onClose }: { wishId: string; onClose: () => void }) {
+  const { library, actions } = useLibrary();
+  const group = useMemo(() => groupWishes(library.wishlist).find((g) => g.some((w) => w.id === wishId)) ?? [], [library.wishlist, wishId]);
+  const [platform, setPlatform] = useState("");
+  const [target, setTarget] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  if (!group.length) return null;
+  const title = platformWish(group, "", null).title;
+  const taken = wishedPlatforms(group);
+  const targetValue = parseDecimal(target);
+  const platformError = !platform.trim()
+    ? "Elige una plataforma."
+    : isWishedPlatform(group, platform)
+      ? `Ya lo deseas en ${taken.find((p) => p.toLowerCase() === platform.trim().toLowerCase()) ?? platform.trim()}.`
+      : null;
+  const targetError = Number.isNaN(targetValue) || (targetValue != null && targetValue < 0) ? "Escribe un importe, por ejemplo 19,99." : null;
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitted(true);
+    if (platformError || targetError) return;
+    const data = platformWish(group, platform, targetValue);
+    actions.addWish(data);
+    toast(`${data.title}: añadido para ${data.platform}`);
+    onClose();
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Otra plataforma para «${title}»`}
+      initialFocus="#wish-other-platform"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" form="wish-platform-form" className="btn btn-ink">
+            Añadir plataforma
+          </button>
+        </>
+      }
+    >
+      <form id="wish-platform-form" onSubmit={save} noValidate className={styles.form}>
+        <p className="hint">Se copian la carátula, el enlace con el catálogo y la prioridad de «{title}».</p>
+        <div className={styles.cols}>
+          <div className="field">
+            <label htmlFor="wish-other-platform">Plataforma</label>
+            <PlatformField
+              id="wish-other-platform"
+              value={platform}
+              onChange={setPlatform}
+              disabledOptions={taken}
+              invalid={submitted && !!platformError}
+              describedBy={submitted && platformError ? "wish-other-platform-error" : undefined}
+            />
+            {submitted && platformError && (
+              <p className="error" id="wish-other-platform-error">
+                {platformError}
+              </p>
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor="wish-other-target">Precio objetivo (€)</label>
+            <input
+              id="wish-other-target"
+              className="input num"
+              inputMode="decimal"
+              value={target}
+              aria-invalid={submitted && targetError ? true : undefined}
+              onChange={(e) => setTarget(e.target.value)}
+            />
+            {submitted && targetError && <p className="error">{targetError}</p>}
           </div>
         </div>
       </form>

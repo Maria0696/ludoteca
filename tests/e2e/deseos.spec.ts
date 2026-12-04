@@ -92,3 +92,48 @@ test("otra plataforma de un deseo copia título, carátula, IGDB, géneros y pri
   expect(isWishedPlatform([ps5, sw], "PC")).toBe(false);
   expect(wishedPlatforms([wish({ title: "Hollow Knight", platform: null })])).toEqual([]);
 });
+
+test("«+ Plataforma» desea el juego en otra plataforma sin rellenarlo todo", async ({ page }) => {
+  await withWishes(page, [wish({ title: "God of War Laufey", platform: "PS5", igdbId: 77, priority: "alta", notes: "edición física" })]);
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Añadir otra plataforma a «God of War Laufey»" }).click();
+  const dialog = page.getByRole("dialog", { name: "Otra plataforma para «God of War Laufey»" });
+  // La que ya deseas, desactivada.
+  await expect(dialog.locator('option[value="PS5"]')).toBeDisabled();
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  await expect(dialog.getByText("Elige una plataforma.")).toBeVisible();
+  await dialog.getByLabel("Plataforma").selectOption("PC");
+  await dialog.getByLabel("Precio objetivo (€)").fill("29,99");
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  await expect(page.getByText("God of War Laufey: añadido para PC")).toBeVisible();
+  // En la misma tarjeta, con la prioridad del que ya tenías y sin sus notas.
+  await expect(cards(page)).toHaveCount(1);
+  const rows = page.getByRole("list", { name: "Plataformas de God of War Laufey" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  const pc = rows.filter({ hasText: "PC" });
+  await expect(pc).toContainText("Objetivo 29,99 €");
+  await expect(pc).toContainText("prioridad alta");
+  await expect(pc).not.toContainText("edición física");
+});
+
+test("con «Otra…», una plataforma ya deseada se rechaza; y «Cualquier plataforma» también admite otra", async ({ page }) => {
+  await withWishes(page, [wish({ title: "Celeste", platform: "PC" }), wish({ title: "Hollow Knight", platform: null })]);
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Añadir otra plataforma a «Celeste»" }).click();
+  const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Celeste»" });
+  await dialog.getByLabel("Plataforma").selectOption("__otra__");
+  await dialog.getByLabel("Plataforma").fill(" pc ");
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  await expect(dialog.getByText("Ya lo deseas en PC.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(cards(page).filter({ hasText: "Celeste" }).getByRole("button", { name: "Ya lo tengo" })).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Añadir otra plataforma a «Hollow Knight»" }).click();
+  const second = page.getByRole("dialog", { name: "Otra plataforma para «Hollow Knight»" });
+  await second.getByLabel("Plataforma").selectOption("Switch");
+  await second.getByRole("button", { name: "Añadir plataforma" }).click();
+  const rows = page.getByRole("list", { name: "Plataformas de Hollow Knight" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Cualquier plataforma" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Switch" })).toHaveCount(1);
+});

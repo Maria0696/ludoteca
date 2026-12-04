@@ -582,3 +582,17 @@ test("en el móvil, el mapa de una saga con títulos largos y muchas plataformas
   );
   expect(crossed, "años tapados por la línea del camino").toBe(0);
 });
+
+test("en el móvil, «+ Plataforma» de un deseo de título largo cabe", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Añadir deseo" }).first().click();
+  const add = page.getByRole("dialog");
+  await add.getByLabel("Título").fill(LONG_TITLE);
+  await add.getByRole("button", { name: "Añadir deseo" }).click();
+  await page.getByRole("button", { name: `Añadir otra plataforma a «${LONG_TITLE}»` }).click();
+  const dialog = page.getByRole("dialog", { name: `Otra plataforma para «${LONG_TITLE}»` });
+  await expect(dialog.getByLabel("Plataforma")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - 360)).toBeLessThanOrEqual(0);
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
