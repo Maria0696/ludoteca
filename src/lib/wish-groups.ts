@@ -20,3 +20,35 @@ export function groupWishes(list: WishItem[]): WishItem[][] {
   }
   return groups;
 }
+
+const samePlatform = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Las plataformas ya deseadas de un juego (su grupo), sin repetir; «Cualquier plataforma» no cuenta. */
+export function wishedPlatforms(group: WishItem[]): string[] {
+  const out: string[] = [];
+  for (const w of group) if (w.platform?.trim() && !out.some((p) => samePlatform(p, w.platform!))) out.push(w.platform.trim());
+  return out;
+}
+
+/** Si el juego ya se desea en esa plataforma (sin mirar mayúsculas ni espacios de los lados). */
+export function isWishedPlatform(group: WishItem[], platform: string): boolean {
+  return wishedPlatforms(group).some((p) => samePlatform(p, platform));
+}
+
+/**
+ * El deseo del mismo juego en otra plataforma: copia el título de su tarjeta (el más corto), la carátula, el enlace con
+ * IGDB y los géneros (del primero que los tenga) y la prioridad (del primero). Las notas, los precios y los enlaces de
+ * tienda son de cada plataforma: no se copian.
+ */
+export function platformWish(group: WishItem[], platform: string, targetPrice: number | null): Partial<WishItem> & { title: string } {
+  const title = [...group].sort((a, b) => a.title.length - b.title.length)[0].title;
+  return {
+    title,
+    platform: platform.trim(),
+    targetPrice,
+    coverUrl: group.find((w) => w.coverUrl)?.coverUrl ?? null,
+    igdbId: group.find((w) => w.igdbId != null)?.igdbId ?? null,
+    genres: group.find((w) => w.genres.length)?.genres ?? [],
+    priority: group[0].priority,
+  };
+}

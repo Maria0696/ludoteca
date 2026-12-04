@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type WishItem, createGame } from "../../src/lib/model";
+import { isWishedPlatform, platformWish, wishedPlatforms } from "../../src/lib/wish-groups";
 import { openApp } from "./helpers";
 
 /* La lista de deseos: un mismo juego deseado en varias plataformas sale en una sola tarjeta, con una fila por plataforma. */
@@ -77,4 +78,17 @@ test("un juego deseado en varias plataformas sale en una sola tarjeta, con una f
   await card.getByRole("button", { name: "Quitar 007 First Light (PS5) de la lista" }).click();
   await expect(card.getByRole("list", { name: /^Plataformas de/ })).toHaveCount(0);
   await expect(card).toContainText("34,99");
+});
+
+test("otra plataforma de un deseo copia título, carátula, IGDB, géneros y prioridad; no notas, precios ni tiendas", () => {
+  const ps5 = wish({
+    title: "God of War Laufey", platform: "PS5", priority: "alta", notes: "edición física",
+    prices: [{ id: "p", amount: 79.99, regular: null, until: null, store: "Game", date: "2026-12-04" }], eshopNsuid: null,
+  });
+  const sw = wish({ title: "God of War: Laufey", platform: "Switch", igdbId: 77, coverUrl: "c.jpg", genres: ["Acción"], steamAppId: 5, priority: "baja" });
+  expect(platformWish([ps5, sw], "PC", 30)).toEqual({ title: "God of War Laufey", platform: "PC", targetPrice: 30, coverUrl: "c.jpg", igdbId: 77, genres: ["Acción"], priority: "alta" });
+  expect(wishedPlatforms([ps5, sw])).toEqual(["PS5", "Switch"]);
+  expect(isWishedPlatform([ps5, sw], " ps5 ")).toBe(true);
+  expect(isWishedPlatform([ps5, sw], "PC")).toBe(false);
+  expect(wishedPlatforms([wish({ title: "Hollow Knight", platform: null })])).toEqual([]);
 });
