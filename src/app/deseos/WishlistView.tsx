@@ -431,7 +431,7 @@ export function WishlistView() {
                             </span>
                           </span>
                         )}
-                        {/* Solo en el móvil: «Otra plataforma», tras el «⋯» del juego. */}
+                        {/* «Otra plataforma», tras el «⋯» del juego. */}
                         <button
                           type="button"
                           className={`btn btn-sm btn-quiet btn-icon ${styles.moreBtn}`}
@@ -443,7 +443,7 @@ export function WishlistView() {
                           <Ellipsis aria-hidden />
                         </button>
                       </div>
-                      {/* En el ordenador, al pie de la tarjeta; en el móvil, el menú del «⋯» del juego, bajo el título. */}
+                      {/* El menú del «⋯» del juego: en el ordenador flota bajo «⋯»; en el móvil, bajo el título, empuja lo de debajo. */}
                       <div id={gameMenu} className={more === gameMenu ? `${styles.addRow} ${styles.secondaryOpen}` : styles.addRow} onClick={closeOnChoice}>
                         {platformButton(group[0], title)}
                       </div>

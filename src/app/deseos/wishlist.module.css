@@ -128,13 +128,18 @@
   display: none;
 }
 .body {
+  position: relative;
   display: grid;
+  /* La fila del título, declarada: el menú del «⋯» del juego, absoluto, la toma como referencia. */
+  grid-template-rows: auto;
   gap: 4px;
   min-width: 0;
   font-family: var(--font-term);
 }
-/* El título y, a la derecha (sobre «Ya lo tengo»), su prioridad si la comparten todas las plataformas. */
+/* El título y, a la derecha (sobre «Ya lo tengo»), su prioridad si la comparten todas las plataformas y «⋯». */
 .titleLine {
+  grid-row: 1;
+  grid-column: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -142,6 +147,7 @@
   min-width: 0;
 }
 .title {
+  margin-right: auto;
   font-size: 26px;
   font-weight: 400;
   line-height: 1;
@@ -149,7 +155,6 @@
   overflow-wrap: anywhere;
 }
 .priority {
-  margin-left: auto;
   color: var(--muted);
   font-size: var(--size-meta);
   white-space: nowrap;
@@ -167,13 +172,68 @@
   box-shadow: inset 0 0 0 2px var(--gold);
   color: var(--gold);
 }
-/* «+ Otra plataforma»: al pie de las plataformas, donde aparecerá la nueva, tras una línea a trazos. */
-/* Al pie de la tarjeta, aunque en el código vaya tras el título (en el móvil es el menú del «⋯» del juego). */
+.titleLine .moreBtn {
+  color: var(--muted);
+}
+/*
+ * El menú del «⋯» del juego («+ Otra plataforma»). En el ordenador flota bajo «⋯», sin estirar la tarjeta: absoluto
+ * sobre la celda del título (su caja de referencia), justo por debajo y pegado a la derecha.
+ */
 .addRow {
-  order: 1;
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 2px dashed var(--line);
+  display: none;
+  /* Con su final explícito: para un absoluto, «auto» sería el borde de toda la caja, no el de la fila. */
+  grid-row: 1 / 2;
+  grid-column: 1 / 2;
+  width: 17rem;
+}
+/* Los menús de «⋯»: un panel con su pico hacia «⋯» y una opción por línea, a todo el ancho. */
+.secondary.secondaryOpen,
+.addRow.secondaryOpen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 2px var(--line),
+    4px 4px 0 var(--black);
+}
+.addRow.secondaryOpen {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 5;
+}
+.secondaryOpen::before,
+.secondaryOpen::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  border: 8px solid transparent;
+  border-top: 0;
+}
+.secondaryOpen::before {
+  top: -8px;
+  border-bottom-color: var(--line);
+}
+.secondaryOpen::after {
+  top: -5px;
+  border-bottom-color: var(--raised);
+}
+.secondaryOpen :global(.btn) {
+  width: 100%;
+  height: 44px;
+  justify-content: flex-start;
+  padding-inline: 14px;
+  color: var(--paper);
+  border-bottom: 2px solid var(--line);
+}
+.secondaryOpen > :global(.btn):last-child {
+  border-bottom: 0;
+}
+.secondaryOpen .addPlatform {
+  margin-left: 0;
 }
 .addPlatform {
   margin-left: -8px;
@@ -217,10 +277,9 @@
   grid-area: price;
   min-width: 0;
 }
-/* Solo en el móvil: la fecha junto a la plataforma, y los «⋯» de cada plataforma y del juego. */
+/* Solo en el móvil: la fecha junto a la plataforma y su «⋯». */
 .platformCell .rowDate,
-.platformCell .moreBtn,
-.titleLine .moreBtn {
+.platformCell .moreBtn {
   display: none;
 }
 .notes {
@@ -505,6 +564,9 @@
     padding-right: 40px;
   }
   /* En el móvil no hay columna de «Ya lo tengo» a la que alinearla: tras el título, o debajo a la izquierda. */
+  .title {
+    margin-right: 0;
+  }
   .priority {
     margin-left: 0;
   }
@@ -547,8 +609,8 @@
   }
   /* «Otra plataforma», en el «⋯» del juego; sin fila suelta al pie. */
   .addRow {
-    display: none;
     grid-area: menu;
+    width: auto;
   }
   .platformCell .rowDate {
     display: inline;
@@ -577,53 +639,20 @@
   .secondary {
     display: none;
   }
-  /* El menú de «⋯»: un panel bajo la plataforma, con su pico hacia «⋯» y una opción por línea, a todo el ancho. */
-  .secondary.secondaryOpen,
+  /* En el móvil, los menús de «⋯» empujan lo de debajo: bajo su plataforma, o bajo el título el del juego. */
+  .secondary.secondaryOpen {
+    margin: 6px 0 4px;
+  }
   .addRow.secondaryOpen {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    gap: 0;
-    margin: 6px 0 4px;
-    background: var(--raised);
-    box-shadow:
-      inset 0 0 0 2px var(--line),
-      4px 4px 0 var(--black);
+    top: auto;
+    right: auto;
+    margin-top: 14px;
   }
+  /* El pico, hacia el «⋯» del móvil, que asoma 10 px por la derecha. */
   .secondaryOpen::before,
   .secondaryOpen::after {
-    content: "";
-    position: absolute;
     right: 4px;
-    border: 8px solid transparent;
-    border-top: 0;
-  }
-  .secondaryOpen::before {
-    top: -8px;
-    border-bottom-color: var(--line);
-  }
-  .secondaryOpen::after {
-    top: -5px;
-    border-bottom-color: var(--raised);
-  }
-  .secondaryOpen :global(.btn) {
-    width: 100%;
-    justify-content: flex-start;
-    padding-inline: 14px;
-    color: var(--paper);
-    border-bottom: 2px solid var(--line);
-  }
-  .secondaryOpen > :global(.btn):last-child {
-    border-bottom: 0;
-  }
-  .secondaryOpen .addPlatform {
-    margin-left: 0;
-  }
-  .addRow.secondaryOpen {
-    margin-top: 14px;
-    padding: 0;
-    border-top: 0;
   }
   /* Los precios, sin caja: una tienda por línea, separadas por puntos, como un tique. */
   .strip {
