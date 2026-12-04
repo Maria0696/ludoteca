@@ -244,9 +244,14 @@ test("la fecha llega sola de IGDB (una vez al día), y a mano si el deseo no est
   await expect(page.getByRole("region", { name: "Deseos" })).toContainText("Sale el 12 mar 2027");
   // Solo el que no tenía fecha; el que ya salió, no.
   expect(asked).toEqual([[10]]);
+  // Con la fecha nueva, se vuelve a mirar al abrir otra vez (por si no se hubiera guardado); con la misma, ya no hasta mañana.
   await page.reload();
   await expect(page.getByRole("tab", { name: "Próximamente (1)" })).toBeVisible();
-  expect(asked).toHaveLength(1);
+  await expect.poll(() => asked.length).toBe(2);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Próximamente (1)" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked).toHaveLength(2);
 
   // A mano: Hades II no está enlazado, así que su editor pide la fecha.
   await page.getByRole("tab", { name: "A la venta (2)" }).click();
