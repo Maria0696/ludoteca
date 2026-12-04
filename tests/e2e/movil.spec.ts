@@ -596,3 +596,33 @@ test("en el móvil, «+ Plataforma» de un deseo de título largo cabe", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth - 360)).toBeLessThanOrEqual(0);
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test("en el móvil, cada plataforma de un deseo: nombre y fecha arriba con «⋯», precios como un tique y «Ya lo tengo» a lo ancho", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/deseos");
+  const card = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hollow Knight: Silksong" });
+  // La plataforma, su fecha y «⋯», en la misma línea.
+  const name = (await card.getByText("Switch 2", { exact: true }).boundingBox())!;
+  const more = card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" });
+  const moreBox = (await more.boundingBox())!;
+  expect(Math.abs(moreBox.y + moreBox.height / 2 - (name.y + name.height / 2))).toBeLessThan(14);
+  expect(await card.locator("[data-row-date]").isVisible()).toBe(true);
+  // Precio, Editar y Quitar, plegados hasta tocar «⋯».
+  await expect(card.getByRole("button", { name: /^Editar/ })).toBeHidden();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(card.getByRole("button", { name: /^Editar/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Quitar/ })).toBeVisible();
+  // Los precios, como un tique: sin caja, la tienda y el precio en la misma línea.
+  const cell = card.locator("[data-store]").first();
+  expect(await cell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  const store = (await cell.getByText("Nintendo eShop").boundingBox())!;
+  const amount = (await cell.getByText("19,50 €", { exact: true }).boundingBox())!;
+  expect(Math.abs(store.y + store.height / 2 - (amount.y + amount.height / 2))).toBeLessThan(10);
+  // «Ya lo tengo», a todo el ancho de la fila.
+  const have = (await card.getByRole("button", { name: "Ya lo tengo" }).boundingBox())!;
+  const strip = (await card.locator("[data-store]").first().boundingBox())!;
+  expect(Math.abs(have.width - strip.width)).toBeLessThan(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});

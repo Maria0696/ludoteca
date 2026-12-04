@@ -182,6 +182,11 @@
   grid-area: price;
   min-width: 0;
 }
+/* Solo en el móvil: la fecha junto a la plataforma y «⋯» con las acciones calladas. */
+.platformCell .rowDate,
+.platformCell .moreBtn {
+  display: none;
+}
 .notes {
   grid-area: notes;
   font-size: var(--size-label);
@@ -452,22 +457,76 @@
     align-items: baseline;
     gap: 2px 10px;
   }
-  .actions {
-    justify-items: start;
-  }
   .secondary {
     margin: -4px 0 0 -12px;
   }
-  /* En el móvil, la tira de dos en dos; si son impares, la última, a lo ancho. */
-  .strip {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(2, auto);
+  /* En el móvil, de arriba abajo: la plataforma con su fecha y «⋯»; los precios, como un tique; «Ya lo tengo», a lo ancho. */
+  .platformRow {
+    position: relative;
   }
-  .cell:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+  .platformCell {
+    align-items: center;
+    padding-right: 40px;
+  }
+  .platformCell .rowDate {
+    display: inline;
+    color: var(--muted);
+    font-size: var(--size-note);
+  }
+  /* Arriba a la derecha de la fila, aunque la línea de la plataforma tenga más datos y salte. */
+  .platformCell .moreBtn {
+    display: inline-flex;
+    position: absolute;
+    top: 0;
+    right: -10px;
+    width: 44px;
+    height: 44px;
+    color: var(--muted);
+  }
+  .metaDate {
+    display: none;
+  }
+  .secondary {
+    display: none;
+  }
+  .secondary.secondaryOpen {
+    display: flex;
+  }
+  /* Los precios, sin caja: una tienda por línea, separadas por puntos, como un tique. */
+  .strip {
+    display: grid;
+    width: 100%;
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border: 0;
+    background: transparent;
+  }
+  .cell {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+    padding: 4px 2px;
+    background: transparent;
+    border-bottom: 2px dotted var(--line);
+  }
+  .cell:last-child {
+    border-bottom: 0;
+  }
+  .cell[data-best] {
+    outline: 0;
+    box-shadow: none;
   }
   .cellStore {
     white-space: normal;
+  }
+  .actions {
+    justify-items: stretch;
+  }
+  .actions :global(.btn) {
+    justify-content: center;
   }
   /* Se tocan con el pulgar: 44 px de alto. */
   .actions :global(.btn),

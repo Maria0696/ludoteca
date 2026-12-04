@@ -1,6 +1,6 @@
 "use client";
 
-import { ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import { Ellipsis, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
@@ -60,6 +60,8 @@ export function WishlistView() {
   const [sheet, setSheet] = useState(false);
   const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "convert" | "eshop" | "steam" | "platform"; wish: WishItem } | null>(null);
   const [syncing, setSyncing] = useState(false);
+  // En el móvil, la plataforma con «⋯» abierto (Precio, Editar, Quitar).
+  const [more, setMore] = useState<string | null>(null);
   const pendingEshop = usePendingEshop();
   const lastCheck = useLastPriceCheck();
   const now = new Date();
@@ -139,8 +141,12 @@ export function WishlistView() {
               </span>
             )}
             <span>
-              {formatDate(p.date)}
-              {offer?.until ? ` · oferta ${untilLabel(offer.until, now)}` : ""}
+              {/* En el móvil, la fecha sube a la línea de la plataforma. */}
+              <span className={styles.metaDate}>
+                {formatDate(p.date)}
+                {offer?.until ? " · " : ""}
+              </span>
+              {offer?.until ? `oferta ${untilLabel(offer.until, now)}` : ""}
             </span>
           </p>
         </div>
@@ -161,7 +167,7 @@ export function WishlistView() {
 
   /** Las acciones calladas de un deseo; `name` lo nombra en las etiquetas (con su plataforma, si comparte tarjeta). */
   const buttons = (w: WishItem, name: string) => (
-    <div className={styles.secondary}>
+    <div id={`acciones-${w.id}`} className={more === w.id ? `${styles.secondary} ${styles.secondaryOpen}` : styles.secondary}>
       {pendingEshop.has(w.id) && !w.eshopNsuid && (
         <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDialog({ kind: "eshop", wish: w })}>
           <ListChecks aria-hidden />
@@ -334,15 +340,33 @@ export function WishlistView() {
                 const shared = group.every((w) => w.priority === group[0].priority) ? group[0].priority : null;
                 const platformRows = rows.map((w) => {
                   const meta = [shared ? null : `prioridad ${PRIORITY_LABEL[w.priority].toLowerCase()}`, w.demo ? "demostración" : null].filter(Boolean);
+                  const name = several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title;
+                  const seen = shownPrice(w, now);
                   const row = (
                     <>
                       <p className={styles.platformCell}>
                         <span className={styles.platformName}>{w.platform ?? "Cualquier plataforma"}</span>
+                        {seen && (
+                          <span className={styles.rowDate} data-row-date>
+                            · {formatDate(seen.date)}
+                          </span>
+                        )}
                         {meta.length > 0 && <span className={styles.rowMeta}>{meta.join(" · ")}</span>}
+                        {/* Solo en el móvil: Precio, Editar y Quitar, plegados tras «⋯». */}
+                        <button
+                          type="button"
+                          className={`btn btn-sm btn-quiet btn-icon ${styles.moreBtn}`}
+                          aria-label={`Más acciones de ${name}`}
+                          aria-expanded={more === w.id}
+                          aria-controls={`acciones-${w.id}`}
+                          onClick={() => setMore((open) => (open === w.id ? null : w.id))}
+                        >
+                          <Ellipsis aria-hidden />
+                        </button>
                       </p>
                       <div className={styles.priceCell}>{priceLine(w, several)}</div>
                       {w.notes && <p className={styles.notes}>{w.notes}</p>}
-                      {buttons(w, several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title)}
+                      {buttons(w, name)}
                       {haveButton(w)}
                     </>
                   );
