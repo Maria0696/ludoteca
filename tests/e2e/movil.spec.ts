@@ -658,11 +658,17 @@ test("en el móvil, la cabecera de Deseos es el título y «+ Deseo»; los preci
   // Arriba, nada de la línea de los precios ni de su botón: el título y «+ Deseo», en la misma fila.
   await expect(page.getByText(/^Precios del eShop, Steam, Epic y Ubisoft/)).toBeHidden();
   await expect(page.getByRole("button", { name: "Mirar ahora" })).toBeHidden();
-  const title = (await page.getByRole("heading", { name: "Lista de deseos", level: 1 }).boundingBox())!;
+  // El título, en una línea; debajo, el recuento y «+ Deseo», centrados en la misma fila.
+  const heading = page.getByRole("heading", { name: "Lista de deseos", level: 1 });
+  const lineHeight = await heading.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  const title = (await heading.boundingBox())!;
+  expect(title.height).toBeLessThan(lineHeight * 1.5);
   const add = page.getByRole("button", { name: "Añadir deseo" });
   expect(await add.innerText()).toBe("Deseo");
   const addBox = (await add.boundingBox())!;
-  expect(addBox.y).toBeLessThan(title.y + title.height);
+  const count = (await page.getByText(/^\d+ juegos?$/).boundingBox())!;
+  expect(addBox.y).toBeGreaterThanOrEqual(title.y + title.height);
+  expect(Math.abs(addBox.y + addBox.height / 2 - (count.y + count.height / 2))).toBeLessThan(4);
   expect(addBox.height).toBeGreaterThanOrEqual(44);
   // En la hoja, al final: cuándo se miraron y «Mirar precios».
   await page.getByRole("button", { name: /^Filtros/ }).click();
@@ -672,4 +678,42 @@ test("en el móvil, la cabecera de Deseos es el título y «+ Deseo»; los preci
   await sheet.getByRole("button", { name: "Mirar precios" }).click();
   await expect(page.getByText("Precios al día.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("en el móvil, «⋯» abre un menú bajo su plataforma: una opción por línea, y se cierra al elegir, con Escape o tocando fuera", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/deseos");
+  const card = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hollow Knight: Silksong" });
+  const more = card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" });
+  const menu = page.locator(`#${await more.getAttribute("aria-controls")}`);
+  await more.click();
+  await expect(menu).toBeVisible();
+  // Justo debajo de la línea de la plataforma, antes de los precios.
+  const menuBox = (await menu.boundingBox())!;
+  const moreBox = (await more.boundingBox())!;
+  const price = (await card.locator("[data-store]").first().boundingBox())!;
+  expect(menuBox.y).toBeGreaterThanOrEqual(moreBox.y + moreBox.height - 4);
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(price.y);
+  // Una opción por línea, todas del ancho del menú y con su sitio para el pulgar.
+  const options = await menu.getByRole("button").all();
+  expect(options.length).toBeGreaterThanOrEqual(4);
+  let last = -Infinity;
+  for (const option of options) {
+    const b = (await option.boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(last);
+    expect(Math.abs(b.width - menuBox.width)).toBeLessThan(8);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    last = b.y + b.height;
+  }
+  // Se cierra con Escape (y vuelve a «⋯»), tocando fuera y al elegir una opción.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await page.getByRole("heading", { name: "Lista de deseos", level: 1 }).click();
+  await expect(menu).toBeHidden();
+  await more.click();
+  await menu.getByRole("button", { name: "Precio" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
 });

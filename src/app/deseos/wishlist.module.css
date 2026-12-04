@@ -433,14 +433,15 @@
   }
 }
 @media (max-width: 899px) {
-  /* Arriba, el título con su recuento y, a la derecha, «+ Deseo»: los avisos y los precios, en la hoja de Filtros. */
+  /* El título, en una línea; debajo, el recuento y, a su altura, «+ Deseo». Los avisos y los precios, en la hoja de Filtros. */
   .head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 12px;
+    align-items: center;
+    gap: 8px 12px;
   }
   .head > :global(.screen-title) {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 1;
   }
   .count {
@@ -449,7 +450,7 @@
   }
   .headActions {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 2;
     margin-left: 0;
   }
   .headActions :global(.btn) {
@@ -505,11 +506,19 @@
     grid-area: rows;
     font-family: var(--font-term);
   }
+  /* Una columna: la plataforma; su menú de «⋯», si está abierto; los precios; las notas; «Ya lo tengo». */
   .platformRow {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "plat" "price" "notes" "have" "sec";
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
     padding: 12px 0;
+  }
+  .platformRow > .platformCell {
+    order: -2;
+  }
+  .platformRow > .secondary {
+    order: -1;
   }
   .platformRow:first-child {
     padding-top: 0;
@@ -558,8 +567,47 @@
   .secondary {
     display: none;
   }
+  /* El menú de «⋯»: un panel bajo la plataforma, con su pico hacia «⋯» y una opción por línea, a todo el ancho. */
   .secondary.secondaryOpen {
+    position: relative;
     display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+    margin: 6px 0 4px;
+    background: var(--raised);
+    box-shadow:
+      inset 0 0 0 2px var(--line),
+      4px 4px 0 var(--black);
+  }
+  .secondaryOpen::before,
+  .secondaryOpen::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    border: 8px solid transparent;
+    border-top: 0;
+  }
+  .secondaryOpen::before {
+    top: -8px;
+    border-bottom-color: var(--line);
+  }
+  .secondaryOpen::after {
+    top: -5px;
+    border-bottom-color: var(--raised);
+  }
+  .secondaryOpen :global(.btn) {
+    width: 100%;
+    justify-content: flex-start;
+    padding-inline: 14px;
+    color: var(--paper);
+    border-bottom: 2px solid var(--line);
+  }
+  .secondaryOpen > :global(.btn):last-child {
+    border-bottom: 0;
+  }
+  .secondaryOpen .addPlatform {
+    margin-left: 0;
   }
   /* Los precios, sin caja: una tienda por línea, separadas por puntos, como un tique. */
   .strip {
@@ -592,6 +640,7 @@
     white-space: normal;
   }
   .actions {
+    align-self: stretch;
     justify-items: stretch;
   }
   .actions :global(.btn) {

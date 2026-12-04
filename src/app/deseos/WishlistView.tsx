@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
@@ -62,6 +62,27 @@ export function WishlistView() {
   const [syncing, setSyncing] = useState(false);
   // En el móvil, la plataforma con «⋯» abierto (Precio, Editar, Quitar).
   const [more, setMore] = useState<string | null>(null);
+  // El menú de «⋯» se cierra con Escape (y vuelve a «⋯») o tocando fuera de él.
+  useEffect(() => {
+    if (!more) return;
+    const toggle = () => document.querySelector<HTMLButtonElement>(`[aria-controls="acciones-${more}"]`);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      toggle()?.focus();
+      setMore(null);
+    };
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (document.getElementById(`acciones-${more}`)?.contains(target) || toggle()?.contains(target)) return;
+      setMore(null);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [more]);
   const pendingEshop = usePendingEshop();
   const lastCheck = useLastPriceCheck();
   const now = new Date();
@@ -167,7 +188,14 @@ export function WishlistView() {
 
   /** Las acciones calladas de un deseo; `name` lo nombra en las etiquetas (con su plataforma, si comparte tarjeta). */
   const buttons = (w: WishItem, name: string, extra?: ReactNode) => (
-    <div id={`acciones-${w.id}`} className={more === w.id ? `${styles.secondary} ${styles.secondaryOpen}` : styles.secondary}>
+    <div
+      id={`acciones-${w.id}`}
+      className={more === w.id ? `${styles.secondary} ${styles.secondaryOpen}` : styles.secondary}
+      // Al elegir una opción, el menú de «⋯» se pliega.
+      onClick={(e) => {
+        if ((e.target as Element).closest("button")) setMore(null);
+      }}
+    >
       {extra}
       {pendingEshop.has(w.id) && !w.eshopNsuid && (
         <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDialog({ kind: "eshop", wish: w })}>
