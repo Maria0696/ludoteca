@@ -16,3 +16,14 @@
   «Epic Games y Steam 19,99 € · Ubisoft 24,99 €»; un deseo con una sola tienda no tiene esa línea.
 - [ ] Implementar; `deseos`, `movil`, `carcasa`, `ofertas` en verde; typecheck y eslint.
 - [ ] Commit `Deseos: el precio de cada tienda, de un vistazo`.
+
+### Task 2: La tira unida (sustituye la línea de texto de la Task 1)
+
+- `storePrices(wish, now): { store: string; amount: number; percent: number | null; date: string }[]` — una entrada por
+  tienda (sin juntar), de la más barata a la más cara, empate por nombre.
+- [ ] Pruebas que fallan: la pura con una entrada por tienda; en la tarjeta, la fila de PC tiene casillas «Steam −20 %
+  15,99 €», «Epic Games 19,99 €», «Ubisoft 19,99 €» en ese orden, y solo la de Steam marcada como la más barata
+  (`data-best`); con las tres a 19,99 €, ninguna marcada; Switch, una casilla «Nintendo eShop».
+- [ ] Ajustar `carcasa` (verdict y meta), `ofertas` («hasta el domingo 29» en la línea de al lado).
+- [ ] Implementar; `deseos`, `movil`, `carcasa`, `ofertas`, `avisos`, `flujos` en verde; typecheck y eslint.
+- [ ] Commit `Deseos: el precio de cada tienda, en una tira`.

@@ -8,19 +8,24 @@ verlos de un vistazo, sin abrir nada.
 
 ## Opciones consideradas
 
-- **A. Una línea con todas las tiendas bajo el precio (elegida):** se ve dónde está más barato sin alargar la tarjeta.
-- B. Una fila por tienda dentro de la plataforma: más clara con varias ofertas, pero vuelve a alargar la tarjeta.
-- C. «3 tiendas ▸» que despliega la lista: compacta, pero sigue costando un clic.
+Primero se eligió una línea de texto con todas las tiendas bajo el precio; al verla, no le gustó. De cuatro maquetas
+(fichas, tira, tabla de récords, plegada) pidió mezclar las fichas y la tira, y de dos mezclas eligió la **tira unida**.
 
-## Diseño
+## Diseño (tira unida)
 
-- Solo si la plataforma tiene precios de **dos o más tiendas**: bajo la línea de tienda, fecha y objetivo, una línea
-  con el último precio de cada tienda, del más barato al más caro: «Steam y Epic Games 19,99 € · Ubisoft 24,99 €».
-- Tiendas con el mismo importe (y sin oferta, o con la misma) se juntan: «Steam, Epic Games y Ubisoft 19,99 €».
-- Una tienda con oferta vigente lleva su descuento: «Steam 15,99 € −20 %» (vigente como en `currentOffer`).
-- Si el último precio de una tienda es de otro día que el precio grande, lleva su fecha: «Game 59,99 € (12 nov)».
-- La etiqueta grande y su línea no cambian. Con una sola tienda, nada nuevo.
+- El precio de cada fila de plataforma es **una tira**: una etiqueta partida en casillas, una por tienda, con la tienda
+  arriba (pequeña) y su último precio debajo, de la más barata a la más cara (empate: por nombre). Con una sola tienda
+  (el eShop en Switch), la misma tira con una casilla: todas las filas se leen igual.
+- La más barata, si lo es **estrictamente**, va enmarcada en verde dentro de la tira; si todas valen lo mismo, ninguna.
+- Una tienda con oferta vigente lleva su descuento en oro en la casilla («Steam −20 %»).
+- Una tienda cuyo último precio es de otro día que el de referencia lleva su fecha en la casilla («Game · 12 nov»).
+- Al lado de la tira, en dos líneas: «objetivo 15,00 € · 0,99 € por encima» (o «en tu objetivo», en verde) y la fecha
+  del precio de referencia, con «oferta hasta el jueves 10» si la hay. El precio de referencia es el de siempre (el de
+  la oferta vigente o el más barato del último día).
+- Sin precios: igual que ahora (la etiqueta a rayas con el objetivo, o nada).
 
 ## Decisiones mías (para revisar)
 
 - Cuentan todas las tiendas con precio, también las apuntadas a mano («Game», «Amazon»), con su último precio.
+- La tira no es una lista para el lector de pantalla (cada casilla se lee «Steam, 15,99 €»), para no meter listas
+  dentro de las filas.
