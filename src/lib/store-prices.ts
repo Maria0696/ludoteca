@@ -1,4 +1,4 @@
-import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_SHOPS, type Quote, type SteamCandidate } from "./price-watch";
+import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_SHOPS, LOW_SHOPS, type Quote, type SteamCandidate, type StoreLow } from "./price-watch";
 
 /*
  * Consultas a las tiendas, desde el servidor (el navegador no puede preguntarles directamente). Todo en euros y en
@@ -98,6 +98,26 @@ export function parseItadPrices(json: unknown): Record<string, Record<string, Qu
   return out;
 }
 
+/**
+ * El mínimo histórico de IsThereAnyDeal por juego (su id allí), solo de Steam, Epic Games y Ubisoft y en euros: el más
+ * bajo de las tres, con su tienda y su fecha. Los juegos sin mínimo en ninguna no vuelven.
+ */
+export function parseItadLows(json: unknown): Record<string, StoreLow> {
+  const out: Record<string, StoreLow> = {};
+  type Low = { shop?: { id?: number }; price?: ItadAmount; timestamp?: string };
+  for (const game of Array.isArray(json) ? (json as { id?: string; lows?: Low[] }[]) : []) {
+    if (typeof game?.id !== "string") continue;
+    for (const low of game.lows ?? []) {
+      const store = low.shop?.id != null ? LOW_SHOPS[low.shop.id] : undefined;
+      const amount = low.price?.amount;
+      const date = low.timestamp?.slice(0, 10);
+      if (!store || low.price?.currency !== "EUR" || typeof amount !== "number" || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      if (!out[game.id] || amount < out[game.id].amount) out[game.id] = { amount, store, date };
+    }
+  }
+  return out;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Del buscador de IsThereAnyDeal por códigos de tienda o por títulos, los que ha encontrado: `{ lo pedido: id }`. */
@@ -153,6 +173,16 @@ export async function fetchItadPrices(ids: string[], key: string): Promise<Recor
   const shops = Object.keys(ITAD_SHOPS).join(",");
   for (const part of batches([...new Set(ids)], ITAD_BATCH)) {
     Object.assign(out, parseItadPrices(await getJson(`${ITAD}/games/prices/v3?country=ES&shops=${shops}`, { body: part, headers: { "ITAD-API-Key": key } })));
+  }
+  return out;
+}
+
+/** El mínimo histórico en Steam, Epic Games y Ubisoft (España, en euros) por juego de IsThereAnyDeal. */
+export async function fetchItadLows(ids: string[], key: string): Promise<Record<string, StoreLow>> {
+  const out: Record<string, StoreLow> = {};
+  const shops = Object.keys(LOW_SHOPS).join(",");
+  for (const part of batches([...new Set(ids)], ITAD_BATCH)) {
+    Object.assign(out, parseItadLows(await getJson(`${ITAD}/games/storelow/v2?country=ES&shops=${shops}`, { body: part, headers: { "ITAD-API-Key": key } })));
   }
   return out;
 }

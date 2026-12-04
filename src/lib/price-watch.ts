@@ -14,6 +14,18 @@ export const EPIC = "Epic Games";
 export const UBISOFT = "Ubisoft";
 /** Las tiendas que se miran en IsThereAnyDeal, por su número allí. */
 export const ITAD_SHOPS: Record<number, string> = { 16: EPIC, 62: UBISOFT };
+/** Las tiendas vigiladas de las que IsThereAnyDeal sabe el mínimo histórico (el eShop no lo sigue), por su número allí. */
+export const LOW_SHOPS: Record<number, string> = { 61: STEAM, ...ITAD_SHOPS };
+/** Las tiendas que vigila la app: solo sus precios cuentan para el mínimo. */
+const WATCHED = [ESHOP, STEAM, EPIC, UBISOFT];
+
+/** El precio más bajo de un juego en las tiendas vigiladas, en cuál y cuándo (AAAA-MM-DD). */
+export type StoreLow = { amount: number; store: string; date: string };
+/**
+ * El mínimo de un deseo: el histórico de IsThereAnyDeal (`itad`) o, si no lo hay (el eShop, o un deseo sin enlazar
+ * allí), el más bajo que ha visto la app (`app`), desde `since`.
+ */
+export type HistoryLow = StoreLow & { source: "itad" | "app"; since: string | null };
 
 /** Lo que dice una tienda de un juego ahora: lo que cuesta, lo que costaría sin rebaja y hasta cuándo (si lo dice). */
 export type Quote = { amount: number; regular: number; until: string | null };
@@ -105,6 +117,36 @@ function livePercent(p: PriceRecord, now: Date): number | null {
   if (p.regular == null || p.regular <= p.amount) return null;
   const valid = p.until ? new Date(p.until).getTime() > now.getTime() : daysBetween(new Date(`${p.date}T12:00:00`), now) < STEAM_FRESH_DAYS;
   return valid ? Math.round((1 - p.amount / p.regular) * 100) : null;
+}
+
+/**
+ * El mínimo de un deseo (ver `HistoryLow`), contando solo las tiendas vigiladas. Lo visto por la app solo cuenta si
+ * lleva más de un día mirando: con un solo día, el mínimo es el precio de hoy y no dice nada.
+ */
+export function historyLow(wish: WishItem, itadLow?: StoreLow | null): HistoryLow | null {
+  const seen = wish.prices.filter((p) => p.store && WATCHED.includes(p.store));
+  const own = seen.reduce<PriceRecord | undefined>((b, p) => (!b || p.amount < b.amount || (p.amount === b.amount && p.date < b.date) ? p : b), undefined);
+  if (itadLow) {
+    // Si la app vio algo más barato (IsThereAnyDeal pudo perderse un día), manda lo visto.
+    const low = own && own.amount < itadLow.amount ? { amount: own.amount, store: own.store!, date: own.date } : itadLow;
+    return { ...low, source: "itad", since: null };
+  }
+  if (!own || new Set(seen.map((p) => p.date)).size < 2) return null;
+  const since = seen.reduce((first, p) => (p.date < first ? p.date : first), seen[0].date);
+  return { amount: own.amount, store: own.store!, date: own.date, source: "app", since };
+}
+
+/**
+ * Si la oferta de ahora está en el mínimo: igual o por debajo del histórico de IsThereAnyDeal o, con lo visto por la
+ * app, de todo lo visto antes. Sin oferta, no (un precio que nunca baja no es una ocasión).
+ */
+export function atHistoryLow(wish: WishItem, low: HistoryLow | null, now: Date): boolean {
+  const offer = currentOffer(wish, now);
+  if (!offer || !low) return false;
+  if (low.source === "itad") return offer.amount <= low.amount;
+  const since = lastOf(wish, offer.store)!.date;
+  const before = wish.prices.filter((p) => p.store && WATCHED.includes(p.store) && p.date < since);
+  return before.length > 0 && before.every((p) => offer.amount <= p.amount);
 }
 
 /** El último precio de cada tienda de un deseo, de la más barata a la más cara (empate: por nombre), para compararlas. */

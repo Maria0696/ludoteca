@@ -7,8 +7,8 @@ import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
-import { type SyncResult, chooseSteam, syncPrices, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { checkedLabel, currentOffer, storePrices, untilLabel } from "@/lib/price-watch";
+import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
+import { atHistoryLow, checkedLabel, currentOffer, historyLow, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
@@ -88,6 +88,7 @@ export function WishlistView() {
   }, [more]);
   const pendingEshop = usePendingEshop();
   const lastCheck = useLastPriceCheck();
+  const itadLows = useItadLows();
   const now = new Date();
   const searchStores = () => {
     setSyncing(true);
@@ -143,6 +144,8 @@ export function WishlistView() {
       const offer = currentOffer(w, now);
       const stores = storePrices(w, now);
       const best = stores.length > 1 && stores[0].amount < stores[1].amount ? stores[0].store : null;
+      const low = historyLow(w, w.itadId ? itadLows[w.itadId] : null);
+      const atLow = atHistoryLow(w, low, now);
       return (
         <div className={styles.priceRow}>
           <p className={styles.strip}>
@@ -172,6 +175,18 @@ export function WishlistView() {
               </span>
               {offer?.until ? `oferta ${untilLabel(offer.until, now)}` : ""}
             </span>
+            {/* El mínimo: el histórico de IsThereAnyDeal o, si no lo hay (el eShop), el más bajo que ha visto la app. */}
+            {low &&
+              (atLow ? (
+                <span>
+                  <span className={styles.lowBadge}>{low.source === "itad" ? "¡Mínimo histórico!" : `¡El más bajo visto desde ${formatDate(low.since)}!`}</span>
+                </span>
+              ) : (
+                <span>
+                  {low.source === "itad" ? "Mínimo histórico" : "Mínimo visto"}: <span className="num">{formatMoney(low.amount)}</span> {storeIn(low.store)} ·{" "}
+                  {low.source === "itad" ? formatDate(low.date) : `desde ${formatDate(low.since)}`}
+                </span>
+              ))}
           </p>
         </div>
       );

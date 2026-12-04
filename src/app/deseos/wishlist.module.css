@@ -394,6 +394,13 @@
 .good {
   color: var(--ok);
 }
+/* «¡Mínimo histórico!»: la oferta de ahora es la más barata que ha tenido. */
+.lowBadge {
+  padding: 0 5px;
+  background: var(--ok);
+  color: var(--gold-ink);
+  line-height: 1.2;
+}
 .priceMeta > span {
   display: block;
 }
