@@ -210,11 +210,26 @@ export async function fetchItadLows(ids: string[], key: string): Promise<Record<
   return out;
 }
 
-/** Los cambios de precio de un juego de IsThereAnyDeal en Steam, Epic Games y Ubisoft (España, en euros) desde `since`. */
+/**
+ * Una fecha como la quiere IsThereAnyDeal en `since` (y como escribe las suyas): sin milésimas y con «+00:00»; con
+ * «.123Z» contesta 400, «Invalid 'since' format».
+ */
+export const itadSince = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, "+00:00");
+
+/**
+ * Los cambios de precio de un juego de IsThereAnyDeal en Steam, Epic Games y Ubisoft (España, en euros) desde `since`.
+ * Si no acepta la fecha (400), sin ella: lo suyo por defecto, los últimos 3 meses, mejor que nada.
+ */
 export async function fetchItadHistory(id: string, since: Date, key: string): Promise<Record<string, PricePoint[]>> {
   const shops = Object.keys(LOW_SHOPS).join(",");
-  const params = new URLSearchParams({ id, country: "ES", shops, since: since.toISOString() });
-  return parseItadHistory(await getJson(`${ITAD}/games/history/v2?${params}`, { headers: { "ITAD-API-Key": key } }));
+  const ask = (params: URLSearchParams) => getJson(`${ITAD}/games/history/v2?${params}`, { headers: { "ITAD-API-Key": key } });
+  try {
+    return parseItadHistory(await ask(new URLSearchParams({ id, country: "ES", shops, since: itadSince(since) })));
+  } catch (e) {
+    if (!(e as Error).message.startsWith("La tienda respondió 400")) throw e;
+    console.error("historial de IsThereAnyDeal: no acepta la fecha; sin ella.", (e as Error).message);
+    return parseItadHistory(await ask(new URLSearchParams({ id, country: "ES", shops })));
+  }
 }
 
 /**

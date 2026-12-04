@@ -3,7 +3,7 @@ import { formatMoney } from "../../src/lib/format";
 import { addDays, historySeries, historySummary, historyWindow, priceOn, segments } from "../../src/lib/price-history";
 import { EPIC, ESHOP, STEAM } from "../../src/lib/price-watch";
 import { type WishItem, createGame } from "../../src/lib/model";
-import { parseItadHistory } from "../../src/lib/store-prices";
+import { fetchItadHistory, itadSince, parseItadHistory } from "../../src/lib/store-prices";
 import { openApp } from "./helpers";
 
 /* La gráfica de «Precios registrados»: el historial de IsThereAnyDeal junto a lo apuntado, una gráfica por tienda. */
@@ -258,4 +258,28 @@ test("si de ninguna tienda se sabe nada antes de hoy, no hay gráfica (solo la l
   await expect(dialog.getByRole("listitem")).toHaveCount(2);
   await expect(dialog.getByRole("img")).toHaveCount(0);
   await expect(dialog.getByText(/^Hoy/)).toHaveCount(0);
+});
+
+test("a IsThereAnyDeal se le pide el historial desde una fecha sin milésimas y con «+00:00» (con «.123Z» contesta 400)", () => {
+  expect(itadSince(new Date("2024-12-04T19:20:05.123Z"))).toBe("2024-12-04T19:20:05+00:00");
+  expect(new URLSearchParams({ since: itadSince(new Date("2024-12-04T19:20:05.000Z")) }).toString()).toBe("since=2024-12-04T19%3A20%3A05%2B00%3A00");
+});
+
+test("si IsThereAnyDeal no acepta la fecha, se le vuelve a pedir sin ella (sus últimos 3 meses)", async () => {
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    asked.push(url);
+    if (url.includes("since=")) return new Response(JSON.stringify({ status_code: 400, reason_phrase: "Invalid 'since' format" }), { status: 400 });
+    return new Response(JSON.stringify([{ timestamp: "2026-11-27T10:00:00+00:00", shop: { id: 61 }, deal: { price: { amount: 29.99, currency: "EUR" } } }]));
+  }) as typeof fetch;
+  try {
+    expect(await fetchItadHistory(ITAD_ID, new Date("2024-12-04T00:00:00Z"), "clave")).toEqual({ [STEAM]: [{ date: "2026-11-27", amount: 29.99 }] });
+  } finally {
+    globalThis.fetch = real;
+  }
+  expect(asked).toHaveLength(2);
+  expect(asked[0]).toContain("since=2024-12-04T00%3A00%3A00%2B00%3A00");
+  expect(asked[1]).not.toContain("since=");
+  expect(asked[1]).toContain("shops=16%2C61%2C62");
 });
