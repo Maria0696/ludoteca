@@ -562,4 +562,16 @@ test("en el móvil, el mapa de una saga con títulos largos y muchas plataformas
     return Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().right - right));
   });
   expect(spill, "algo del mapa se sale").toBeLessThanOrEqual(0);
+  // Las etiquetas se leen (a 18 px o más, como el resto de datos en el móvil).
+  const chip = map.locator("[data-plataforma]").first();
+  expect(await chip.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18);
+  // La línea de puntos del camino no pasa por encima de los años de las versiones.
+  const crossed = await map.evaluate((el) =>
+    [...el.querySelectorAll("[data-anio]")].filter((year) => {
+      const stop = year.closest("li")!;
+      const line = parseFloat(getComputedStyle(stop, "::before").left) + parseFloat(getComputedStyle(stop, "::before").borderLeftWidth);
+      return year.getBoundingClientRect().left < stop.getBoundingClientRect().left + line;
+    }).length,
+  );
+  expect(crossed, "años tapados por la línea del camino").toBe(0);
 });

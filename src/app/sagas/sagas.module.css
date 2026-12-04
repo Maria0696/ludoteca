@@ -409,9 +409,9 @@
 }
 .plat {
   display: inline-block;
-  padding: 0 5px;
-  font-size: 11px;
-  line-height: 17px;
+  padding: 0 6px;
+  font-size: var(--size-meta);
+  line-height: 20px;
   white-space: nowrap;
   border: 1px solid currentColor;
 }
@@ -761,6 +761,10 @@
 @media (max-width: 899px) {
   .below {
     grid-column: 1 / -1;
+  }
+  /* Las versiones, a la derecha de la línea de puntos del camino: que no pase por encima de sus años. */
+  .versions {
+    margin-left: 32px;
   }
 }
 
