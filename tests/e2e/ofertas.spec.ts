@@ -435,8 +435,8 @@ test("un deseo de PC se enlaza con IsThereAnyDeal por su número de Steam y ense
   expect(asked.itadLookup[0]).toEqual({ steam: [1145360], titles: ["Hades", "Rayman Legends"] });
   await expect.poll(async () => (await storedWishes(page)).map((w) => w.itadId)).toEqual([ITAD_HADES, "018d937e-fd30-70ab-baba-665d4b44339a"]);
   expect(asked.itad).toContain(ITAD_HADES);
-  // IsThereAnyDeal pide que se le mencione: al pie de la lista, porque ya hay precios suyos.
-  await expect(page.getByRole("link", { name: "IsThereAnyDeal" })).toHaveAttribute("href", "https://isthereanydeal.com/");
+  // Sin la mención al pie: la propietaria no la quiere.
+  await expect(page.getByRole("link", { name: "IsThereAnyDeal" })).toHaveCount(0);
 });
 
 test("sin la clave de IsThereAnyDeal, al mirar los precios avisa de que Epic y Ubisoft no se han mirado", async ({ page }) => {
