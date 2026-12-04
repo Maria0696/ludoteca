@@ -537,13 +537,14 @@ test("en el móvil, el mapa de una saga con títulos largos y muchas plataformas
             const value = c.value as { games?: Record<string, unknown>[]; extras?: unknown[] };
             for (const g of value.games ?? []) {
               if (g.title === "Hades") Object.assign(g, { saga: "Prueba", igdbId: 10, versionOf: 0, platforms: ["PC", "Switch", "PS4", "PS5", "Xbox Series", "iOS"] });
-              if (g.title === "Celeste") Object.assign(g, { saga: "Prueba" });
+              // Celeste, versión tuya de Hades: su estado va en su línea.
+              if (g.title === "Celeste") Object.assign(g, { saga: "Prueba", igdbId: 30, versionOf: 10 });
             }
             value.extras = [
               ...(value.extras ?? []),
               {
                 id: crypto.randomUUID(), saga: "Prueba", igdbId: 11, versionOf: 10, gameType: "edition", title: "Rayman: 30th Anniversary Edition Deluxe Collector",
-                coverUrl: null, releaseDate: "2026-02-10", sagaOrder: null, platforms: ["PS5", "Xbox Series", "Switch", "Switch 2", "PC", "PS4", "iOS"], createdAt: stamp, updatedAt: stamp,
+                coverUrl: null, releaseDate: "2026-02-10", sagaOrder: null, platforms: ["Super Nintendo Entertainment System", "PS5", "Switch"], createdAt: stamp, updatedAt: stamp,
               },
             ];
             c.update(value);
@@ -556,12 +557,18 @@ test("en el móvil, el mapa de una saga con títulos largos y muchas plataformas
   await openApp(page, "/sagas?saga=Prueba");
   const map = page.getByRole("list", { name: "Juegos de la saga" });
   await expect(map.getByText("Rayman: 30th Anniversary Edition Deluxe Collector")).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  const spill = await map.evaluate((el) => {
-    const right = el.getBoundingClientRect().right;
-    return Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().right - right));
-  });
-  expect(spill, "algo del mapa se sale").toBeLessThanOrEqual(0);
+  // Con un nombre de plataforma largo, y con el panel «⋯» de una versión abierto, nada se sale del mapa ni de la ventana.
+  const spill = () =>
+    map.evaluate((el) => {
+      const right = Math.min(el.getBoundingClientRect().right, 360);
+      return Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().right - right));
+    });
+  expect(await spill(), "algo del mapa se sale").toBeLessThanOrEqual(0);
+  await map.getByRole("button", { name: "Opciones de «Rayman: 30th Anniversary Edition Deluxe Collector»" }).click();
+  await expect(map.getByRole("button", { name: "Quitar «Rayman: 30th Anniversary Edition Deluxe Collector» de la saga" })).toBeVisible();
+  expect(await spill(), "el panel de una versión se sale").toBeLessThanOrEqual(0);
+  // En el móvil, el estado de una versión tuya, corto (como en su parada).
+  await expect(map.locator("[data-version] .state b").first()).toBeHidden();
   // Las etiquetas se leen (a 18 px o más, como el resto de datos en el móvil).
   const chip = map.locator("[data-plataforma]").first();
   expect(await chip.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18);

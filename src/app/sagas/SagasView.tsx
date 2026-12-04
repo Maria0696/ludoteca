@@ -788,12 +788,12 @@ function StoryMap({
       <span className={styles.missingTag}>
         {yearOf(s.extra.releaseDate)}
         {s.extra.gameType ? ` · ${gameTypeLabel(s.extra.gameType)}` : ""}
-        <span className="sr-only">No lo tienes</span>
+        <span className="sr-only">. No lo tienes</span>
       </span>
     );
   /** Una versión: su estado si es tuya; si no, «No lo tienes» para lectores de pantalla. El tipo, en el `title` del título. */
   const versionTail = (s: Stop) =>
-    s.kind === "juego" ? <StatusMark status={s.game.status} /> : <span className="sr-only">No lo tienes</span>;
+    s.kind === "juego" ? <StatusMark status={s.game.status} /> : <span className="sr-only">. No lo tienes</span>;
 
   const toggleOptions = (id: string) => setOptions((o) => (o === id ? null : id));
   /**

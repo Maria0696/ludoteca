@@ -412,7 +412,8 @@
   padding: 0 6px;
   font-size: var(--size-meta);
   line-height: 20px;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border: 1px solid currentColor;
 }
 .plat[data-plataforma="tuya"] {
@@ -726,7 +727,8 @@
     width: 44px;
     height: 44px;
   }
-  .stopMeta :global(.state b) {
+  .stopMeta :global(.state b),
+  .versionMain :global(.state b) {
     display: none;
   }
   .proposal {
@@ -771,6 +773,7 @@
 /* Las versiones del mismo juego, dentro de su parada: en pequeño, una por línea. */
 .versions {
   display: grid;
+  min-width: 0;
   gap: 4px;
   margin-top: 6px;
   padding-left: 10px;
@@ -778,6 +781,7 @@
 }
 .version {
   display: grid;
+  min-width: 0;
   gap: 6px;
 }
 /* Cada versión: año | título, etiquetas y estado | acciones. El año, de ancho fijo, para que el orden se lea bajando la vista. */
@@ -848,6 +852,8 @@
 }
 .versionSelect {
   min-height: 36px;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   padding: 0 8px;
   border: 2px solid var(--control);

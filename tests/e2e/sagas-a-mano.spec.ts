@@ -815,6 +815,8 @@ test("en el mapa cada juego dice sus plataformas, las tuyas y las que no tienes;
   await expect(hades2.locator('[data-plataforma="mas"]')).toHaveCount(0);
   // «No lo tienes», solo para lectores de pantalla.
   await expect(hades2.getByText("No lo tienes")).toHaveClass(/sr-only/);
+  // Separado de lo anterior, para que no se lea todo junto («Juego baseNo lo tienes»).
+  await expect(hades2.getByText("No lo tienes")).toHaveText(". No lo tienes");
   // Sin saberlas, se piden a IGDB al abrir la saga, tuyos o no; solo las que faltan.
   await expect(stopsOf(page).filter({ hasText: "Hades III" }).locator('[data-plataforma="falta"]')).toHaveText(["PS1", "GBA"]);
   await expect(stopsOf(page).filter({ hasText: "Hollow Knight" }).locator('[data-plataforma="falta"]')).toHaveText(["PS4", "PC"]);
