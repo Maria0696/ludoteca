@@ -12,7 +12,7 @@ import { EPIC, UBISOFT, checkedLabel, currentOffer, storePrices, untilLabel } fr
 import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
-import { OfferAlertsBell } from "./OfferAlertsBell";
+import { OfferAlertsBell, OfferAlertsRow } from "./OfferAlertsBell";
 import { AddPlatformDialog, ConvertDialog, PriceDialog, WishEditor } from "./WishDialogs";
 import styles from "./wishlist.module.css";
 
@@ -270,13 +270,19 @@ export function WishlistView() {
           {gameCount} {gameCount === 1 ? "juego" : "juegos"}
         </p>
         <div className={styles.headActions}>
-          {library.wishlist.length > 0 && <OfferAlertsBell />}
-          <button type="button" className="btn btn-ink" onClick={() => setDialog({ kind: "new" })}>
+          {/* En el móvil, la campana espera en la hoja de Filtros. */}
+          {library.wishlist.length > 0 && (
+            <span className={styles.bellSlot}>
+              <OfferAlertsBell />
+            </span>
+          )}
+          <button type="button" className="btn btn-ink" aria-label="Añadir deseo" onClick={() => setDialog({ kind: "new" })}>
             <Plus aria-hidden />
-            Añadir deseo
+            <span className={styles.addLong}>Añadir deseo</span>
+            <span className={styles.addShort}>Deseo</span>
           </button>
         </div>
-        {/* Cuándo se miraron los precios (la app lo hace sola cada 6 h) y, al lado, mirarlos ya. */}
+        {/* Cuándo se miraron los precios (la app lo hace sola cada 6 h) y, al lado, mirarlos ya. En el móvil, en la hoja. */}
         {library.wishlist.length > 0 && (
           <p className={styles.priceStatus} aria-live="polite">
             {syncing ? (
@@ -455,6 +461,25 @@ export function WishlistView() {
         }
       >
         <div className={styles.sheetFilters}>{filterControls}</div>
+        {/* Al final de la hoja, lo que en el ordenador va en la cabecera: los avisos y mirar los precios. */}
+        <div className={styles.sheetMore}>
+          <OfferAlertsRow className={styles.sheetRow} />
+          <div className={styles.sheetRow}>
+            <p aria-live="polite">
+              {syncing ? (
+                "Mirando los precios…"
+              ) : (
+                <>
+                  Precios <span className={styles.sheetNote}>{checkedLabel(lastCheck, now)}</span>
+                </>
+              )}
+            </p>
+            <button type="button" className="btn" onClick={searchStores} disabled={syncing}>
+              <RefreshCw aria-hidden />
+              Mirar precios
+            </button>
+          </div>
+        </div>
       </Dialog>
     </div>
   );

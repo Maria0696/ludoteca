@@ -651,3 +651,25 @@ test("en el móvil, «Otra plataforma» va dentro de «⋯», y «⋯» queda a 
     expect(Math.abs(dots.y + dots.height / 2 - (name.y + name.height / 2))).toBeLessThan(4);
   }
 });
+
+test("en el móvil, la cabecera de Deseos es el título y «+ Deseo»; los precios se miran desde la hoja de Filtros", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/deseos");
+  // Arriba, nada de la línea de los precios ni de su botón: el título y «+ Deseo», en la misma fila.
+  await expect(page.getByText(/^Precios del eShop, Steam, Epic y Ubisoft/)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mirar ahora" })).toBeHidden();
+  const title = (await page.getByRole("heading", { name: "Lista de deseos", level: 1 }).boundingBox())!;
+  const add = page.getByRole("button", { name: "Añadir deseo" });
+  expect(await add.innerText()).toBe("Deseo");
+  const addBox = (await add.boundingBox())!;
+  expect(addBox.y).toBeLessThan(title.y + title.height);
+  expect(addBox.height).toBeGreaterThanOrEqual(44);
+  // En la hoja, al final: cuándo se miraron y «Mirar precios».
+  await page.getByRole("button", { name: /^Filtros/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Filtrar y ordenar" });
+  await expect(sheet.getByText(/^Precios/)).toContainText("hace");
+  // Los de la demostración no se miran en las tiendas: el aviso dice que están al día.
+  await sheet.getByRole("button", { name: "Mirar precios" }).click();
+  await expect(page.getByText("Precios al día.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});

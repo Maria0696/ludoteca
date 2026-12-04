@@ -22,6 +22,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.bellSlot {
+  display: contents;
+}
+.addShort {
+  display: none;
+}
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -59,6 +65,33 @@
 .sheetFilters {
   display: grid;
   gap: 16px;
+}
+/* Al pie de la hoja (solo se abre en el móvil): los avisos y mirar los precios, tras una raya. */
+.sheetMore {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 2px solid var(--line);
+}
+.sheetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-term);
+  font-size: var(--size-body);
+}
+.sheetRow :global(.btn) {
+  min-height: 44px;
+  flex: none;
+}
+/* Cuándo se miraron, debajo de «Precios» y en una sola línea. */
+.sheetNote {
+  display: block;
+  color: var(--muted);
+  font-size: var(--size-note);
+  white-space: nowrap;
 }
 .sheetFilters .select :global(.select) {
   width: 100%;
@@ -400,6 +433,38 @@
   }
 }
 @media (max-width: 899px) {
+  /* Arriba, el título con su recuento y, a la derecha, «+ Deseo»: los avisos y los precios, en la hoja de Filtros. */
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+  }
+  .head > :global(.screen-title) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .count {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .headActions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-left: 0;
+  }
+  .headActions :global(.btn) {
+    min-height: 44px;
+  }
+  .bellSlot,
+  .priceStatus {
+    display: none;
+  }
+  .addLong {
+    display: none;
+  }
+  .addShort {
+    display: inline;
+  }
   .page {
     padding-top: 18px;
   }

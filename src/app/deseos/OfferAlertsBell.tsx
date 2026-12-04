@@ -17,6 +17,18 @@ export function OfferAlertsBell() {
   return <BellButton />;
 }
 
+/** En el móvil, la misma campana en una fila de la hoja de Filtros, con su nombre delante. */
+export function OfferAlertsRow({ className }: { className?: string }) {
+  const { mode } = useLibrary();
+  if (mode !== "supabase" || !VAPID_PUBLIC_KEY) return null;
+  return (
+    <div className={className}>
+      <span>Avisos de ofertas</span>
+      <BellButton />
+    </div>
+  );
+}
+
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : "No ha salido bien. Prueba otra vez.");
 
 function BellButton() {
