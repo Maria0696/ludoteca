@@ -35,6 +35,7 @@ import {
   nextInGroups,
   placeInStory,
   proposeStories,
+  stopPlatforms,
   storyGroups,
 } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
@@ -133,7 +134,18 @@ export function SagasView() {
     if (games.length) actions.updateGames(games);
     if (moved.length) actions.updateExtras(moved);
     if (added.length)
-      actions.addExtras(added.map((c) => ({ saga: name, igdbId: c.igdbId, title: c.title, coverUrl: c.coverUrl, releaseDate: c.releaseDate, gameType: c.gameType ?? null, sagaOrder: null })));
+      actions.addExtras(
+        added.map((c) => ({
+          saga: name,
+          igdbId: c.igdbId,
+          title: c.title,
+          coverUrl: c.coverUrl,
+          releaseDate: c.releaseDate,
+          gameType: c.gameType ?? null,
+          platforms: c.platforms ?? null,
+          sagaOrder: null,
+        })),
+      );
   }
 
   function addToStory(name: string, c: CatalogGame) {
@@ -430,6 +442,7 @@ export function SagasView() {
               showExtras={showExtras}
               setShowExtras={(v) => setExtrasChoice(v ? "si" : "no")}
               wished={wished}
+              platformsOf={(s) => stopPlatforms(s, library.copies)}
               onPlace={(id, to) => savePlacements(placeInStory(open, id, to, showExtras))}
               onMove={(id, dir) => savePlacements(moveInStory(open, id, dir, showExtras))}
               onRemove={() => removeStory(open)}
@@ -708,6 +721,7 @@ function StoryMap({
   showExtras,
   setShowExtras,
   wished,
+  platformsOf,
   onPlace,
   onMove,
   onRemove,
@@ -728,6 +742,8 @@ function StoryMap({
   showExtras: boolean;
   setShowExtras: (v: boolean) => void;
   wished: (x: SagaExtra) => boolean;
+  /** De un juego tuyo, las plataformas de tus copias; de uno que no tienes, en las que salió. */
+  platformsOf: (s: Stop) => string[];
   onPlace: (id: string, toIndex: number) => void;
   onMove: (id: string, dir: -1 | 1) => void;
   onRemove: () => void;
@@ -760,15 +776,32 @@ function StoryMap({
   const [over, setOver] = useState<number | null>(null);
   const editable = order === "historia";
 
+  /** «PS1, Saturn, PC · »: hasta 4; con más, las 3 primeras y «+N» (la lista entera, al pasar por encima). */
+  const platformsTag = (s: Stop) => {
+    const all = platformsOf(s);
+    if (!all.length) return null;
+    const shown = all.length > 4 ? `${all.slice(0, 3).join(", ")} +${all.length - 3}` : all.join(", ");
+    return (
+      <>
+        <span className={styles.platforms} title={all.join(", ")} data-plataformas="">
+          <span aria-hidden>{shown}</span>
+          <span className="sr-only">{all.join(", ")}</span>
+        </span>
+        {" · "}
+      </>
+    );
+  };
   const metaOf = (s: Stop) =>
     s.kind === "juego" ? (
       <>
         {yearOf(s.game.releaseDate)} · {kindOf(s.game.gameType)}
+        {platformsTag(s)}
         <StatusMark status={s.game.status} />
       </>
     ) : (
       <span className={styles.missingTag}>
-        {yearOf(s.extra.releaseDate)} · {kindOf(s.extra.gameType)}No lo tienes
+        {yearOf(s.extra.releaseDate)} · {kindOf(s.extra.gameType)}
+        {platformsTag(s)}No lo tienes
       </span>
     );
 

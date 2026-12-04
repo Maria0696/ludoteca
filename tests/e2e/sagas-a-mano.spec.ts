@@ -13,6 +13,7 @@ import {
   ownedExtras,
   placeInStory,
   roleOf,
+  stopPlatforms,
   storyGroups,
   storyStops,
 } from "../../src/lib/sagas";
@@ -757,4 +758,45 @@ test("«Juntar versiones»: las sugeridas de golpe, las demás a mano, y se pued
   await reloadApp(page);
   await expect(stopsOf(page)).toHaveCount(3);
   await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+});
+
+test("las plataformas de cada parada: las de tus copias o en las que salió, por familias y sin repetir", () => {
+  const game = createGame({ title: "Rayman 2" });
+  const copy = (platform: string) => ({ id: crypto.randomUUID(), gameId: game.id, platform, format: "fisico" as const, availability: "comprado" as const, createdAt: stamp, updatedAt: stamp });
+  const other = { ...copy("PS5"), gameId: "otro" };
+  expect(stopPlatforms({ kind: "juego", id: game.id, game }, [copy("PC"), copy("PS1"), copy("PC"), copy("DS"), other])).toEqual(["PS1", "DS", "PC"]);
+  const x = extra({ platforms: ["PC", "Jaguar", "GBA", "PS1", "Saturn"] });
+  expect(stopPlatforms({ kind: "falta", id: x.id, extra: x }, [])).toEqual(["PS1", "GBA", "PC", "Jaguar", "Saturn"]);
+  const unknown = extra({ platforms: null });
+  expect(stopPlatforms({ kind: "falta", id: unknown.id, extra: unknown }, [])).toEqual([]);
+});
+
+test("en el mapa cada juego dice sus plataformas; las de los que faltan las trae IGDB si no se sabían", async ({ page }) => {
+  await seedDemo(page);
+  await seed(
+    page,
+    { Hades: { saga: "Prueba" }, Celeste: { saga: "Prueba" } },
+    {
+      extras: [
+        extra({ saga: "Prueba", title: "Hades II", igdbId: 555, releaseDate: "2025-09-25", versionOf: 0, gameType: "main", platforms: ["PC", "Switch 2", "Saturn", "PS5", "Jaguar"] }),
+        extra({ saga: "Prueba", title: "Hades III", igdbId: 556, releaseDate: "2030-01-01", versionOf: 0, gameType: "main" }),
+      ],
+    },
+  );
+  let asked: number[] = [];
+  await page.route("**/api/catalogo/versiones", async (route) => {
+    asked = (route.request().postDataJSON() as { igdbIds: number[] }).igdbIds;
+    await route.fulfill({ json: { ok: true, originals: { "556": 0 }, types: {}, platforms: { "556": ["GBA", "PS1"] } } });
+  });
+  await openApp(page, "/sagas?saga=Prueba");
+  // Tuyos: las plataformas de tus copias.
+  await expect(stopsOf(page).filter({ hasText: "Celeste" })).toContainText("Switch, PC");
+  await expect(stopsOf(page).filter({ has: page.getByRole("link", { name: "Hades", exact: true }) })).toContainText("Switch");
+  // Los que faltan: hasta cuatro, y el resto como «+N» (la lista entera, para lectores de pantalla y al pasar por encima).
+  const hades2 = stopsOf(page).filter({ hasText: "Hades II" }).filter({ hasNotText: "Hades III" });
+  await expect(hades2.locator("[data-plataformas] [aria-hidden]")).toHaveText("PS5, Switch 2, PC +2");
+  await expect(hades2.locator("[data-plataformas]")).toHaveAttribute("title", "PS5, Switch 2, PC, Jaguar, Saturn");
+  // Sin saberlas, se piden a IGDB al abrir la saga, solo las que faltan.
+  await expect(stopsOf(page).filter({ hasText: "Hades III" })).toContainText("PS1, GBA");
+  expect(asked).toEqual([556]);
 });

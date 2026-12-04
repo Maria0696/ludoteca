@@ -1,4 +1,4 @@
-import { type Game, type GameType, type SagaExtra, type SagaRole, normalizeTitle } from "./model";
+import { type Copy, type Game, type GameType, type SagaExtra, type SagaRole, normalizeTitle, sortPlatforms } from "./model";
 import { timesFinished } from "./runs";
 import { type Versionable, foldVersions } from "./versions";
 
@@ -94,6 +94,11 @@ export function storyStops(story: Story, order: StoryOrder, withExtras = true): 
   if (order === "lanzamiento") return release;
   const placed = release.filter((s) => info(s).sagaOrder != null).sort((a, b) => info(a).sagaOrder! - info(b).sagaOrder!);
   return [...placed, ...release.filter((s) => info(s).sagaOrder == null)];
+}
+
+/** Las plataformas de una parada: de un juego tuyo, las de tus copias; de uno que no tienes, en las que salió. */
+export function stopPlatforms(s: Stop, copies: Copy[]): string[] {
+  return sortPlatforms(s.kind === "juego" ? copies.filter((c) => c.gameId === s.id).map((c) => c.platform) : (s.extra.platforms ?? []));
 }
 
 /** Las que llevan la pieza de puzle si ella no dice otra cosa. */

@@ -36,7 +36,7 @@ const wishCols: [keyof WishItem, string][] = [
 
 const extraCols: [keyof SagaExtra, string][] = [
   ["id", "id"], ["saga", "saga"], ["igdbId", "igdb_id"], ["title", "title"], ["coverUrl", "cover_url"],
-  ["releaseDate", "release_date"], ["sagaOrder", "saga_order"], ["hidden", "hidden"], ["gameType", "game_type"], ["sagaRole", "saga_role"], ["versionOf", "version_of"], ["demo", "demo"], ["createdAt", "created_at"], ["updatedAt", "updated_at"],
+  ["releaseDate", "release_date"], ["sagaOrder", "saga_order"], ["hidden", "hidden"], ["gameType", "game_type"], ["sagaRole", "saga_role"], ["versionOf", "version_of"], ["platforms", "platforms"], ["demo", "demo"], ["createdAt", "created_at"], ["updatedAt", "updated_at"],
 ];
 
 const wrapCols: [keyof YearWrap, string][] = [
