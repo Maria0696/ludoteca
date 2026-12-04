@@ -282,13 +282,14 @@ test("Deseos en la carcasa: título en píxeles, una ventana y todo legible", as
   }
 });
 
-test("Deseos: cada plataforma es una fila (plataforma, precio, calladas y «Ya lo tengo») y solo «Ya lo tengo» va enmarcado", async ({ page }) => {
+test("Deseos: cada plataforma es una fila (plataforma, tira de precios, calladas y «Ya lo tengo») y solo «Ya lo tengo» va enmarcado", async ({ page }) => {
   await loadDemo(page);
   await page.goto("/deseos");
   const row = (title: string) => page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: title });
-  // Con precio: bajo el título, la plataforma y, en su línea, la etiqueta con la cifra y su veredicto; al lado, tienda, fecha y objetivo.
+  // Con precio: bajo el título, la plataforma y, en su línea, la tira de precios; al lado, el objetivo y la fecha.
   const silksong = row("Hollow Knight: Silksong");
-  const tag = silksong.getByText("19,50 €", { exact: true });
+  await expect(silksong.getByText("19,50 €", { exact: true })).toBeVisible();
+  const tag = silksong.locator("[data-store]").first();
   await expect(silksong.getByText("4,50 € por encima", { exact: true })).toBeVisible();
   const title = (await silksong.getByText("Hollow Knight: Silksong", { exact: true }).boundingBox())!;
   const tagBox = (await tag.boundingBox())!;
@@ -299,10 +300,11 @@ test("Deseos: cada plataforma es una fila (plataforma, precio, calladas y «Ya l
   expect(tagBox.x).toBeGreaterThan(platform.x + platform.width);
   expect(Math.abs(middle(tagBox) - middle(platform))).toBeLessThan(20);
   // Como una tabla: los precios de todos los deseos, en la misma columna.
-  const other = (await row("Split Fiction").getByText("37,90 €", { exact: true }).boundingBox())!;
+  const other = (await row("Split Fiction").locator("[data-store]").first().boundingBox())!;
   expect(Math.abs(other.x - tagBox.x)).toBeLessThan(2);
-  const meta = silksong.getByText(/Nintendo eShop/);
-  await expect(meta).toHaveText(/^Nintendo eShop · .+ · objetivo 15,00\s€$/);
+  // En la casilla, la tienda; al lado, el objetivo y cuánto falta.
+  await expect(silksong.locator("[data-store]")).toHaveText([/^Nintendo eShop\s*19,50\s€$/]);
+  await expect(silksong).toContainText("objetivo 15,00 € · 4,50 € por encima");
   // Sin precio visto: la etiqueta dice el objetivo.
   await expect(row("Okami HD").getByText("Objetivo 12,00 €", { exact: true })).toBeVisible();
   await expect(row("Okami HD")).toContainText("sin precio visto");

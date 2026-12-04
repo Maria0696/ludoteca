@@ -1,7 +1,7 @@
 "use client";
 
 import { ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
@@ -50,9 +50,6 @@ function shownPrice(w: WishItem, now: Date): PriceRecord | undefined {
     list.reduce<PriceRecord | undefined>((best, p) => (!best || p.date > best.date || (p.date === best.date && p.amount < best.amount) ? p : best), undefined);
   return latest(offer ? w.prices.filter((p) => p.store === offer.store) : w.prices);
 }
-
-/** «Steam», «Steam y Epic Games», «Steam, Epic Games y Ubisoft». */
-const listJoin = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`);
 
 export function WishlistView() {
   const { library, actions } = useLibrary();
@@ -109,44 +106,43 @@ export function WishlistView() {
   };
 
   /**
-   * El precio de un deseo, como una etiqueta: el último visto, su oferta y de dónde. Sin precio, el objetivo (o, en una
-   * fila de plataforma, «sin precio visto»).
+   * El precio de un deseo, como una tira: una casilla por tienda con su último precio, de la más barata a la más cara (la
+   * más barata, en verde, si lo es de verdad); al lado, el objetivo y la fecha. Sin precio, el objetivo (o, en una fila de
+   * plataforma, «sin precio visto»).
    */
   const priceLine = (w: WishItem, always: boolean) => {
     const p = shownPrice(w, now);
-    const diff = p && w.targetPrice != null ? p.amount - w.targetPrice : null;
-    const offer = currentOffer(w, now);
-    const stores = storePrices(w, now);
     if (p) {
+      const diff = w.targetPrice != null ? p.amount - w.targetPrice : null;
+      const offer = currentOffer(w, now);
+      const stores = storePrices(w, now);
+      const best = stores.length > 1 && stores[0].amount < stores[1].amount ? stores[0].store : null;
       return (
         <div className={styles.priceRow}>
-          <p className={diff != null && diff <= 0 ? `${styles.tag} ${styles.tagGood}` : styles.tag}>
-            <span className="sr-only">Último precio: </span>
-            <span className={`${styles.amount} num`}>{formatMoney(p.amount)}</span>
-            {diff != null && <span className={styles.verdict}>{diff <= 0 ? "En tu objetivo" : `${formatMoney(diff)} por encima`}</span>}
+          <p className={styles.strip}>
+            {stores.map((s) => (
+              <span key={s.store} className={styles.cell} data-store={s.store} data-best={s.store === best || undefined}>
+                <span className={styles.cellStore}>
+                  {s.store}
+                  {s.date !== p.date ? ` · ${formatDate(s.date)}` : ""}
+                  {s.percent ? <span className={styles.cellOff}>−{s.percent} %</span> : null}
+                </span>{" "}
+                <span className={`${styles.amount} num`}>{formatMoney(s.amount)}</span>
+              </span>
+            ))}
           </p>
-          {offer && (
-            <span className={styles.offer}>
-              −{offer.percent} %{offer.until ? ` ${untilLabel(offer.until, now)}` : ""}
+          <p className={styles.priceMeta}>
+            {diff != null && w.targetPrice != null && (
+              <span>
+                objetivo {formatMoney(w.targetPrice)} ·{" "}
+                <span className={diff <= 0 ? styles.good : undefined}>{diff <= 0 ? "en tu objetivo" : `${formatMoney(diff)} por encima`}</span>
+              </span>
+            )}
+            <span>
+              {formatDate(p.date)}
+              {offer?.until ? ` · oferta ${untilLabel(offer.until, now)}` : ""}
             </span>
-          )}
-          <span className={styles.priceMeta}>
-            {[p.store, formatDate(p.date), w.targetPrice != null ? `objetivo ${formatMoney(w.targetPrice)}` : null].filter(Boolean).join(" · ")}
-          </span>
-          {/* Con varias tiendas (Steam, Epic, Ubisoft…), el último precio de cada una, para ver de un vistazo dónde está más barato. */}
-          {stores.flatMap((g) => g.stores).length > 1 && (
-            <p className={styles.stores}>
-              <span className="sr-only">En cada tienda: </span>
-              {stores.map((g, i) => (
-                <Fragment key={g.stores.join()}>
-                  {i > 0 && " · "}
-                  <span className={styles.storeGroup}>
-                    {`${listJoin(g.stores)} ${formatMoney(g.amount)}${g.percent ? ` −${g.percent} %` : ""}${g.date !== p.date ? ` (${formatDate(g.date)})` : ""}`}
-                  </span>
-                </Fragment>
-              ))}
-            </p>
-          )}
+          </p>
         </div>
       );
     }

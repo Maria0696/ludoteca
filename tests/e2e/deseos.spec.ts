@@ -177,7 +177,7 @@ const price = (store: string, amount: number, date: string, extra: { regular?: n
   ...extra,
 });
 
-test("los precios de cada tienda: el último de cada una, del más barato al más caro, juntas las de mismo importe", () => {
+test("los precios de cada tienda: el último de cada una, de la más barata a la más cara (empate, por nombre)", () => {
   const now = new Date("2026-12-04T12:00:00Z");
   const pc = wish({
     title: "Rayman",
@@ -185,33 +185,54 @@ test("los precios de cada tienda: el último de cada una, del más barato al má
     prices: [price("Steam", 29.99, "2026-11-20"), price("Ubisoft", 24.99, "2026-12-04"), price("Steam", 19.99, "2026-12-04"), price("Epic Games", 19.99, "2026-12-04")],
   });
   expect(storePrices(pc, now)).toEqual([
-    { stores: ["Epic Games", "Steam"], amount: 19.99, percent: null, date: "2026-12-04" },
-    { stores: ["Ubisoft"], amount: 24.99, percent: null, date: "2026-12-04" },
+    { store: "Epic Games", amount: 19.99, percent: null, date: "2026-12-04" },
+    { store: "Steam", amount: 19.99, percent: null, date: "2026-12-04" },
+    { store: "Ubisoft", amount: 24.99, percent: null, date: "2026-12-04" },
   ]);
-  // Una oferta vigente lleva su descuento y no se junta con el mismo importe sin oferta.
-  const offer = wish({
-    title: "Rayman",
-    platform: "PC",
-    prices: [price("Steam", 15.99, "2026-12-04", { regular: 19.99, until: "2026-12-10T10:00:00Z" }), price("Epic Games", 15.99, "2026-12-04")],
-  });
-  expect(storePrices(offer, now)).toEqual([
-    { stores: ["Epic Games"], amount: 15.99, percent: null, date: "2026-12-04" },
-    { stores: ["Steam"], amount: 15.99, percent: 20, date: "2026-12-04" },
-  ]);
+  // Una oferta vigente lleva su descuento.
+  const offer = wish({ title: "Rayman", platform: "PC", prices: [price("Steam", 15.99, "2026-12-04", { regular: 19.99, until: "2026-12-10T10:00:00Z" })] });
+  expect(storePrices(offer, now)).toEqual([{ store: "Steam", amount: 15.99, percent: 20, date: "2026-12-04" }]);
 });
 
-test("en la tarjeta, con varias tiendas, una línea con el precio de cada una; con una sola, nada nuevo", async ({ page }) => {
+test("el precio es una tira con una casilla por tienda; la más barata, marcada solo si lo es de verdad", async ({ page }) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const until = new Date(Date.now() + 5 * 86400000).toISOString();
   await withWishes(page, [
     wish({
       title: "Rayman",
       platform: "PC",
-      prices: [price("Steam", 19.99, "2026-12-04"), price("Epic Games", 19.99, "2026-12-04"), price("Ubisoft", 24.99, "2026-12-04")],
+      targetPrice: 15,
+      prices: [price("Epic Games", 19.99, today), price("Ubisoft", 19.99, today), price("Steam", 15.99, today, { regular: 19.99, until })],
     }),
-    wish({ title: "Okami", platform: "Switch", prices: [price("Nintendo eShop", 19.99, "2026-12-04")] }),
+    wish({ title: "Rayman", platform: "Switch", prices: [price("Nintendo eShop", 19.99, today)] }),
+    wish({ title: "Celeste", platform: "PC", prices: [price("Steam", 19.99, today), price("Epic Games", 19.99, today), price("Ubisoft", 19.99, today)] }),
   ]);
   await openApp(page, "/deseos");
-  await expect(cards(page).filter({ hasText: "Rayman" })).toContainText("Epic Games y Steam 19,99 € · Ubisoft 24,99 €");
-  await expect(cards(page).filter({ hasText: "Okami" })).not.toContainText("En cada tienda");
-  await expect(cards(page).filter({ hasText: "Okami" })).not.toContainText("Nintendo eShop 19,99");
+  const rows = page.getByRole("list", { name: "Plataformas de Rayman" }).getByRole("listitem");
+  const pc = rows.filter({ hasText: /^PC/ }).locator("[data-store]");
+  await expect(pc).toHaveText([/^Steam\s*−20 %\s*15,99\s€$/, /^Epic Games\s*19,99\s€$/, /^Ubisoft\s*19,99\s€$/]);
+  await expect(rows.filter({ hasText: /^PC/ }).locator("[data-store][data-best]")).toHaveText(/^Steam/);
+  await expect(rows.filter({ hasText: /^PC/ })).toContainText("objetivo 15,00 € · 0,99 € por encima");
+  await expect(rows.filter({ hasText: /^Switch/ }).locator("[data-store]")).toHaveText([/^Nintendo eShop\s*19,99\s€$/]);
+  // Las tres al mismo precio: ninguna marcada.
+  const celeste = cards(page).filter({ hasText: "Celeste" });
+  await expect(celeste.locator("[data-store]")).toHaveCount(3);
+  await expect(celeste.locator("[data-store][data-best]")).toHaveCount(0);
 });
 
+
+
+test("la tira no se sale: cada casilla cabe su tienda y su fecha, en el ordenador y en el móvil", async ({ page }) => {
+  const today = new Date().toISOString().slice(0, 10);
+  await withWishes(page, [
+    wish({ title: "Celeste", platform: "PC", targetPrice: 20, prices: [price("Steam", 19.99, today), price("Epic Games", 19.99, today), price("Ubisoft", 19.99, today), price("Game", 24.95, "2026-11-12")] }),
+  ]);
+  await openApp(page, "/deseos");
+  const fits = () =>
+    page.locator("[data-store]").evaluateAll((cells) => cells.every((c) => [...c.querySelectorAll("*")].every((e) => e.getBoundingClientRect().right <= c.getBoundingClientRect().right + 0.5)));
+  for (const width of [1440, 1210, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await fits(), `a ${width} px`).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+});

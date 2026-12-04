@@ -129,7 +129,7 @@
 }
 .platformRow {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr) auto auto;
+  grid-template-columns: 10rem minmax(min-content, 1fr) auto auto;
   grid-template-areas: "plat price sec have" ". notes notes notes";
   gap: 0 20px;
   align-items: center;
@@ -184,13 +184,6 @@
   background: var(--raised);
   color: var(--white);
 }
-.tagGood {
-  border-color: var(--ok);
-  box-shadow: 0 0 10px #5dff8b33;
-}
-.tagGood .verdict {
-  color: var(--ok);
-}
 /* Sin precio visto: la etiqueta, a rayas, solo dice el objetivo. */
 .tagTarget {
   border-style: dashed;
@@ -204,15 +197,6 @@
   color: var(--muted);
   font-size: var(--size-label);
   line-height: 1;
-  white-space: nowrap;
-}
-/* La oferta de una tienda vigilada (eShop, Steam): el descuento y hasta cuándo, en el oro de lo elegido. */
-.offer {
-  padding: 3px 8px 2px;
-  background: var(--gold);
-  color: var(--gold-ink);
-  font-size: var(--size-note);
-  line-height: 1.15;
   white-space: nowrap;
 }
 /* Cuándo se miraron los precios, bajo el título y a todo el ancho de la cabecera. */
@@ -257,18 +241,55 @@
 .nowrap {
   white-space: nowrap;
 }
-/* El precio de cada tienda, en su propia línea bajo la tienda y la fecha. */
-.stores {
-  flex-basis: 100%;
-  color: var(--paper);
-  font-size: var(--size-note);
-  line-height: 1.15;
+/* El precio: una tira partida en casillas, una por tienda (la tienda arriba, el precio debajo). */
+/* Las líneas entre casillas son el hueco de 2 px sobre el fondo de la tira. En el ordenador, en una sola línea. */
+.strip {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: 2px;
+  border: 2px solid var(--line);
+  background: var(--line);
 }
-/* «Epic Games y Ubisoft 19,99 €» no se parte: si no cabe, baja entero (en el móvil, sí, para no salirse). */
-@media (min-width: 900px) {
-  .storeGroup {
-    white-space: nowrap;
-  }
+.cell {
+  display: grid;
+  gap: 1px;
+  min-width: 96px;
+  padding: 4px 12px;
+  background: var(--raised);
+}
+.cellStore {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--size-note);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.cellOff {
+  padding: 0 5px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  line-height: 1.2;
+}
+.cell .amount {
+  color: var(--white);
+}
+/* La más barata, si lo es de verdad: enmarcada en verde dentro de la tira. */
+.cell[data-best] {
+  outline: 2px solid var(--ok);
+  outline-offset: -2px;
+  box-shadow: 0 0 10px #5dff8b33;
+}
+.cell[data-best] .amount {
+  color: var(--ok);
+}
+.good {
+  color: var(--ok);
+}
+.priceMeta > span {
+  display: block;
 }
 .priceMeta {
   color: var(--muted);
@@ -339,7 +360,7 @@
 /* Sin sitio para todo en una línea: las calladas bajan, bajo el precio. */
 @media (max-width: 1200px) {
   .platformRow {
-    grid-template-columns: 10rem minmax(0, 1fr) auto;
+    grid-template-columns: 10rem minmax(min-content, 1fr) auto;
     grid-template-areas: "plat price have" ". notes notes" ". sec sec";
   }
   .secondary {
@@ -409,6 +430,17 @@
   }
   .secondary {
     margin: -4px 0 0 -12px;
+  }
+  /* En el móvil, la tira de dos en dos; si son impares, la última, a lo ancho. */
+  .strip {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, auto);
+  }
+  .cell:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .cellStore {
+    white-space: normal;
   }
   /* Se tocan con el pulgar: 44 px de alto. */
   .actions :global(.btn),

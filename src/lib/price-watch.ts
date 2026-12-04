@@ -107,22 +107,15 @@ function livePercent(p: PriceRecord, now: Date): number | null {
   return valid ? Math.round((1 - p.amount / p.regular) * 100) : null;
 }
 
-/**
- * El último precio de cada tienda de un deseo, del más barato al más caro, para compararlas de un vistazo. Las tiendas con
- * el mismo importe, el mismo descuento y la misma fecha van juntas (por nombre).
- */
-export function storePrices(wish: WishItem, now: Date): { stores: string[]; amount: number; percent: number | null; date: string }[] {
-  const groups = new Map<string, { stores: string[]; amount: number; percent: number | null; date: string }>();
-  const stores = [...new Set(wish.prices.map((p) => p.store).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "es"));
-  for (const store of stores) {
-    const p = lastOf(wish, store)!;
-    const percent = livePercent(p, now);
-    const key = `${p.amount}|${percent}|${p.date}`;
-    const group = groups.get(key);
-    if (group) group.stores.push(store);
-    else groups.set(key, { stores: [store], amount: p.amount, percent, date: p.date });
-  }
-  return [...groups.values()].sort((a, b) => a.amount - b.amount || (a.percent ?? 0) - (b.percent ?? 0) || a.stores[0].localeCompare(b.stores[0], "es"));
+/** El último precio de cada tienda de un deseo, de la más barata a la más cara (empate: por nombre), para compararlas. */
+export function storePrices(wish: WishItem, now: Date): { store: string; amount: number; percent: number | null; date: string }[] {
+  const stores = [...new Set(wish.prices.map((p) => p.store).filter((s): s is string => !!s))];
+  return stores
+    .map((store) => {
+      const p = lastOf(wish, store)!;
+      return { store, amount: p.amount, percent: livePercent(p, now), date: p.date };
+    })
+    .sort((a, b) => a.amount - b.amount || a.store.localeCompare(b.store, "es"));
 }
 
 /**
