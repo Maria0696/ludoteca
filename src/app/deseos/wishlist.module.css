@@ -857,3 +857,120 @@
   opacity: 0.45;
   pointer-events: none;
 }
+/* La gráfica de «Precios registrados»: la frase de arriba y una gráfica pequeña por tienda, con el mismo calendario. */
+.chart {
+  display: grid;
+  gap: 10px;
+  font-family: var(--font-term);
+}
+.chartHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.chartSummary {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--size-label);
+}
+.chartSummary b {
+  font-weight: normal;
+  color: var(--white);
+}
+.chartRanges {
+  display: flex;
+  gap: 4px;
+}
+.panels {
+  display: grid;
+  gap: 6px;
+}
+.panel {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.panelName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--size-note);
+  white-space: nowrap;
+}
+.panelDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.nameShort {
+  display: none;
+}
+.panelPlot {
+  position: relative;
+  min-width: 0;
+}
+.panelPlot svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.panelPlot svg:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.plotText {
+  fill: var(--white);
+  font-family: var(--font-term);
+  font-size: 15px;
+}
+.chartTip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 2;
+  display: grid;
+  min-width: 120px;
+  padding: 4px 10px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 2px var(--line), 4px 4px 0 var(--black);
+  font-size: var(--size-note);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tipDate,
+.tipStore {
+  color: var(--muted);
+}
+.chartAxis {
+  position: relative;
+  height: 18px;
+  color: var(--faint);
+  font-size: var(--size-note);
+}
+.chartAxis span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.listLabel {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-family: var(--font-term);
+  font-size: var(--size-label);
+}
+@media (max-width: 560px) {
+  .panel {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .nameLong {
+    display: none;
+  }
+  .nameShort {
+    display: inline;
+  }
+}

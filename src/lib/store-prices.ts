@@ -1,3 +1,5 @@
+import { madridToday } from "./launch";
+import type { PricePoint } from "./price-history";
 import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_SHOPS, LOW_SHOPS, type Quote, type SteamCandidate, type StoreLow } from "./price-watch";
 
 /*
@@ -118,6 +120,25 @@ export function parseItadLows(json: unknown): Record<string, StoreLow> {
   return out;
 }
 
+/**
+ * El historial de precios de IsThereAnyDeal de un juego: cada cambio de precio en Steam, Epic Games y Ubisoft, en euros,
+ * como `{ tienda: [{ date, amount }] }` del más antiguo al más nuevo (el día, en España). Los momentos en que una tienda
+ * dejó de venderlo no cuentan.
+ */
+export function parseItadHistory(json: unknown): Record<string, PricePoint[]> {
+  type Entry = { timestamp?: string; shop?: { id?: number }; deal?: { price?: ItadAmount } | null };
+  const out: Record<string, PricePoint[]> = {};
+  const entries = (Array.isArray(json) ? (json as Entry[]) : []).filter((e) => typeof e?.timestamp === "string" && !Number.isNaN(Date.parse(e.timestamp)));
+  entries.sort((a, b) => Date.parse(a.timestamp!) - Date.parse(b.timestamp!));
+  for (const e of entries) {
+    const store = e.shop?.id != null ? LOW_SHOPS[e.shop.id] : undefined;
+    const amount = e.deal?.price?.amount;
+    if (!store || e.deal?.price?.currency !== "EUR" || typeof amount !== "number" || amount < 0) continue;
+    (out[store] ??= []).push({ date: madridToday(new Date(e.timestamp!)), amount });
+  }
+  return out;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Del buscador de IsThereAnyDeal por códigos de tienda o por títulos, los que ha encontrado: `{ lo pedido: id }`. */
@@ -125,12 +146,14 @@ export function parseItadLookup(json: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries((json ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && UUID.test(e[1])));
 }
 
-async function getJson(url: string, init?: { body: unknown; headers?: Record<string, string> }): Promise<unknown> {
+/** Con `body`, un POST en JSON; sin él, un GET (con las cabeceras que se den). */
+async function getJson(url: string, init?: { body?: unknown; headers?: Record<string, string> }): Promise<unknown> {
+  const post = init?.body !== undefined;
   const res = await fetch(url, {
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
-    ...(init ? { method: "POST", body: JSON.stringify(init.body) } : {}),
-    headers: { Accept: "application/json", ...(init ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+    ...(post ? { method: "POST", body: JSON.stringify(init.body) } : {}),
+    headers: { Accept: "application/json", ...(post ? { "Content-Type": "application/json" } : {}), ...init?.headers },
   });
   if (!res.ok) throw new Error(`La tienda respondió ${res.status}.`);
   return res.json();
@@ -185,6 +208,13 @@ export async function fetchItadLows(ids: string[], key: string): Promise<Record<
     Object.assign(out, parseItadLows(await getJson(`${ITAD}/games/storelow/v2?country=ES&shops=${shops}`, { body: part, headers: { "ITAD-API-Key": key } })));
   }
   return out;
+}
+
+/** Los cambios de precio de un juego de IsThereAnyDeal en Steam, Epic Games y Ubisoft (España, en euros) desde `since`. */
+export async function fetchItadHistory(id: string, since: Date, key: string): Promise<Record<string, PricePoint[]>> {
+  const shops = Object.keys(LOW_SHOPS).join(",");
+  const params = new URLSearchParams({ id, country: "ES", shops, since: since.toISOString() });
+  return parseItadHistory(await getJson(`${ITAD}/games/history/v2?${params}`, { headers: { "ITAD-API-Key": key } }));
 }
 
 /**

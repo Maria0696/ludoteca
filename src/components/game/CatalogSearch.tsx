@@ -19,6 +19,7 @@ export function TitleWithCatalog({
   invalid,
   describedBy,
   autoFocus,
+  waitForTyping,
 }: {
   id: string;
   value: string;
@@ -27,13 +28,15 @@ export function TitleWithCatalog({
   invalid?: boolean;
   describedBy?: string;
   autoFocus?: boolean;
+  /** Si el título que trae ya es el bueno (al editar): no se busca hasta que se escriba otro. */
+  waitForTyping?: boolean;
 }) {
   const [results, setResults] = useState<CatalogGame[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "off" | "error">("idle");
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const picked = useRef<string | null>(null);
+  const picked = useRef<string | null>(waitForTyping ? value.trim() : null);
   const listId = useId();
 
   useEffect(() => {
