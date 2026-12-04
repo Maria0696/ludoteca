@@ -106,6 +106,16 @@ export function stopPlatforms(s: Stop, copies: Copy[]): { mine: string[]; rest: 
   return { mine, rest: sortPlatforms(s.game.platforms ?? []).filter((p) => !mine.includes(p)) };
 }
 
+/** Una etiqueta de plataforma del mapa: si la tienes (de tus copias) o no. */
+export type PlatformChip = { name: string; mine: boolean };
+
+/** Las etiquetas a la vista, primero las tuyas: todas si caben en `max`; si no, las `max - 1` primeras y el resto aparte («+N»). */
+export function platformChips(mine: string[], rest: string[], max = 6): { shown: PlatformChip[]; hidden: string[] } {
+  const all = [...mine.map((name) => ({ name, mine: true })), ...rest.map((name) => ({ name, mine: false }))];
+  if (all.length <= max) return { shown: all, hidden: [] };
+  return { shown: all.slice(0, max - 1), hidden: all.slice(max - 1).map((c) => c.name) };
+}
+
 /** Las que llevan la pieza de puzle si ella no dice otra cosa. */
 const DLC_TYPES = new Set<GameType>(["dlc", "expansion", "pack", "season", "update"]);
 

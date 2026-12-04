@@ -12,6 +12,7 @@ import {
   orderStory,
   ownedExtras,
   placeInStory,
+  platformChips,
   roleOf,
   stopPlatforms,
   storyGroups,
@@ -814,4 +815,19 @@ test("en el mapa cada juego dice sus plataformas, las tuyas y las que no tienes;
   await expect(stopsOf(page).filter({ hasText: "Hades III" })).toContainText("PS1, GBA");
   await expect(stopsOf(page).filter({ hasText: "Hollow Knight" }).locator('[data-plataformas="otras"]')).toContainText("también en PS4, PC");
   expect(asked.sort()).toEqual([103, 556]);
+});
+
+test("las etiquetas de plataforma: hasta 6; con más, 5 y el resto aparte, primero las tuyas", () => {
+  expect(platformChips([], [])).toEqual({ shown: [], hidden: [] });
+  expect(platformChips(["PC"], ["PS1", "N64"])).toEqual({
+    shown: [{ name: "PC", mine: true }, { name: "PS1", mine: false }, { name: "N64", mine: false }],
+    hidden: [],
+  });
+  const six = ["PS5", "PS4", "PS3", "Switch", "PC", "iOS"];
+  expect(platformChips([], six).shown.map((c) => c.name)).toEqual(six);
+  expect(platformChips([], six).hidden).toEqual([]);
+  expect(platformChips(["Switch"], ["PS5", "PS4", "PS3", "PC", "iOS", "Android"])).toEqual({
+    shown: [{ name: "Switch", mine: true }, ...["PS5", "PS4", "PS3", "PC"].map((name) => ({ name, mine: false }))],
+    hidden: ["iOS", "Android"],
+  });
 });
