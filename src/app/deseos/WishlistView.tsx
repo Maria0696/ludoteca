@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
@@ -60,12 +60,12 @@ export function WishlistView() {
   const [sheet, setSheet] = useState(false);
   const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "convert" | "eshop" | "steam" | "platform"; wish: WishItem } | null>(null);
   const [syncing, setSyncing] = useState(false);
-  // En el móvil, la plataforma con «⋯» abierto (Precio, Editar, Quitar).
+  // En el móvil, el menú de «⋯» abierto, por su id: el de una plataforma (Precio, Editar, Quitar) o el del juego.
   const [more, setMore] = useState<string | null>(null);
   // El menú de «⋯» se cierra con Escape (y vuelve a «⋯») o tocando fuera de él.
   useEffect(() => {
     if (!more) return;
-    const toggle = () => document.querySelector<HTMLButtonElement>(`[aria-controls="acciones-${more}"]`);
+    const toggle = () => document.querySelector<HTMLButtonElement>(`[aria-controls="${more}"]`);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       toggle()?.focus();
@@ -73,7 +73,7 @@ export function WishlistView() {
     };
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (document.getElementById(`acciones-${more}`)?.contains(target) || toggle()?.contains(target)) return;
+      if (document.getElementById(more)?.contains(target) || toggle()?.contains(target)) return;
       setMore(null);
     };
     document.addEventListener("keydown", onKey);
@@ -186,17 +186,18 @@ export function WishlistView() {
     );
   };
 
+  // Al elegir una opción, el menú de «⋯» se pliega.
+  const closeOnChoice = (e: MouseEvent) => {
+    if ((e.target as Element).closest("button")) setMore(null);
+  };
+
   /** Las acciones calladas de un deseo; `name` lo nombra en las etiquetas (con su plataforma, si comparte tarjeta). */
-  const buttons = (w: WishItem, name: string, extra?: ReactNode) => (
+  const buttons = (w: WishItem, name: string) => (
     <div
       id={`acciones-${w.id}`}
-      className={more === w.id ? `${styles.secondary} ${styles.secondaryOpen}` : styles.secondary}
-      // Al elegir una opción, el menú de «⋯» se pliega.
-      onClick={(e) => {
-        if ((e.target as Element).closest("button")) setMore(null);
-      }}
+      className={more === `acciones-${w.id}` ? `${styles.secondary} ${styles.secondaryOpen}` : styles.secondary}
+      onClick={closeOnChoice}
     >
-      {extra}
       {pendingEshop.has(w.id) && !w.eshopNsuid && (
         <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDialog({ kind: "eshop", wish: w })}>
           <ListChecks aria-hidden />
@@ -371,6 +372,7 @@ export function WishlistView() {
                 const title = [...group].sort((a, b) => a.title.length - b.title.length)[0].title;
                 const rows = [...group].sort((a, b) => (a.platform ?? "").localeCompare(b.platform ?? "", "es"));
                 const several = group.length > 1;
+                const gameMenu = `juego-${group[0].id}`;
                 // La prioridad, una vez junto al título si todas las plataformas la comparten; si no, en cada fila.
                 const shared = group.every((w) => w.priority === group[0].priority) ? group[0].priority : null;
                 const platformRows = rows.map((w) => {
@@ -392,17 +394,16 @@ export function WishlistView() {
                           type="button"
                           className={`btn btn-sm btn-quiet btn-icon ${styles.moreBtn}`}
                           aria-label={`Más acciones de ${name}`}
-                          aria-expanded={more === w.id}
+                          aria-expanded={more === `acciones-${w.id}`}
                           aria-controls={`acciones-${w.id}`}
-                          onClick={() => setMore((open) => (open === w.id ? null : w.id))}
+                          onClick={() => setMore((open) => (open === `acciones-${w.id}` ? null : `acciones-${w.id}`))}
                         >
                           <Ellipsis aria-hidden />
                         </button>
                       </p>
                       <div className={styles.priceCell}>{priceLine(w, several)}</div>
                       {w.notes && <p className={styles.notes}>{w.notes}</p>}
-                      {/* En el móvil, «Otra plataforma» también va en «⋯» (en el ordenador, al pie de la tarjeta). */}
-                      {buttons(w, name, <span className={styles.menuOnly}>{platformButton(w, title)}</span>)}
+                      {buttons(w, name)}
                       {haveButton(w)}
                     </>
                   );
@@ -430,6 +431,21 @@ export function WishlistView() {
                             </span>
                           </span>
                         )}
+                        {/* Solo en el móvil: «Otra plataforma», tras el «⋯» del juego. */}
+                        <button
+                          type="button"
+                          className={`btn btn-sm btn-quiet btn-icon ${styles.moreBtn}`}
+                          aria-label={`Opciones de «${title}»`}
+                          aria-expanded={more === gameMenu}
+                          aria-controls={gameMenu}
+                          onClick={() => setMore((open) => (open === gameMenu ? null : gameMenu))}
+                        >
+                          <Ellipsis aria-hidden />
+                        </button>
+                      </div>
+                      {/* En el ordenador, al pie de la tarjeta; en el móvil, el menú del «⋯» del juego, bajo el título. */}
+                      <div id={gameMenu} className={more === gameMenu ? `${styles.addRow} ${styles.secondaryOpen}` : styles.addRow} onClick={closeOnChoice}>
+                        {platformButton(group[0], title)}
                       </div>
                       {several ? (
                         <ul className={styles.platforms} aria-label={`Plataformas de ${title}`}>
@@ -438,7 +454,6 @@ export function WishlistView() {
                       ) : (
                         <div className={styles.platforms}>{platformRows}</div>
                       )}
-                      <div className={styles.addRow}>{platformButton(group[0], title)}</div>
                     </div>
                   </li>
                 );

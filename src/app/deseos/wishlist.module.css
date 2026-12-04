@@ -168,7 +168,9 @@
   color: var(--gold);
 }
 /* «+ Otra plataforma»: al pie de las plataformas, donde aparecerá la nueva, tras una línea a trazos. */
+/* Al pie de la tarjeta, aunque en el código vaya tras el título (en el móvil es el menú del «⋯» del juego). */
 .addRow {
+  order: 1;
   margin-top: 8px;
   padding-top: 6px;
   border-top: 2px dashed var(--line);
@@ -215,10 +217,10 @@
   grid-area: price;
   min-width: 0;
 }
-/* Solo en el móvil: la fecha junto a la plataforma y «⋯» con las acciones calladas. */
+/* Solo en el móvil: la fecha junto a la plataforma, y los «⋯» de cada plataforma y del juego. */
 .platformCell .rowDate,
 .platformCell .moreBtn,
-.menuOnly {
+.titleLine .moreBtn {
   display: none;
 }
 .notes {
@@ -482,10 +484,11 @@
     min-height: 44px;
   }
   /* Carátula y título arriba; las plataformas, debajo y a todo el ancho, cada una con su línea, «Ya lo tengo» y las calladas. */
+  /* Bajo el título, el menú del «⋯» del juego, si está abierto; sin hueco cuando no lo está. */
   .item {
     grid-template-columns: 56px minmax(0, 1fr);
-    grid-template-areas: "cover title" "rows rows";
-    gap: 12px 14px;
+    grid-template-areas: "cover title" "menu menu" "rows rows";
+    gap: 0 14px;
     align-items: center;
   }
   .cover {
@@ -495,8 +498,11 @@
   .body {
     display: contents;
   }
+  /* El título, con sitio a la derecha para el «⋯» del juego. */
   .titleLine {
     grid-area: title;
+    position: relative;
+    padding-right: 40px;
   }
   /* En el móvil no hay columna de «Ya lo tengo» a la que alinearla: tras el título, o debajo a la izquierda. */
   .priority {
@@ -504,6 +510,7 @@
   }
   .platforms {
     grid-area: rows;
+    margin-top: 12px;
     font-family: var(--font-term);
   }
   /* Una columna: la plataforma; su menú de «⋯», si está abierto; los precios; las notas; «Ya lo tengo». */
@@ -538,12 +545,10 @@
     align-items: center;
     padding-right: 40px;
   }
-  /* «Otra plataforma», dentro de «⋯»; sin fila suelta al pie. */
-  .menuOnly {
-    display: contents;
-  }
+  /* «Otra plataforma», en el «⋯» del juego; sin fila suelta al pie. */
   .addRow {
     display: none;
+    grid-area: menu;
   }
   .platformCell .rowDate {
     display: inline;
@@ -552,7 +557,8 @@
   }
   /* Arriba a la derecha de la fila, aunque la línea de la plataforma tenga más datos y salte. */
   /* Centrado con la primera línea de la plataforma (unos 23 px de alto), aunque salte a dos. */
-  .platformCell .moreBtn {
+  .platformCell .moreBtn,
+  .titleLine .moreBtn {
     display: inline-flex;
     position: absolute;
     top: -10.5px;
@@ -561,6 +567,10 @@
     height: 44px;
     color: var(--muted);
   }
+  /* El del juego, centrado con la primera línea del título (26 px). */
+  .titleLine .moreBtn {
+    top: -9px;
+  }
   .metaDate {
     display: none;
   }
@@ -568,7 +578,8 @@
     display: none;
   }
   /* El menú de «⋯»: un panel bajo la plataforma, con su pico hacia «⋯» y una opción por línea, a todo el ancho. */
-  .secondary.secondaryOpen {
+  .secondary.secondaryOpen,
+  .addRow.secondaryOpen {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -608,6 +619,11 @@
   }
   .secondaryOpen .addPlatform {
     margin-left: 0;
+  }
+  .addRow.secondaryOpen {
+    margin-top: 14px;
+    padding: 0;
+    border-top: 0;
   }
   /* Los precios, sin caja: una tienda por línea, separadas por puntos, como un tique. */
   .strip {

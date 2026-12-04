@@ -590,7 +590,7 @@ test("en el móvil, «+ Plataforma» de un deseo de título largo cabe", async (
   const add = page.getByRole("dialog");
   await add.getByLabel("Título").fill(LONG_TITLE);
   await add.getByRole("button", { name: "Añadir deseo" }).click();
-  await page.getByRole("button", { name: `Más acciones de ${LONG_TITLE}` }).click();
+  await page.getByRole("button", { name: `Opciones de «${LONG_TITLE}»` }).click();
   await page.getByRole("button", { name: `Añadir otra plataforma a «${LONG_TITLE}»` }).click();
   const dialog = page.getByRole("dialog", { name: `Otra plataforma para «${LONG_TITLE}»` });
   await expect(dialog.getByLabel("Plataforma")).toBeVisible();
@@ -628,27 +628,47 @@ test("en el móvil, cada plataforma de un deseo: nombre y fecha arriba con «⋯
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test("en el móvil, «Otra plataforma» va dentro de «⋯», y «⋯» queda a la altura de su plataforma", async ({ page }) => {
+test("en el móvil, «Otra plataforma» va en un «⋯» a la altura del nombre del juego, a la derecha", async ({ page }) => {
   await loadDemo(page);
   await page.goto("/deseos");
   const card = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hollow Knight: Silksong" });
   const addName = "Añadir otra plataforma a «Hollow Knight: Silksong»";
-  // Sin fila suelta al pie: solo dentro de «⋯».
+  // Sin fila suelta al pie, y no en el «⋯» de la plataforma.
   await expect(card.getByRole("button", { name: addName })).toBeHidden();
-  const more = card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" });
-  await more.click();
-  await card.getByRole("button", { name: addName }).click();
+  await card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" }).click();
+  await expect(card.getByRole("button", { name: addName })).toBeHidden();
+  await page.keyboard.press("Escape");
+  // El «⋯» del juego, centrado con la primera línea del título y pegado a la derecha de la tarjeta.
+  const title = card.locator("strong").first();
+  const titleBox = (await title.boundingBox())!;
+  const line = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  const gameMore = card.getByRole("button", { name: "Opciones de «Hollow Knight: Silksong»" });
+  const dots = (await gameMore.boundingBox())!;
+  expect(Math.abs(dots.y + dots.height / 2 - (titleBox.y + line / 2))).toBeLessThan(4);
+  const platformMore = (await card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" }).boundingBox())!;
+  expect(Math.abs(dots.x - platformMore.x)).toBeLessThan(2);
+  expect(dots.x).toBeGreaterThan(titleBox.x + titleBox.width - 2);
+  // Su menú, bajo el título y antes de las plataformas.
+  await gameMore.click();
+  await expect(gameMore).toHaveAttribute("aria-expanded", "true");
+  const add = card.getByRole("button", { name: addName });
+  const addBox = (await add.boundingBox())!;
+  expect(addBox.y).toBeGreaterThan(dots.y + dots.height - 4);
+  const platformAfter = (await card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" }).boundingBox())!;
+  expect(addBox.y + addBox.height).toBeLessThanOrEqual(platformAfter.y);
+  await add.click();
   const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Hollow Knight: Silksong»" });
   await dialog.getByLabel("Plataforma").selectOption("PC");
   await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
   await expect(dialog).toBeHidden();
+  await expect(gameMore).toHaveAttribute("aria-expanded", "false");
   // Con dos plataformas, el «⋯» de cada una, centrado con su nombre.
   const rows = card.getByRole("list", { name: /^Plataformas de/ }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
   for (const row of await rows.all()) {
     const name = (await row.locator("p").first().locator("span").first().boundingBox())!;
-    const dots = (await row.getByRole("button", { name: /^Más acciones de/ }).boundingBox())!;
-    expect(Math.abs(dots.y + dots.height / 2 - (name.y + name.height / 2))).toBeLessThan(4);
+    const rowDots = (await row.getByRole("button", { name: /^Más acciones de/ }).boundingBox())!;
+    expect(Math.abs(rowDots.y + rowDots.height / 2 - (name.y + name.height / 2))).toBeLessThan(4);
   }
 });
 
@@ -696,7 +716,7 @@ test("en el móvil, «⋯» abre un menú bajo su plataforma: una opción por l�
   expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(price.y);
   // Una opción por línea, todas del ancho del menú y con su sitio para el pulgar.
   const options = await menu.getByRole("button").all();
-  expect(options.length).toBeGreaterThanOrEqual(4);
+  expect(options.length).toBeGreaterThanOrEqual(3);
   let last = -Infinity;
   for (const option of options) {
     const b = (await option.boundingBox())!;
