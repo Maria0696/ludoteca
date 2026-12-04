@@ -238,3 +238,24 @@ test("en un deseo del eShop, la gráfica es lo apuntado (sin periodo ni IsThereA
   await expect(dialog.getByRole("img", { name: /^Game:/ })).toHaveCount(0);
   expect(asked).toBe(0);
 });
+
+test("si de ninguna tienda se sabe nada antes de hoy, no hay gráfica (solo la lista)", async ({ page }) => {
+  const t = today();
+  await withWishes(page, [
+    wish({
+      title: "Rayman",
+      itadId: ITAD_ID,
+      prices: [
+        { id: "s", amount: 19.99, regular: 19.99, until: null, store: STEAM, date: t },
+        { id: "e", amount: 19.99, regular: 19.99, until: null, store: EPIC, date: t },
+      ],
+    }),
+  ]);
+  // IsThereAnyDeal no contesta: solo queda lo de hoy.
+  await page.route("**/api/precios/historial", (route) => route.fulfill({ status: 502, json: { ok: false, reason: "sin-respuesta", message: "No." } }));
+  await openApp(page, "/deseos");
+  const dialog = await openHistory(page, "Rayman");
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await expect(dialog.getByRole("img")).toHaveCount(0);
+  await expect(dialog.getByText(/^Hoy/)).toHaveCount(0);
+});
