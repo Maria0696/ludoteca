@@ -1,6 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { isSupabaseConfigured, supabaseKey, supabaseUrl } from "@/lib/config";
+import { igdbConfigured, launchesByIgdbIds } from "@/lib/igdb";
+import { type LaunchInfo, madridToday } from "@/lib/launch";
+import { launchNotification, planLaunches } from "@/lib/launch-push";
 import { newId, todayIso } from "@/lib/model";
 import { notificationFor, planAlerts } from "@/lib/offer-push";
 import type { StorePrices } from "@/lib/price-watch";
@@ -12,6 +15,7 @@ import { fetchEshopPrices, fetchItadPrices, fetchSteamPrices, itadKey } from "@/
  * Avisos de ofertas: la llama dos veces al día una tarea de GitHub con `Authorization: Bearer <clave>`. Lee de Supabase
  * los deseos con objetivo enlazados a una tienda (la clave la comprueba la función, que guarda solo su huella), mira
  * sus precios, manda una notificación a cada dispositivo si alguno ha bajado a su objetivo y apunta los precios nuevos.
+ * Después, lo mismo con los deseos que salen: pone al día su fecha (de IGDB) y avisa el día que sale cada uno.
  * No usa la sesión: en el control de acceso, las rutas de /api se protegen solas.
  */
 
@@ -67,24 +71,53 @@ export async function POST(request: Request) {
   else failed.push("itad");
 
   const { changes, notify } = planAlerts(wishes, prices, todayIso(), newId);
-  const payload = notificationFor(notify, new Date());
   let sent = 0;
   let removed = 0;
-  if (payload) {
-    const results = await Promise.all(subscriptions.map(async (s) => ({ s, result: await sendPush(s, payload) })));
+  let live = subscriptions;
+  const pushAll = async (payload: { title: string; body: string; url: string }) => {
+    const results = await Promise.all(live.map(async (s) => ({ s, result: await sendPush(s, payload) })));
     for (const { s, result } of results) {
       if (result === "ok") sent++;
       if (result === "gone" && !(await rpc("quitar_suscripcion", { clave, endpoint: s.endpoint })).error) removed++;
     }
-  }
+    live = results.filter((r) => r.result !== "gone").map((r) => r.s);
+  };
+  const payload = notificationFor(notify, new Date());
+  if (payload) await pushAll(payload);
 
   if (changes.length) {
     const saved = await rpc("apuntar_precios", { clave, cambios: changes });
     if (saved.error) return fail(502, "sin-guardar", `Se avisó, pero no se pudieron apuntar los precios: ${saved.error.message}`);
   }
 
+  // Los deseos que salen: sus fechas al día (de IGDB) y, el día que salen, un aviso. Sin la migración 0025, se salta.
+  let launchesNotified = 0;
+  const upcoming = await rpc("deseos_por_salir", { clave });
+  if (upcoming.error) failed.push("lanzamientos");
+  else {
+    const dated = libraryFromRows({ wishlist: (upcoming.data ?? []) as Record<string, unknown>[] }).wishlist;
+    const ids = [...new Set(dated.flatMap((w) => w.igdbId ?? []))];
+    let fresh: Record<string, LaunchInfo> = {};
+    if (ids.length && igdbConfigured) {
+      try {
+        fresh = await launchesByIgdbIds(ids.slice(0, 500));
+      } catch {
+        failed.push("igdb");
+      }
+    }
+    const today = madridToday();
+    const plan = planLaunches(dated, fresh, today);
+    const launchPayload = launchNotification(plan.notify, today);
+    if (launchPayload) await pushAll(launchPayload);
+    launchesNotified = plan.notify.length;
+    if (plan.changes.length) {
+      const saved = await rpc("apuntar_lanzamientos", { clave, cambios: plan.changes });
+      if (saved.error) return fail(502, "sin-guardar", `Se avisó, pero no se pudieron apuntar las fechas de salida: ${saved.error.message}`);
+    }
+  }
+
   return NextResponse.json(
-    { ok: true, watched: wishes.length, newPrices: changes.length, notified: notify.length, sent, removed, failed },
+    { ok: true, watched: wishes.length, newPrices: changes.length, notified: notify.length, launchesNotified, sent, removed, failed },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

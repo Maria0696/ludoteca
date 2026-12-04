@@ -1,3 +1,4 @@
+import type { LaunchInfo } from "./launch";
 import type { GameType, Mood, PlayMode } from "./model";
 
 /** Resultado del catálogo tal como lo usa la app (sin datos propios de IGDB). */
@@ -48,6 +49,11 @@ export type SeriesResponse =
   | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };
 
 /** Respuesta de /api/catalogo/tipos: qué es cada juego y de cuál, por su número de IGDB. */
+/** Respuesta de /api/catalogo/lanzamientos: cuándo sale cada juego, por su número de IGDB (ver launch.ts). */
+export type LaunchesResponse =
+  | { ok: true; launches: Record<string, LaunchInfo> }
+  | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };
+
 export type TypesResponse =
   | { ok: true; types: Record<string, { gameType: GameType | null; baseGame: string | null }> }
   | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };

@@ -239,3 +239,80 @@ export function originalsFrom(ids: number[], parents: IgdbVersionParent[], own: 
   for (const g of own) if (wanted.has(g.id) && g.version_parent?.id) out[String(g.id)] = g.version_parent.id;
   return out;
 }
+
+/** Una fecha de salida de IGDB: su día (en segundos), con qué precisión se sabe, dónde y en qué plataforma. */
+export type IgdbReleaseDate = {
+  date?: number;
+  y?: number;
+  m?: number;
+  /** El formato de antes (0 día, 1 mes, 2 año, 3-6 trimestre, 7 por anunciar); IGDB lo cambia por `date_format`. */
+  category?: number;
+  date_format?: { format?: string };
+  /** La región de antes (1 Europa, 8 todo el mundo); IGDB la cambia por `release_region`. */
+  region?: number;
+  release_region?: { region?: string };
+  platform?: { abbreviation?: string; name?: string };
+};
+export type IgdbLaunchGame = { first_release_date?: number; game_status?: { status?: string }; release_dates?: IgdbReleaseDate[] };
+
+/** Lo que pedir a IGDB para saber cuándo sale un juego. */
+export const LAUNCH_FIELDS =
+  "first_release_date,game_status.status,release_dates.date,release_dates.y,release_dates.m,release_dates.date_format.format,release_dates.release_region.region,release_dates.platform.abbreviation,release_dates.platform.name";
+/** Lo mismo con el formato y la región de antes, por si IGDB aún solo da esos. */
+export const LAUNCH_FIELDS_OLD = `${LAUNCH_FIELDS},release_dates.category,release_dates.region`;
+
+const isoDay = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
+const FORMAT_BY_CATEGORY = ["YYYYMMMMDD", "YYYYMMMM", "YYYY", "YYYYQ1", "YYYYQ2", "YYYYQ3", "YYYYQ4", "TBD"];
+
+/** Una fecha de IGDB como la guarda la Ludoteca (ver LAUNCH_PATTERN); sin nada que sirva, null. */
+export function launchOfRelease(r: IgdbReleaseDate): string | null {
+  const format = r.date_format?.format ?? (r.category != null ? FORMAT_BY_CATEGORY[r.category] : undefined);
+  const year = r.y ?? (r.date != null ? new Date(r.date * 1000).getUTCFullYear() : undefined);
+  if (format === "TBD") return "pendiente";
+  const quarter = /^YYYYQ([1-4])$/.exec(format ?? "");
+  if (quarter && year) return `${year}-T${quarter[1]}`;
+  if (format === "YYYY" && year) return String(year);
+  if (format === "YYYYMMMM" && year && (r.m ?? (r.date != null ? new Date(r.date * 1000).getUTCMonth() + 1 : undefined))) {
+    const month = r.m ?? new Date(r.date! * 1000).getUTCMonth() + 1;
+    return `${year}-${String(month).padStart(2, "0")}`;
+  }
+  if (r.date != null) return isoDay(r.date);
+  return year ? String(year) : null;
+}
+
+/** El fin del periodo de una fecha de la Ludoteca, para quedarse con la que sale antes (sin fecha, la última). */
+function launchOrder(launch: string): string {
+  if (launch === "pendiente") return "9999";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(launch)) return launch;
+  const year = launch.slice(0, 4);
+  const quarter = /-T([1-4])$/.exec(launch);
+  const month = quarter ? Number(quarter[1]) * 3 : launch.length === 7 ? Number(launch.slice(5, 7)) : 12;
+  return `${year}-${String(month).padStart(2, "0")}-99`;
+}
+const earliest = (list: string[]) => list.reduce<string | null>((best, l) => (best == null || launchOrder(l) < launchOrder(best) ? l : best), null);
+
+const EUROPE = /europe|worldwide/i;
+
+/**
+ * Cuándo sale un juego de IGDB, en general y en cada plataforma: la fecha que antes llegue (de Europa o de todo el
+ * mundo, si las hay). Cancelado, nada. Sin fechas: el día de su primer lanzamiento, si lo tiene; si está anunciado o en
+ * desarrollo, «pendiente»; si no, nada (puede ser un juego antiguo sin fecha).
+ */
+export function launchesFrom(g: IgdbLaunchGame): { any: string | null; byPlatform: Record<string, string | null> } {
+  const status = g.game_status?.status ?? "";
+  if (/cancel/i.test(status)) return { any: null, byPlatform: {} };
+  const dates = g.release_dates ?? [];
+  const european = dates.filter((r) => EUROPE.test(r.release_region?.region ?? "") || r.region === 1 || r.region === 8);
+  const byPlatform: Record<string, string[]> = {};
+  for (const r of european.length ? european : dates) {
+    const launch = launchOfRelease(r);
+    if (!launch) continue;
+    const name = r.platform ? (PLATFORM_NAMES[r.platform.abbreviation ?? ""] ?? PLATFORM_NAMES[r.platform.name ?? ""] ?? r.platform.abbreviation ?? r.platform.name) : undefined;
+    (byPlatform[name ?? ""] ??= []).push(launch);
+  }
+  const platforms = Object.fromEntries(Object.entries(byPlatform).flatMap(([name, list]) => (name ? [[name, earliest(list)]] : [])));
+  const all = earliest(Object.values(byPlatform).flat());
+  if (all) return { any: all, byPlatform: platforms };
+  if (g.first_release_date != null) return { any: isoDay(g.first_release_date), byPlatform: platforms };
+  return { any: /alpha|beta|rumou?red/i.test(status) ? "pendiente" : null, byPlatform: platforms };
+}

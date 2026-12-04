@@ -27,7 +27,12 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
   const [target, setTarget] = useState(wish?.targetPrice != null ? String(wish.targetPrice).replace(".", ",") : "");
   const [notes, setNotes] = useState(wish?.notes ?? "");
   const [prices, setPrices] = useState(wish?.prices ?? []);
+  // Sin IGDB, la fecha de salida se pone a mano (un día); con IGDB, llega sola.
+  const [launch, setLaunch] = useState(wish?.launch?.length === 10 ? isoToDmy(wish.launch) : "");
   const [submitted, setSubmitted] = useState(false);
+  const linked = picked ? picked.igdbId != null : wish?.igdbId != null;
+  const launchParsed = parseDmy(launch);
+  const launchError = linked || launchParsed.ok ? null : launchParsed.error;
 
   const targetValue = parseDecimal(target);
   const titleError = !title.trim() ? "Escribe el título." : null;
@@ -38,7 +43,7 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
   function save(e: React.FormEvent) {
     e.preventDefault();
     setSubmitted(true);
-    if (titleError || targetError) return;
+    if (titleError || targetError || launchError) return;
     const data = {
       title: title.trim(),
       platform: platform.trim() || null,
@@ -47,6 +52,8 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
       notes: notes.trim() || null,
       prices,
       ...(picked ? { coverUrl: picked.coverUrl, igdbId: picked.igdbId, genres: picked.genres } : {}),
+      // Enlazado con IGDB, la fecha la pone la app (otro juego elegido: se vuelve a mirar); si no, la escrita.
+      ...(linked ? (picked ? { launch: null } : {}) : { launch: launchParsed.ok ? launchParsed.iso : null }),
     };
     if (wish) actions.updateWish(wish.id, data);
     else {
@@ -111,6 +118,24 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
             {submitted && targetError && <p className="error">{targetError}</p>}
           </div>
         </div>
+        {!linked && (
+          <div className="field">
+            <label htmlFor="wish-launch">Fecha de salida</label>
+            <DateInput
+              id="wish-launch"
+              className="input"
+              value={launch}
+              aria-invalid={submitted && launchError ? true : undefined}
+              aria-describedby="wish-launch-hint"
+              pickClassName="btn btn-icon"
+              onChange={setLaunch}
+            />
+            {submitted && launchError && <p className="error">{launchError}</p>}
+            <p className="hint" id="wish-launch-hint">
+              Si aún no ha salido, va en «Próximamente» hasta ese día. Elegido del catálogo, la fecha llega sola.
+            </p>
+          </div>
+        )}
         <div className="field">
           <span className="label" id="wish-priority">
             Prioridad

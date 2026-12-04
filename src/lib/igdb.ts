@@ -1,5 +1,6 @@
 import "server-only";
 import type { CatalogGame } from "./catalog";
+import type { LaunchInfo } from "./launch";
 import type { GameType } from "./model";
 import {
   GENRES_ES,
@@ -9,8 +10,12 @@ import {
   SERIES_FIELDS,
   SIMPLE_SERIES_FIELDS,
   TYPE_FIELDS,
+  type IgdbLaunchGame,
   type IgdbVersionParent,
+  LAUNCH_FIELDS,
+  LAUNCH_FIELDS_OLD,
   baseGameOf,
+  launchesFrom,
   gameTypeOf,
   guessMoods,
   mapModes,
@@ -204,6 +209,18 @@ const versionParents = (list: string) =>
 export async function typesByIgdbIds(ids: number[]): Promise<Record<string, { gameType: GameType | null; baseGame: string | null }>> {
   const games = await igdb<IgdbGame[]>("games", `fields ${TYPE_FIELDS}; where id = (${ids.join(",")}); limit ${ids.length};`);
   return Object.fromEntries(games.map((g) => [String(g.id), { gameType: gameTypeOf(g), baseGame: baseGameOf(g) }]));
+}
+
+/**
+ * Cuándo sale cada juego de IGDB, por su número, en general y en cada plataforma (ver `launchesFrom`). Primero con el
+ * formato y la región de antes, que IGDB aún da; si ya no los acepta, sin ellos.
+ */
+export async function launchesByIgdbIds(ids: number[]): Promise<Record<string, LaunchInfo>> {
+  const query = (fields: string) => `fields ${fields}; where id = (${ids.join(",")}); limit ${ids.length};`;
+  const games = await igdb<(IgdbLaunchGame & { id: number })[]>("games", query(LAUNCH_FIELDS_OLD)).catch(() =>
+    igdb<(IgdbLaunchGame & { id: number })[]>("games", query(LAUNCH_FIELDS)),
+  );
+  return Object.fromEntries(games.map((g) => [String(g.id), launchesFrom(g)]));
 }
 
 /**

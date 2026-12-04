@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
-import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle } from "@/lib/model";
+import { daysSinceLaunch, isUpcoming, launchLabel, launchSortKey } from "@/lib/launch";
+import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle, todayIso } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
 import { atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
@@ -25,6 +26,9 @@ const SORT_LABEL: Record<Sort, string> = {
   objetivo: "Más cerca del objetivo",
 };
 const PRIORITY_RANK: Record<Priority, number> = { alta: 0, media: 1, baja: 2 };
+/** Las dos pestañas, si hay deseos que aún no han salido: los que ya se venden y los que no. */
+type Tab = "venta" | "proximamente";
+const TAB_LABEL: Record<Tab, string> = { venta: "A la venta", proximamente: "Próximamente" };
 
 /** Lo que ha hecho «Buscar en las tiendas», en una frase. */
 function syncSummary(r: SyncResult): string {
@@ -99,17 +103,32 @@ export function WishlistView() {
 
   const platforms = useMemo(() => [...new Set(library.wishlist.map((w) => w.platform).filter(Boolean) as string[])].sort(), [library.wishlist]);
 
+  // Los que aún no han salido van en su pestaña; sin ninguno, no hay pestañas.
+  const today = todayIso();
+  const counts = useMemo(() => {
+    const upcoming = library.wishlist.filter((w) => isUpcoming(w.launch, today));
+    return {
+      venta: groupWishes(library.wishlist.filter((w) => !isUpcoming(w.launch, today))).length,
+      proximamente: groupWishes(upcoming).length,
+    };
+  }, [library.wishlist, today]);
+  const [tabChoice, setTab] = useState<Tab>("venta");
+  const tab: Tab = counts.proximamente ? tabChoice : "venta";
+
   const visible = useMemo(() => {
     const n = normalizeTitle(q);
     const list = library.wishlist.filter(
       (w) =>
+        isUpcoming(w.launch, today) === (tab === "proximamente") &&
         (!n || normalizeTitle(w.title).includes(n)) &&
         (!priorities.length || priorities.includes(w.priority)) &&
         (!platform || w.platform === platform),
     );
-    const today = new Date();
+    // Los próximos, siempre del que sale antes al que no tiene fecha.
+    if (tab === "proximamente") return list.sort((a, b) => launchSortKey(a.launch).localeCompare(launchSortKey(b.launch)) || a.title.localeCompare(b.title, "es"));
+    const at = new Date();
     const gap = (w: WishItem) => {
-      const p = shownPrice(w, today);
+      const p = shownPrice(w, at);
       return p && w.targetPrice != null ? p.amount - w.targetPrice : Number.POSITIVE_INFINITY;
     };
     return list.sort((a, b) => {
@@ -118,7 +137,7 @@ export function WishlistView() {
       if (sort === "objetivo") return gap(a) - gap(b) || a.title.localeCompare(b.title, "es");
       return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || b.createdAt.localeCompare(a.createdAt);
     });
-  }, [library.wishlist, q, priorities, platform, sort]);
+  }, [library.wishlist, q, priorities, platform, sort, tab, today]);
 
   // Un juego deseado en varias plataformas, en una sola tarjeta: la cabecera cuenta juegos, no entradas.
   const groups = useMemo(() => groupWishes(visible), [visible]);
@@ -135,10 +154,11 @@ export function WishlistView() {
   /**
    * El precio de un deseo, como una tira: una casilla por tienda con su último precio, de la más barata a la más cara (la
    * más barata, en verde, si lo es de verdad); al lado, el objetivo y la fecha. Sin precio, el objetivo (o, en una fila de
-   * plataforma, «sin precio visto»).
+   * plataforma, «sin precio visto»). Si aún no ha salido, cada casilla dice «reserva»; sin precio, que aún no lo tiene.
    */
   const priceLine = (w: WishItem, always: boolean) => {
     const p = shownPrice(w, now);
+    const preorder = isUpcoming(w.launch, today);
     if (p) {
       const diff = w.targetPrice != null ? p.amount - w.targetPrice : null;
       const offer = currentOffer(w, now);
@@ -156,6 +176,7 @@ export function WishlistView() {
                 <span className={styles.cellStore}>
                   {s.store}
                   {s.date !== p.date ? ` · ${formatDate(s.date)}` : ""}
+                  {preorder && <span className={styles.cellPreorder}>reserva</span>}
                   {s.percent ? <span className={styles.cellOff}>−{s.percent} %</span> : null}
                 </span>{" "}
                 <span className={`${styles.amount} num`}>{formatMoney(s.amount)}</span>
@@ -209,7 +230,7 @@ export function WishlistView() {
         </div>
       );
     }
-    if (w.targetPrice == null && !always) return null;
+    if (w.targetPrice == null && !always && !preorder) return null;
     return (
       <div className={styles.priceRow}>
         {w.targetPrice != null && (
@@ -217,9 +238,37 @@ export function WishlistView() {
             <span className={`${styles.verdict} num`}>Objetivo {formatMoney(w.targetPrice)}</span>
           </p>
         )}
-        <span className={styles.priceMeta}>sin precio visto</span>
+        <span className={styles.priceMeta}>{preorder ? "aún sin precio en tus tiendas" : "sin precio visto"}</span>
       </div>
     );
+  };
+
+  /** Cuándo sale, y cuánto falta si se sabe el día; esta semana, resaltado. */
+  const launchLine = (launch: string) => {
+    const { when, count, soon } = launchLabel(launch, today);
+    return (
+      <p className={styles.launch}>
+        {when}
+        {count ? (
+          <span className={styles.countdown} data-soon={soon || undefined}>
+            {count}
+          </span>
+        ) : launch !== "pendiente" ? (
+          <span className={styles.countdown} data-vague>
+            sin día
+          </span>
+        ) : null}
+      </p>
+    );
+  };
+
+  /** En las pestañas, las flechas pasan de una a otra (y llevan el foco). */
+  const moveTab = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const next: Tab = e.key === "Home" ? "venta" : e.key === "End" ? "proximamente" : tab === "venta" ? "proximamente" : "venta";
+    setTab(next);
+    document.getElementById(`pestana-${next}`)?.focus();
   };
 
   // Al elegir una opción, el menú de «⋯» se pliega.
@@ -328,16 +377,19 @@ export function WishlistView() {
           </select>
         </label>
       )}
-      <label className={styles.select}>
-        <span className="sr-only">Ordenar</span>
-        <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-          {(Object.keys(SORT_LABEL) as Sort[]).map((s) => (
-            <option key={s} value={s}>
-              {SORT_LABEL[s]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {/* En «Próximamente», el orden es siempre por fecha de salida. */}
+      {tab === "venta" && (
+        <label className={styles.select}>
+          <span className="sr-only">Ordenar</span>
+          <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            {(Object.keys(SORT_LABEL) as Sort[]).map((s) => (
+              <option key={s} value={s}>
+                {SORT_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </>
   );
 
@@ -409,13 +461,33 @@ export function WishlistView() {
             )}
           </div>
 
+          {counts.proximamente > 0 && (
+            <div className={styles.tabs} role="tablist" aria-label="Lista de deseos" onKeyDown={moveTab}>
+              {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  id={`pestana-${t}`}
+                  aria-selected={tab === t}
+                  aria-controls="lista-deseos"
+                  tabIndex={tab === t ? 0 : -1}
+                  className={styles.tab}
+                  onClick={() => setTab(t)}
+                >
+                  {TAB_LABEL[t]} <span className="num">({counts[t]})</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {visible.length === 0 ? (
             <div className="empty">
               <h2>Ningún deseo coincide</h2>
               <p>Prueba con otro título o quita algún filtro.</p>
             </div>
           ) : (
-            <section className="window" aria-label="Deseos">
+            <section id="lista-deseos" className="window" aria-label="Deseos">
             <ul className={styles.list}>
               {groups.map((group) => {
                 // Un juego, una tarjeta: el título una vez y, debajo, una fila por plataforma con su precio y sus botones.
@@ -425,6 +497,9 @@ export function WishlistView() {
                 const gameMenu = `juego-${group[0].id}`;
                 // La prioridad, una vez junto al título si todas las plataformas la comparten; si no, en cada fila.
                 const shared = group.every((w) => w.priority === group[0].priority) ? group[0].priority : null;
+                // Recién salido (esta semana): «¡Sale hoy!» o «¡Ya ha salido!», junto al título.
+                const since = group.flatMap((w) => daysSinceLaunch(w.launch, today) ?? []);
+                const fresh = since.length ? Math.min(...since) : null;
                 const platformRows = rows.map((w) => {
                   const meta = [shared ? null : `prioridad ${PRIORITY_LABEL[w.priority].toLowerCase()}`, w.demo ? "demostración" : null].filter(Boolean);
                   const name = several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title;
@@ -442,7 +517,10 @@ export function WishlistView() {
                         {/* Precio, Editar y Quitar, plegados tras «⋯»: este, el del móvil. */}
                         {moreButton(w, name, styles.moreBtn)}
                       </p>
-                      <div className={styles.priceCell}>{priceLine(w, several)}</div>
+                      <div className={styles.priceCell}>
+                        {w.launch && isUpcoming(w.launch, today) && launchLine(w.launch)}
+                        {priceLine(w, several)}
+                      </div>
                       {w.notes && <p className={styles.notes}>{w.notes}</p>}
                       {buttons(w, name)}
                       {haveButton(w)}
@@ -464,7 +542,10 @@ export function WishlistView() {
                     <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
                     <div className={styles.body}>
                       <div className={styles.titleLine}>
-                        <strong className={styles.title}>{title}</strong>
+                        <strong className={styles.title}>
+                          {title}
+                          {fresh != null && <span className={styles.outBadge}>{fresh === 0 ? "¡Sale hoy!" : "¡Ya ha salido!"}</span>}
+                        </strong>
                         {shared && (
                           <span className={styles.priority}>
                             prioridad{" "}

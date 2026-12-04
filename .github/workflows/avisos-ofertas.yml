@@ -1,7 +1,7 @@
 name: Avisos de ofertas
 
 # Dos veces al día pide a la app que mire los precios de los deseos con precio objetivo (eShop de Nintendo, Steam y,
-# por IsThereAnyDeal, Epic y Ubisoft) y que avise al móvil si alguno ha bajado a su objetivo. Los avisos se activan en
+# por IsThereAnyDeal, Epic y Ubisoft) y que avise al móvil si alguno ha bajado a su objetivo, o si sale hoy. Los avisos se activan en
 # Deseos, en la app instalada.
 #
 # La app solo lo hace con la clave AVISOS_CLAVE: en Supabase solo está su huella (migración 0020). Si algo falla, la
@@ -36,7 +36,7 @@ jobs:
             -o resumen.json
           node -e '
             const r = JSON.parse(require("fs").readFileSync("resumen.json", "utf8"));
-            console.log(`Deseos mirados: ${r.watched} · precios nuevos: ${r.newPrices} · avisos: ${r.notified} · enviados: ${r.sent} · suscripciones quitadas: ${r.removed}`);
+            console.log(`Deseos mirados: ${r.watched} · precios nuevos: ${r.newPrices} · avisos: ${r.notified} · juegos que salen: ${r.launchesNotified ?? 0} · enviados: ${r.sent} · suscripciones quitadas: ${r.removed}`);
             if (r.failed?.length) console.log(`::warning::No respondió: ${r.failed.join(", ")}. Se mirará en la próxima vuelta.`);
           '
 
