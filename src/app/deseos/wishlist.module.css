@@ -243,10 +243,11 @@
   display: grid;
 }
 .platformRow {
+  position: relative;
   display: grid;
   grid-template-columns: 10rem minmax(min-content, 1fr) auto auto;
-  grid-template-areas: "plat price sec have" ". notes notes notes";
-  gap: 0 20px;
+  grid-template-areas: "plat price have more" ". notes notes notes";
+  gap: 0 16px;
   align-items: center;
   padding: 8px 0;
   border-top: 2px solid var(--line);
@@ -416,25 +417,31 @@
   font-size: var(--size-note);
   line-height: 1.15;
 }
-/* «Ya lo tengo», enmarcado y al final de la fila; a su izquierda, las calladas. */
+/* «Ya lo tengo», enmarcado y casi al final de la fila; detrás, «⋯» con Precio, Editar y Quitar. */
 .actions {
   grid-area: have;
   display: grid;
   justify-items: end;
 }
-.secondary {
-  grid-area: sec;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 2px;
-}
-.secondary :global(.btn) {
-  padding-inline: 8px;
+.rowMore {
+  grid-area: more;
+  margin-left: -10px;
   color: var(--muted);
 }
-.secondary :global(.btn:hover) {
-  color: var(--white);
+/*
+ * El menú del «⋯» de la plataforma: en el ordenador flota justo bajo «⋯» (centrado en la fila, 34 px de alto), pegado a
+ * su derecha y sin mover la fila.
+ */
+.secondary {
+  display: none;
+  grid-area: more;
+}
+.secondary.secondaryOpen {
+  position: absolute;
+  top: calc(50% + 27px);
+  right: 0;
+  width: 14rem;
+  z-index: 5;
 }
 .form {
   display: grid;
@@ -477,22 +484,6 @@
   display: none;
 }
 
-/* Sin sitio para todo en una línea: las calladas bajan, bajo el precio. */
-@media (max-width: 1200px) {
-  .platformRow {
-    grid-template-columns: 10rem minmax(min-content, 1fr) auto;
-    grid-template-areas: "plat price have" ". notes notes" ". sec sec";
-  }
-  .secondary {
-    justify-content: start;
-    margin: 2px 0 0 -8px;
-  }
-  /* «Ya lo tengo», a la altura del precio, no en medio de las tres líneas. */
-  .actions {
-    align-self: start;
-    margin-top: 2px;
-  }
-}
 @media (max-width: 899px) {
   /* El título, en una línea; debajo, el recuento y, a su altura, «+ Deseo». Los avisos y los precios, en la hoja de Filtros. */
   .head {
@@ -641,7 +632,15 @@
   }
   /* En el móvil, los menús de «⋯» empujan lo de debajo: bajo su plataforma, o bajo el título el del juego. */
   .secondary.secondaryOpen {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: auto;
     margin: 6px 0 4px;
+  }
+  /* El «⋯» del ordenador; en el móvil va junto al nombre de la plataforma (con la fila delante, gana a .btn). */
+  .platformRow .rowMore {
+    display: none;
   }
   .addRow.secondaryOpen {
     position: relative;

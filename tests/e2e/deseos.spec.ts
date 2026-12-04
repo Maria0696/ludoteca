@@ -67,7 +67,7 @@ test("un juego deseado en varias plataformas sale en una sola tarjeta, con una f
   await expect(rows.filter({ hasText: "PS5" })).toContainText("sin precio visto");
   // Cada plataforma, con sus botones.
   await expect(card.getByRole("button", { name: "Ya lo tengo" })).toHaveCount(2);
-  await expect(card.getByRole("button", { name: "Quitar 007 First Light (PS5) de la lista" })).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Más acciones de/ })).toHaveCount(2);
 
   // Con el filtro de plataforma, solo la fila de esa plataforma.
   await page.getByRole("combobox").filter({ hasText: "Todas las plataformas" }).selectOption("PC");
@@ -76,6 +76,7 @@ test("un juego deseado en varias plataformas sale en una sola tarjeta, con una f
   await page.getByRole("combobox").filter({ hasText: "PC" }).first().selectOption("");
 
   // Si queda una sola plataforma, la tarjeta vuelve a ser la de siempre.
+  await card.getByRole("button", { name: "Más acciones de 007 First Light (PS5)" }).click();
   await card.getByRole("button", { name: "Quitar 007 First Light (PS5) de la lista" }).click();
   await expect(card.getByRole("list", { name: /^Plataformas de/ })).toHaveCount(0);
   await expect(card).toContainText("34,99");
@@ -248,10 +249,12 @@ test("la prioridad, en una pastilla a la derecha del título (la alta, en oro), 
     const card = cards(page).filter({ hasText: title });
     const have = (await card.getByRole("button", { name: "Ya lo tengo" }).last().boundingBox())!;
     const pillBox = (await card.locator("[data-priority]").boundingBox())!;
-    // «⋯», a la derecha del todo (alineado con «Ya lo tengo») y la pastilla, justo antes.
+    // «⋯», a la derecha del todo (en la columna de los «⋯» de las plataformas) y la pastilla, justo antes.
     const more = card.getByRole("button", { name: `Opciones de «${title}»` });
     const moreBox = (await more.boundingBox())!;
-    expect(Math.abs(moreBox.x + moreBox.width - (have.x + have.width))).toBeLessThan(4);
+    const rowMore = (await card.getByRole("button", { name: /^Más acciones de/ }).last().boundingBox())!;
+    expect(Math.abs(moreBox.x + moreBox.width - (rowMore.x + rowMore.width))).toBeLessThan(2);
+    expect(have.x + have.width).toBeLessThanOrEqual(rowMore.x);
     expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(moreBox.x);
     expect(Math.abs(pillBox.y + pillBox.height / 2 - (moreBox.y + moreBox.height / 2))).toBeLessThan(4);
     // Sin fila suelta al pie: «Otra plataforma», en el menú de «⋯», que sale debajo y pegado a la derecha.
