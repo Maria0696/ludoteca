@@ -185,3 +185,25 @@ const storedPrices = (page: Page) =>
         };
       }),
   );
+
+test("al editar un deseo, el catálogo no se abre solo con el título que ya tiene; al escribir otro, sí", async ({ page }) => {
+  await withWishes(page, [wish({ title: "Celeste", igdbId: 1 })]);
+  const asked: string[] = [];
+  await page.route("**/api/catalogo?*", (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("q") ?? "");
+    return route.fulfill({ json: { ok: true, results: [{ igdbId: 2, title: "Celeste 64", year: 2019, coverUrl: null, platforms: [], genres: [] }] } });
+  });
+  await openApp(page, "/deseos");
+  const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Celeste" });
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
+  await item.getByRole("button", { name: "Editar Celeste" }).click();
+  const editor = page.getByRole("dialog", { name: "Editar «Celeste»" });
+  const title = editor.getByRole("combobox", { name: "Título" });
+  await expect(title).toHaveValue("Celeste");
+  await page.waitForTimeout(800);
+  expect(asked).toEqual([]);
+  await expect(title).toHaveAttribute("aria-expanded", "false");
+  await title.fill("Celeste 6");
+  await expect(title).toHaveAttribute("aria-expanded", "true");
+  expect(asked).toEqual(["Celeste 6"]);
+});

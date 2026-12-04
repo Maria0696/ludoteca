@@ -15,6 +15,7 @@ import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib
 import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, todayIso } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import { groupWishes, isWishedPlatform, platformWish, wishedPlatforms } from "@/lib/wish-groups";
+import { PriceChart } from "./PriceChart";
 import styles from "./wishlist.module.css";
 
 /** Alta o edición de un deseo. */
@@ -84,6 +85,7 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
           <TitleWithCatalog
             id="wish-title"
             value={title}
+            waitForTyping={!!wish}
             onChange={(v) => {
               setTitle(v);
               setPicked(null);
@@ -188,7 +190,11 @@ export function PriceHistoryDialog({ wish, onClose }: { wish: WishItem; onClose:
         </>
       }
     >
+      {/* Arriba, cómo ha ido el precio en cada tienda (con lo que se quite aquí, ya sin ello). */}
+      <PriceChart wish={{ ...current, prices: current.prices.filter((p) => !removed.has(p.id)) }} />
       {prices.length ? (
+        <>
+        <p className={styles.listLabel}>Apuntados por la app y a mano</p>
         <ul className={styles.priceList}>
           {prices.map((p) => (
             <li key={p.id}>
@@ -208,6 +214,7 @@ export function PriceHistoryDialog({ wish, onClose }: { wish: WishItem; onClose:
             </li>
           ))}
         </ul>
+        </>
       ) : (
         <p className="muted">No queda ningún precio registrado.</p>
       )}
