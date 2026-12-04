@@ -1,9 +1,9 @@
 import { type Page, expect, test } from "@playwright/test";
 import { createBackup, parseBackup } from "../../src/lib/backup";
 import { type WishItem, createGame, emptyLibrary } from "../../src/lib/model";
-import { EPIC, ESHOP, STEAM, UBISOFT, checkedLabel, currentOffer, newPriceRecords, offerAlerts, pickEshop, pickSteam, quotesFor, rankEshop } from "../../src/lib/price-watch";
+import { EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, offerAlerts, pickEshop, pickSteam, quotesFor, rankEshop } from "../../src/lib/price-watch";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
-import { parseEshopPrices, parseEshopSearch, parseItadLookup, parseItadPrices, parseSteamPrices, parseSteamSearch } from "../../src/lib/store-prices";
+import { parseEshopPrices, parseEshopSearch, parseItadLookup, parseItadLows, parseItadPrices, parseSteamPrices, parseSteamSearch } from "../../src/lib/store-prices";
 import { openApp } from "./helpers";
 
 /* Precios de la lista de deseos: el eShop de Nintendo España, Steam y (por IsThereAnyDeal) Epic y Ubisoft, mirados por la app. */
@@ -253,10 +253,10 @@ test("las rutas de precios comprueban lo que se les pide y, sin nada que mirar, 
   expect((await request.post("/api/precios", { data: { eshop: ["no-es-un-codigo"] } })).status()).toBe(400);
   expect((await request.post("/api/precios", { data: { itad: ["no-es-un-id"] } })).status()).toBe(400);
   const empty = await request.post("/api/precios", { data: { eshop: [], steam: [] } });
-  expect(await empty.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, failed: [], itadOff: false });
+  expect(await empty.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, lows: {}, failed: [], itadOff: false });
   // Sin la clave de IsThereAnyDeal (como en las pruebas), Epic y Ubisoft no se miran: no es un fallo, pero lo dice.
   const noKey = await request.post("/api/precios", { data: { itad: [ITAD_HADES] } });
-  expect(await noKey.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, failed: [], itadOff: true });
+  expect(await noKey.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, lows: {}, failed: [], itadOff: true });
   expect(await (await request.post("/api/precios/itad", { data: { titles: ["Hades"] } })).json()).toMatchObject({ ok: false, reason: "no-configurado" });
   expect((await request.get("/api/precios/eshop?q=a&plataforma=Switch")).status()).toBe(400);
   expect((await request.get("/api/precios/eshop?q=zelda&plataforma=PS5")).status()).toBe(400);
@@ -317,6 +317,8 @@ async function fakeStores(
     steamSearch?: unknown[];
     itadLinks?: { steam?: Record<string, string>; titles?: Record<string, string> };
     itad?: Record<string, unknown>;
+    /** El mínimo histórico de IsThereAnyDeal, por juego. */
+    lows?: Record<string, unknown>;
     /** Como si faltara la clave de IsThereAnyDeal en el servidor. */
     itadOff?: boolean;
   } = {},
@@ -338,7 +340,7 @@ async function fakeStores(
     asked.eshop.push(...body.eshop);
     asked.steam.push(...body.steam);
     asked.itad.push(...body.itad);
-    return route.fulfill({ json: { ok: true, eshop, steam: extra.steam ?? {}, itad: extra.itad ?? {}, failed: [], itadOff: Boolean(extra.itadOff) } });
+    return route.fulfill({ json: { ok: true, eshop, steam: extra.steam ?? {}, itad: extra.itad ?? {}, lows: extra.lows ?? {}, failed: [], itadOff: Boolean(extra.itadOff) } });
   });
   return asked;
 }
@@ -516,4 +518,77 @@ test("si Steam no tiene un único juego con ese título, se elige viendo el prec
   await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await expect(item.getByRole("button", { name: "Elegir en Steam" })).toHaveCount(0);
   expect(asked.steam).toContain(1145360);
+});
+
+test("el mínimo histórico de IsThereAnyDeal: solo Steam, Epic y Ubisoft, en euros, el más bajo de las tres", () => {
+  const low = (shop: number, amount: number, timestamp: string, currency = "EUR") => ({ shop: { id: shop }, price: { amount, currency }, regular: { amount: 59.99, currency }, cut: 80, timestamp });
+  expect(
+    parseItadLows([
+      { id: ITAD_HADES, lows: [low(61, 14.99, "2025-03-20T17:00:00+01:00"), low(16, 12, "2025-06-01T10:00:00+02:00"), low(35, 5, "2024-01-01T00:00:00Z")] },
+      { id: "otro", lows: [low(61, 9.99, "2025-01-01T00:00:00Z", "USD")] },
+      { id: "nada", lows: [] },
+    ]),
+  ).toEqual({ [ITAD_HADES]: { amount: 12, store: EPIC, date: "2025-06-01" } });
+  expect(parseItadLows({ error: true })).toEqual({});
+});
+
+test("el mínimo de un deseo: el de IsThereAnyDeal o, sin él, el visto por la app (si lleva más de un día)", () => {
+  const p = (amount: number, store: string | null, date: string, regular: number | null = null) => ({ id: crypto.randomUUID(), amount, regular, until: null, store, date });
+  const pc = wish({ platform: "PC", prices: [p(30, STEAM, "2026-11-27")] });
+  expect(historyLow(pc, { amount: 12, store: STEAM, date: "2025-03-20" })).toEqual({ amount: 12, store: STEAM, date: "2025-03-20", source: "itad", since: null });
+  // Si la app vio menos que IsThereAnyDeal, manda lo visto.
+  expect(historyLow(wish({ prices: [p(10, EPIC, "2026-11-20")] }), { amount: 12, store: STEAM, date: "2025-03-20" })).toMatchObject({ amount: 10, store: EPIC, source: "itad" });
+  // El eShop: lo visto por la app desde el primer día; lo apuntado a mano en otra tienda no cuenta.
+  const sw = wish({ prices: [p(39.99, ESHOP, "2026-11-20"), p(29.99, ESHOP, "2026-11-25"), p(9, "Amazon", "2026-11-21"), p(34.99, ESHOP, "2026-11-27")] });
+  expect(historyLow(sw)).toEqual({ amount: 29.99, store: ESHOP, date: "2026-11-25", source: "app", since: "2026-11-20" });
+  // Con un solo día visto, nada que decir.
+  expect(historyLow(wish({ prices: [p(39.99, ESHOP, "2026-11-27")] }))).toBeNull();
+  expect(historyLow(wish())).toBeNull();
+});
+
+test("en mínimo: la oferta de ahora iguala o baja el mínimo; sin oferta, no", () => {
+  const now = new Date("2026-11-27T12:00:00Z");
+  const p = (amount: number, date: string, regular: number | null = null, store = ESHOP) => ({ id: crypto.randomUUID(), amount, regular, until: "2026-12-10T00:00:00Z", store, date });
+  const sw = wish({ prices: [p(39.99, "2026-11-20", 39.99), p(29.99, "2026-11-27", 39.99)] });
+  expect(atHistoryLow(sw, historyLow(sw), now)).toBe(true);
+  const worse = wish({ prices: [p(19.99, "2026-11-01", 39.99), p(29.99, "2026-11-27", 39.99)] });
+  expect(atHistoryLow(worse, historyLow(worse), now)).toBe(false);
+  const pc = wish({ platform: "PC", prices: [p(14.99, "2026-11-27", 59.99, STEAM)] });
+  expect(atHistoryLow(pc, historyLow(pc, { amount: 14.99, store: STEAM, date: "2025-03-20" }), now)).toBe(true);
+  expect(atHistoryLow(pc, historyLow(pc, { amount: 12, store: STEAM, date: "2025-03-20" }), now)).toBe(false);
+  // Sin oferta (a precio normal), aunque sea el más bajo, no.
+  const full = wish({ prices: [p(59.99, "2026-11-20", 59.99, STEAM), p(59.99, "2026-11-27", 59.99, STEAM)] });
+  expect(atHistoryLow(full, historyLow(full, { amount: 59.99, store: STEAM, date: "2024-01-01" }), now)).toBe(false);
+});
+
+test("en Deseos sale el mínimo: el histórico en los de PC y el visto por la app en los de Switch", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T10:00:00"));
+  const rec = (amount: number, date: string, regular: number) => ({ id: crypto.randomUUID(), amount, regular, until: null, store: ESHOP, date });
+  await withWishes(page, [
+    wish({ title: "Red Dead Redemption 2", platform: "PC", steamAppId: 1174180, itadId: ITAD_HADES }),
+    wish({ title: "Hades II", platform: "Switch", eshopNsuid: "70010000060676", prices: [rec(29.99, "2026-11-10", 29.99), rec(24.99, "2026-11-20", 29.99), rec(27.99, "2026-11-25", 29.99)] }),
+  ]);
+  await fakeStores(page, [], {}, {
+    steam: { "1174180": { amount: 59.99, regular: 59.99, until: null } },
+    lows: { [ITAD_HADES]: { amount: 12, store: STEAM, date: "2025-03-20" } },
+  });
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Mirar ahora" }).click();
+  const list = page.getByRole("region", { name: "Deseos" });
+  await expect(list.getByRole("listitem").filter({ hasText: "Red Dead" })).toContainText("Mínimo histórico: 12,00 € en Steam · 20 mar 2025");
+  await expect(list.getByRole("listitem").filter({ hasText: "Hades II" })).toContainText("Mínimo visto: 24,99 € en el eShop · desde 10 nov 2026");
+});
+
+test("si la oferta de ahora es el mínimo histórico, lo dice bien claro", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T10:00:00"));
+  await withWishes(page, [wish({ title: "Red Dead Redemption 2", platform: "PC", steamAppId: 1174180, itadId: ITAD_HADES })]);
+  await fakeStores(page, [], {}, {
+    steam: { "1174180": { amount: 12, regular: 59.99, until: null } },
+    lows: { [ITAD_HADES]: { amount: 12, store: STEAM, date: "2025-03-20" } },
+  });
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Mirar ahora" }).click();
+  const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Red Dead" });
+  await expect(item).toContainText("¡Mínimo histórico!");
+  await expect(item).not.toContainText("Mínimo histórico:");
 });

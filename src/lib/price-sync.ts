@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type WishItem, newId, todayIso } from "./model";
 import {
   type EshopCandidate,
   type StorePrices,
   type SteamCandidate,
+  type StoreLow,
   isEshopPlatform,
   newPriceRecords,
   pickEshop,
@@ -19,13 +20,15 @@ import { useLibrary } from "./store";
  * y Ubisoft), como mucho cada 6 horas al abrirse, y también al pulsar «Mirar ahora». Primero enlaza los deseos que aún
  * no lo están (Steam por IGDB y, si no, por título; el eShop por título, y si hay dudas, «por elegir»; IsThereAnyDeal
  * por el número de Steam o por título) y luego apunta los precios que hayan cambiado. Lo que recuerda (cuándo miró, a
- * quién ya intentó enlazar hoy, quién está por elegir) se queda en este navegador.
+ * quién ya intentó enlazar hoy, quién está por elegir, el mínimo histórico de cada juego en IsThereAnyDeal) se queda
+ * en este navegador.
  */
 
 const LAST_KEY = "ludoteca:precios-mirados";
 const TRIED_KEY = "ludoteca:precios-intentados";
 const PENDING_KEY = "ludoteca:eshop-por-elegir";
 const CHANGE_EVENT = "ludoteca:precios-cambiados";
+const LOWS_KEY = "ludoteca:minimos-historicos";
 const EVERY_MS = 6 * 60 * 60 * 1000;
 
 type UpdateWish = (id: string, patch: Partial<WishItem>) => void;
@@ -61,8 +64,12 @@ async function refreshPrices(wishes: WishItem[], links: Links, updateWish: Updat
   const steam = [...new Set(linked.flatMap((w) => links.get(w.id)?.steam ?? []))];
   const itad = [...new Set(linked.flatMap((w) => links.get(w.id)?.itad ?? []))];
   if (!eshop.length && !steam.length && !itad.length) return { updated: 0, failed: false };
-  const res = await call<StorePrices & { ok: boolean; failed?: string[]; itadOff?: boolean }>("/api/precios", { eshop, steam, itad });
+  const res = await call<StorePrices & { ok: boolean; failed?: string[]; itadOff?: boolean; lows?: Record<string, StoreLow> }>("/api/precios", { eshop, steam, itad });
   if (!res.ok) return { updated: 0, failed: true };
+  if (res.lows && Object.keys(res.lows).length) {
+    writeJson(LOWS_KEY, { ...readJson<Record<string, StoreLow>>(LOWS_KEY, {}), ...res.lows });
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  }
   const today = todayIso();
   let updated = 0;
   for (const w of linked) {
@@ -255,6 +262,28 @@ export function usePendingEshop(): Set<string> {
     () => "[]",
   );
   return new Set(JSON.parse(raw) as string[]);
+}
+
+/** El mínimo histórico de IsThereAnyDeal (Steam, Epic y Ubisoft) de cada juego, por su id allí, según lo último mirado. */
+export function useItadLows(): Record<string, StoreLow> {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        return window.localStorage.getItem(LOWS_KEY) ?? "{}";
+      } catch {
+        return "{}";
+      }
+    },
+    () => "{}",
+  );
+  return useMemo(() => {
+    try {
+      return JSON.parse(raw) as Record<string, StoreLow>;
+    } catch {
+      return {};
+    }
+  }, [raw]);
 }
 
 /** Cuándo se miraron los precios por última vez en este navegador (fecha ISO), o `null` si nunca. */
