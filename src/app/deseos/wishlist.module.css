@@ -771,38 +771,72 @@
   outline: 3px solid var(--gold);
   outline-offset: -3px;
 }
-/* Cuándo sale, sobre los precios, con la cuenta atrás al lado: esta semana, en relleno. */
-.launch {
+/* Un deseo que aún no ha salido: su hoja de calendario y, al lado, cuánto falta y a cuánto se reserva. */
+.launchRow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  margin-bottom: 8px;
-  color: var(--paper);
-  font-size: var(--size-meta);
-  line-height: 1.1;
+  gap: 14px;
 }
-.countdown {
-  padding: 0 8px;
-  box-shadow: inset 0 0 0 2px var(--st-completado);
-  color: var(--st-completado);
-  font-size: var(--size-note);
-  white-space: nowrap;
-}
-.countdown[data-soon] {
-  background: var(--st-completado);
-  color: var(--gold-ink);
-}
-.countdown[data-vague] {
+.calendar {
+  display: grid;
+  flex: none;
+  width: 64px;
+  text-align: center;
   box-shadow: inset 0 0 0 2px var(--line);
-  color: var(--muted);
+  line-height: 1.2;
 }
-/* «reserva», en la casilla de cada tienda de un juego que aún no ha salido. */
-.cellPreorder {
-  padding: 0 5px;
+.calTop {
+  padding-top: 2px;
+  background: var(--line);
+  color: var(--paper);
+  font-size: var(--size-note);
+  text-transform: uppercase;
+}
+.calMain {
+  padding: 6px 2px 2px;
+  color: var(--white);
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.calBottom {
+  padding-bottom: 3px;
+  color: var(--muted);
+  font-size: 16px;
+}
+/* Con el día: en cian, y el día bien grande. */
+.calendar[data-exact] {
+  box-shadow: inset 0 0 0 2px var(--st-completado);
+}
+.calendar[data-exact] .calTop {
   background: var(--st-completado);
   color: var(--gold-ink);
-  line-height: 1.2;
+}
+.calendar[data-exact] .calMain {
+  font-size: 18px;
+}
+.launchText {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.15;
+}
+.launchCount {
+  color: var(--paper);
+  font-size: var(--size-body);
+}
+.launchCount[data-exact] {
+  color: var(--st-completado);
+}
+.launchCount[data-soon] {
+  font-weight: 700;
+}
+.launchBuy {
+  color: var(--muted);
+  font-size: var(--size-note);
+}
+.launchBuy .num {
+  color: var(--white);
 }
 /* «¡Ya ha salido!», junto al título, la semana en que sale. */
 .outBadge {
