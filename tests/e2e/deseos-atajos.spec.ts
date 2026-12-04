@@ -1,0 +1,187 @@
+import { type Page, expect, test } from "@playwright/test";
+import { type WishItem, createGame } from "../../src/lib/model";
+import { ESHOP, STEAM } from "../../src/lib/price-watch";
+import { openApp } from "./helpers";
+
+/*
+ * Deseos: los atajos de precio sobre la lista («En oferta», «En tu objetivo», «En su mínimo»), ordenar por descuento y los
+ * precios registrados, aparte de «Editar».
+ */
+
+const stamp = "2026-11-27T10:00:00.000Z";
+const UNTIL = "2099-12-31T22:59:59Z";
+const wish = (patch: Partial<WishItem> = {}): WishItem => ({
+  id: crypto.randomUUID(),
+  title: "Hades II",
+  coverUrl: null,
+  igdbId: null,
+  platform: "Switch",
+  priority: "media",
+  targetPrice: null,
+  notes: null,
+  genres: [],
+  prices: [],
+  createdAt: stamp,
+  updatedAt: stamp,
+  ...patch,
+});
+const price = (store: string, amount: number, regular?: number) => ({
+  id: crypto.randomUUID(),
+  amount,
+  store,
+  date: new Intl.DateTimeFormat("sv-SE").format(new Date()),
+  ...(regular ? { regular, until: UNTIL } : {}),
+});
+
+/** Estos deseos (y el mínimo de IsThereAnyDeal de alguno), escritos en el navegador antes de abrir la app. */
+async function withWishes(page: Page, wishes: WishItem[], lows: Record<string, unknown> = {}) {
+  // Que no se pregunte a ninguna tienda de verdad.
+  await page.route("**/api/precios**", (route) => route.fulfill({ json: { ok: false, reason: "prueba", message: "Sin tiendas en las pruebas." } }));
+  await page.goto("/offline.html");
+  await page.evaluate((value) => localStorage.setItem("ludoteca:minimos-historicos", JSON.stringify(value)), lows);
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("library");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.objectStore("library").put(value, "data");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { games: [createGame({ title: "Tunic" })], copies: [], wishlist: wishes, extras: [], wraps: [], format: 2 },
+  );
+}
+
+const titles = (page: Page) => page.getByRole("region", { name: "Deseos" }).locator("strong[class*=title]");
+const lens = (page: Page, name: string) => page.getByRole("group", { name: "Ver por precio" }).getByRole("button", { name: new RegExp(`^${name}`) });
+
+test("los atajos cuentan juegos y filtran la lista; «Mayor descuento» ordena por el descuento de ahora", async ({ page }) => {
+  await withWishes(
+    page,
+    [
+      // En oferta, en su objetivo y en su mínimo.
+      wish({ title: "Celeste", targetPrice: 5, itadId: "itad-celeste", prices: [price(ESHOP, 4.99, 19.99)] }),
+      // En oferta y en su objetivo.
+      wish({ title: "Hollow Knight", targetPrice: 18, prices: [price(ESHOP, 15.99, 19.99)] }),
+      // Solo en oferta.
+      wish({ title: "Cyberpunk 2077", platform: "PC", prices: [price(STEAM, 29.99, 59.99)] }),
+      // Nada: al precio de siempre y por encima de su objetivo.
+      wish({ title: "Baldur's Gate 3", platform: "PC", targetPrice: 40, prices: [price(STEAM, 59.99)] }),
+      // Un juego en dos plataformas, en oferta solo en una: cuenta una vez.
+      wish({ title: "Stardew Valley", prices: [price(ESHOP, 13.99)] }),
+      wish({ title: "Stardew Valley", platform: "PC", prices: [price(STEAM, 6.99, 13.99)] }),
+      // Aún no ha salido: va en «Próximamente», sin atajos.
+      wish({ title: "God of War Laufey", platform: "PS5", launch: "2099-05-20" }),
+    ],
+    { "itad-celeste": { amount: 4.99, store: ESHOP, date: "2026-01-02" } },
+  );
+  await openApp(page, "/deseos");
+
+  await expect(lens(page, "Todos")).toHaveAttribute("aria-pressed", "true");
+  await expect(lens(page, "Todos")).toContainText("5");
+  await expect(lens(page, "En oferta")).toContainText("4");
+  await expect(lens(page, "En tu objetivo")).toContainText("2");
+  await expect(lens(page, "En su mínimo")).toContainText("1");
+
+  await lens(page, "En su mínimo").click();
+  await expect(lens(page, "En su mínimo")).toHaveAttribute("aria-pressed", "true");
+  await expect(titles(page)).toHaveText(["Celeste"]);
+
+  await lens(page, "En tu objetivo").click();
+  await expect(titles(page)).toHaveText(["Celeste", "Hollow Knight"]);
+
+  await lens(page, "En oferta").click();
+  await expect(titles(page)).toHaveText(["Celeste", "Cyberpunk 2077", "Hollow Knight", "Stardew Valley"]);
+
+  // Del descuento mayor al menor (a igual descuento, por título); los que no están en oferta, al final.
+  await lens(page, "Todos").click();
+  await page.getByRole("combobox").filter({ hasText: "Título (A–Z)" }).selectOption({ label: "Mayor descuento" });
+  await expect(titles(page)).toHaveText(["Celeste", "Cyberpunk 2077", "Stardew Valley", "Hollow Knight", "Baldur's Gate 3"]);
+
+  // Con la búsqueda, los atajos cuentan solo lo que queda; uno sin juegos no se puede elegir.
+  await page.getByRole("searchbox", { name: "Buscar en la lista de deseos" }).fill("Baldur");
+  await expect(lens(page, "Todos")).toContainText("1");
+  await expect(lens(page, "En oferta")).toBeDisabled();
+  await page.getByRole("searchbox", { name: "Buscar en la lista de deseos" }).fill("");
+
+  // En «Próximamente» no hay atajos de precio.
+  await page.getByRole("tab", { name: /Próximamente/ }).click();
+  await expect(page.getByRole("group", { name: "Ver por precio" })).toHaveCount(0);
+  await expect(titles(page)).toHaveText(["God of War Laufey"]);
+});
+
+test("si el atajo elegido se queda sin juegos, lo dice y deja volver a todos", async ({ page }) => {
+  // La oferta de Celeste acaba en unos segundos.
+  const soon = new Date(Date.now() + 4000).toISOString();
+  await withWishes(page, [
+    wish({ title: "Celeste", prices: [{ ...price(ESHOP, 4.99, 19.99), until: soon }] }),
+    wish({ title: "Hollow Knight", prices: [price(ESHOP, 19.99)] }),
+  ]);
+  await openApp(page, "/deseos");
+  await lens(page, "En oferta").click();
+  await expect(titles(page)).toHaveText(["Celeste"]);
+  // Se ha terminado la oferta: al volver a pintar la lista (aquí, al ordenar), ya no está.
+  await page.waitForTimeout(4500);
+  await page.getByRole("combobox").filter({ hasText: "Título (A–Z)" }).selectOption({ label: "Prioridad" });
+  await expect(page.getByRole("heading", { name: "Ningún deseo está en oferta ahora mismo." })).toBeVisible();
+  await page.getByRole("button", { name: "Ver todos" }).click();
+  await expect(titles(page)).toHaveText(["Celeste", "Hollow Knight"]);
+});
+
+test("los precios registrados van aparte, en el «⋯» bajo «Precio»; «Editar» es solo el juego", async ({ page }) => {
+  await withWishes(page, [
+    wish({
+      title: "Celeste",
+      prices: [
+        { id: "p1", amount: 19.99, store: "Game", date: "2026-11-02" },
+        { id: "p2", amount: 14.99, store: "Game", date: "2026-11-20" },
+      ],
+    }),
+    wish({ title: "Hollow Knight" }),
+  ]);
+  await openApp(page, "/deseos");
+  const item = (title: string) => page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: title });
+  // Sin precios, no hay nada que ver.
+  await item("Hollow Knight").getByRole("button", { name: /^Más acciones de/ }).click();
+  await expect(item("Hollow Knight").getByRole("button", { name: /^Precios registrados/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await item("Celeste").getByRole("button", { name: /^Más acciones de/ }).click();
+  const menu = item("Celeste").getByRole("button", { name: /^(Precio|Precios registrados de|Editar|Quitar)/ });
+  await expect(menu).toHaveText(["Precio", "Precios registrados", "Editar", "Quitar"]);
+  await item("Celeste").getByRole("button", { name: "Precios registrados de Celeste" }).click();
+  const dialog = page.getByRole("dialog", { name: "Precios registrados de «Celeste»" });
+  // Del más reciente al más antiguo.
+  await expect(dialog.getByRole("listitem")).toHaveText([/14,99\s€\s*Game · 20 nov 2026/, /19,99\s€\s*Game · 2 nov 2026/]);
+  await dialog.getByRole("button", { name: /^Quitar el precio de 19,99\s€/ }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await storedPrices(page)).map((p) => p.id)).toEqual(["p2"]);
+
+  // «Editar» ya no enseña los precios.
+  await item("Celeste").getByRole("button", { name: /^Más acciones de/ }).click();
+  await item("Celeste").getByRole("button", { name: "Editar Celeste" }).click();
+  const editor = page.getByRole("dialog", { name: "Editar «Celeste»" });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByText("Precios registrados")).toHaveCount(0);
+  await editor.getByRole("button", { name: "Guardar" }).click();
+  // Guardar el juego no toca sus precios.
+  await expect.poll(async () => (await storedPrices(page)).map((p) => p.id)).toEqual(["p2"]);
+});
+
+const storedPrices = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ id: string }[]>((resolve) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onsuccess = () => {
+          const req = open.result.transaction("library", "readonly").objectStore("library").get("data");
+          req.onsuccess = () => resolve(req.result.wishlist.find((w: { title: string }) => w.title === "Celeste").prices);
+        };
+      }),
+  );

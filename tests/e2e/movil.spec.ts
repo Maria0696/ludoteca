@@ -598,16 +598,16 @@ test("en el móvil, «+ Plataforma» de un deseo de título largo cabe", async (
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test("en el móvil, cada plataforma de un deseo: nombre y fecha arriba con «⋯», precios como un tique y «Ya lo tengo» a lo ancho", async ({ page }) => {
+test("en el móvil, cada plataforma de un deseo: nombre arriba con «⋯» (sin fecha), precios como un tique y «Ya lo tengo» a lo ancho", async ({ page }) => {
   await loadDemo(page);
   await page.goto("/deseos");
   const card = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hollow Knight: Silksong" });
-  // La plataforma, su fecha y «⋯», en la misma línea.
+  // La plataforma y «⋯», en la misma línea; la fecha del precio no va en la tarjeta.
   const name = (await card.getByText("Switch 2", { exact: true }).boundingBox())!;
   const more = card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" });
   const moreBox = (await more.boundingBox())!;
   expect(Math.abs(moreBox.y + moreBox.height / 2 - (name.y + name.height / 2))).toBeLessThan(14);
-  expect(await card.locator("[data-row-date]").isVisible()).toBe(true);
+  await expect(card.getByText(/d+ (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic) d{4}/)).toHaveCount(0);
   // Precio, Editar y Quitar, plegados hasta tocar «⋯».
   await expect(card.getByRole("button", { name: /^Editar/ })).toBeHidden();
   await expect(more).toHaveAttribute("aria-expanded", "false");
@@ -733,7 +733,7 @@ test("en el móvil, «⋯» abre un menú bajo su plataforma: una opción por l�
   await page.getByRole("heading", { name: "Lista de deseos", level: 1 }).click();
   await expect(menu).toBeHidden();
   await more.click();
-  await menu.getByRole("button", { name: "Precio" }).click();
+  await menu.getByRole("button", { name: "Precio", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "false");
 });

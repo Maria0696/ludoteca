@@ -26,7 +26,6 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
   const [priority, setPriority] = useState<Priority>(wish?.priority ?? "media");
   const [target, setTarget] = useState(wish?.targetPrice != null ? String(wish.targetPrice).replace(".", ",") : "");
   const [notes, setNotes] = useState(wish?.notes ?? "");
-  const [prices, setPrices] = useState(wish?.prices ?? []);
   // Sin IGDB, la fecha de salida se pone a mano (un día); con IGDB, llega sola.
   const [launch, setLaunch] = useState(wish?.launch?.length === 10 ? isoToDmy(wish.launch) : "");
   const [submitted, setSubmitted] = useState(false);
@@ -50,7 +49,6 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
       priority,
       targetPrice: targetValue,
       notes: notes.trim() || null,
-      prices,
       ...(picked ? { coverUrl: picked.coverUrl, igdbId: picked.igdbId, genres: picked.genres } : {}),
       // Enlazado con IGDB, la fecha la pone la app (otro juego elegido: se vuelve a mirar); si no, la escrita.
       ...(linked ? (picked ? { launch: null } : {}) : { launch: launchParsed.ok ? launchParsed.iso : null }),
@@ -152,33 +150,67 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
           <label htmlFor="wish-notes">Notas</label>
           <textarea id="wish-notes" className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
-        {wish && prices.length > 0 && (
-          <div className="field">
-            <span className="label">Precios registrados</span>
-            <ul className={styles.priceList}>
-              {[...prices]
-                .sort((a, b) => b.date.localeCompare(a.date))
-                .map((p) => (
-                  <li key={p.id}>
-                    <span className="num">{formatMoney(p.amount)}</span>
-                    <span className="muted">
-                      {p.store ?? "Sin tienda"} · {formatDate(p.date)}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-quiet"
-                      aria-label={`Quitar el precio de ${formatMoney(p.amount)} del ${formatDate(p.date)}`}
-                      onClick={() => setPrices((list) => list.filter((x) => x.id !== p.id))}
-                    >
-                      <Trash2 aria-hidden />
-                      Quitar
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </div>
-        )}
       </form>
+    </Dialog>
+  );
+}
+
+/**
+ * Los precios registrados de un deseo (los que mira la app y los apuntados a mano), del más reciente al más antiguo, para
+ * quitar los que sobren. Se quitan al guardar; lo que la app mire mientras tanto no se pierde.
+ */
+export function PriceHistoryDialog({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
+  const { library, actions } = useLibrary();
+  const [removed, setRemoved] = useState<Set<string>>(() => new Set());
+  const current = library.wishlist.find((w) => w.id === wish.id) ?? wish;
+  const prices = current.prices.filter((p) => !removed.has(p.id)).sort((a, b) => b.date.localeCompare(a.date));
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Precios registrados de «${wish.title}»`}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn-ink"
+            onClick={() => {
+              if (removed.size) actions.updateWish(wish.id, { prices: current.prices.filter((p) => !removed.has(p.id)) });
+              onClose();
+            }}
+          >
+            Guardar
+          </button>
+        </>
+      }
+    >
+      {prices.length ? (
+        <ul className={styles.priceList}>
+          {prices.map((p) => (
+            <li key={p.id}>
+              <span className="num">{formatMoney(p.amount)}</span>
+              <span className="muted">
+                {p.store ?? "Sin tienda"} · {formatDate(p.date)}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-quiet"
+                aria-label={`Quitar el precio de ${formatMoney(p.amount)} del ${formatDate(p.date)}`}
+                onClick={() => setRemoved((set) => new Set(set).add(p.id))}
+              >
+                <Trash2 aria-hidden />
+                Quitar
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No queda ningún precio registrado.</p>
+      )}
     </Dialog>
   );
 }
@@ -260,7 +292,7 @@ export function PriceDialog({ wish, onClose }: { wish: WishItem; onClose: () => 
           <input id="price-store" className="input" value={store} onChange={(e) => setStore(e.target.value)} />
         </div>
         <p className={styles.note}>
-          Por ahora los precios se anotan a mano. El seguimiento automático queda para una versión posterior.
+          Los precios del eShop, Steam, Epic y Ubisoft se miran solos. Aquí puedes apuntar los de otras tiendas, como PlayStation Store o una tienda física.
         </p>
       </form>
     </Dialog>

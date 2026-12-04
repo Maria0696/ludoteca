@@ -279,7 +279,6 @@
   min-width: 0;
 }
 /* Solo en el móvil: la fecha junto a la plataforma y su «⋯». */
-.platformCell .rowDate,
 .platformCell .moreBtn {
   display: none;
 }
@@ -633,11 +632,6 @@
     grid-area: menu;
     width: auto;
   }
-  .platformCell .rowDate {
-    display: inline;
-    color: var(--muted);
-    font-size: var(--size-note);
-  }
   /* Arriba a la derecha de la fila, aunque la línea de la plataforma tenga más datos y salte. */
   /* Centrado con la primera línea de la plataforma (unos 23 px de alto), aunque salte a dos. */
   .platformCell .moreBtn,
@@ -653,9 +647,6 @@
   /* El del juego, centrado con la primera línea del título (26 px). */
   .titleLine .moreBtn {
     top: -9px;
-  }
-  .metaDate {
-    display: none;
   }
   .secondary {
     display: none;
@@ -849,4 +840,20 @@
   line-height: 1;
   vertical-align: middle;
   white-space: nowrap;
+}
+/* Los atajos de precio, entre las pestañas y la lista; en el móvil, si no caben, se deslizan (con hueco para el foco). */
+.lenses {
+  display: flex;
+  gap: 6px;
+  margin: -3px -3px 11px;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lenses::-webkit-scrollbar {
+  display: none;
+}
+.lenses :global(.chip:disabled) {
+  opacity: 0.45;
+  pointer-events: none;
 }

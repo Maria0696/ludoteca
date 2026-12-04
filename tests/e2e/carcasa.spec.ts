@@ -268,8 +268,8 @@ test("Deseos en la carcasa: título en píxeles, una ventana y todo legible", as
   await page.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" }).click();
   await expect(page.getByRole("button", { name: "Editar Hollow Knight: Silksong" })).toHaveText("Editar");
   await expect(page.getByRole("button", { name: "Quitar Hollow Knight: Silksong de la lista" })).toHaveText("Quitar");
-  // En el diálogo de editar, quitar un precio también dice lo que hace.
-  await page.getByRole("button", { name: "Editar Hollow Knight: Silksong" }).click();
+  // En «Precios registrados», quitar un precio también dice lo que hace.
+  await page.getByRole("button", { name: "Precios registrados de Hollow Knight: Silksong" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: /^Quitar el precio de/ }).first()).toHaveText("Quitar");
   await page.keyboard.press("Escape");
   // Sus diálogos también están en la carcasa.

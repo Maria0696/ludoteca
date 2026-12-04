@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import { Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
@@ -14,16 +14,25 @@ import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
 import { OfferAlertsBell, OfferAlertsRow } from "./OfferAlertsBell";
-import { AddPlatformDialog, ConvertDialog, PriceDialog, WishEditor } from "./WishDialogs";
+import { AddPlatformDialog, ConvertDialog, PriceDialog, PriceHistoryDialog, WishEditor } from "./WishDialogs";
 import styles from "./wishlist.module.css";
 
-type Sort = "prioridad" | "anadido" | "titulo" | "objetivo";
+type Sort = "prioridad" | "anadido" | "titulo" | "objetivo" | "descuento";
 // Por defecto, en orden alfabético: la primera opción.
 const SORT_LABEL: Record<Sort, string> = {
   titulo: "Título (A–Z)",
   prioridad: "Prioridad",
   anadido: "Añadidos recientemente",
   objetivo: "Más cerca del objetivo",
+  descuento: "Mayor descuento",
+};
+/** Los atajos de precio sobre la lista de «A la venta»: todos, o solo los que están en oferta, en tu objetivo o en su mínimo. */
+type Lens = "todos" | "oferta" | "objetivo" | "minimo";
+const LENS_LABEL: Record<Lens, string> = { todos: "Todos", oferta: "En oferta", objetivo: "En tu objetivo", minimo: "En su mínimo" };
+const LENS_EMPTY: Record<Exclude<Lens, "todos">, string> = {
+  oferta: "Ningún deseo está en oferta ahora mismo.",
+  objetivo: "Ningún deseo ha bajado a tu precio objetivo.",
+  minimo: "Ningún deseo está en su precio más bajo.",
 };
 const PRIORITY_RANK: Record<Priority, number> = { alta: 0, media: 1, baja: 2 };
 /** Las dos pestañas, si hay deseos que aún no han salido: los que ya se venden y los que no. */
@@ -61,8 +70,9 @@ export function WishlistView() {
   const [priorities, setPriorities] = useState<Priority[]>([]);
   const [platform, setPlatform] = useState("");
   const [sort, setSort] = useState<Sort>("titulo");
+  const [lens, setLens] = useState<Lens>("todos");
   const [sheet, setSheet] = useState(false);
-  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "convert" | "eshop" | "steam" | "platform"; wish: WishItem } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "history" | "convert" | "eshop" | "steam" | "platform"; wish: WishItem } | null>(null);
   const [syncing, setSyncing] = useState(false);
   // En el móvil, el menú de «⋯» abierto, por su id: el de una plataforma (Precio, Editar, Quitar) o el del juego.
   const [more, setMore] = useState<string | null>(null);
@@ -115,7 +125,7 @@ export function WishlistView() {
   const [tabChoice, setTab] = useState<Tab>("venta");
   const tab: Tab = counts.proximamente ? tabChoice : "venta";
 
-  const visible = useMemo(() => {
+  const { visible, lensCounts } = useMemo(() => {
     const n = normalizeTitle(q);
     const list = library.wishlist.filter(
       (w) =>
@@ -124,20 +134,40 @@ export function WishlistView() {
         (!priorities.length || priorities.includes(w.priority)) &&
         (!platform || w.platform === platform),
     );
-    // Los próximos, siempre del que sale antes al que no tiene fecha.
-    if (tab === "proximamente") return list.sort((a, b) => launchSortKey(a.launch).localeCompare(launchSortKey(b.launch)) || a.title.localeCompare(b.title, "es"));
+    // Los próximos, siempre del que sale antes al que no tiene fecha (y sin atajos de precio).
+    if (tab === "proximamente")
+      return { visible: list.sort((a, b) => launchSortKey(a.launch).localeCompare(launchSortKey(b.launch)) || a.title.localeCompare(b.title, "es")), lensCounts: null };
     const at = new Date();
+    // Los atajos, sobre lo que dejan la búsqueda y los filtros: cada uno cuenta juegos (no plataformas), como la cabecera.
+    const tests: Record<Exclude<Lens, "todos">, (w: WishItem) => boolean> = {
+      oferta: (w) => currentOffer(w, at) != null,
+      objetivo: (w) => {
+        const p = shownPrice(w, at);
+        return p != null && w.targetPrice != null && p.amount <= w.targetPrice;
+      },
+      minimo: (w) => atHistoryLow(w, historyLow(w, w.itadId ? itadLows[w.itadId] : null), at),
+    };
+    const lensCounts: Record<Lens, number> = {
+      todos: groupWishes(list).length,
+      oferta: groupWishes(list.filter(tests.oferta)).length,
+      objetivo: groupWishes(list.filter(tests.objetivo)).length,
+      minimo: groupWishes(list.filter(tests.minimo)).length,
+    };
+    const shown = lens === "todos" ? list : list.filter(tests[lens]);
     const gap = (w: WishItem) => {
       const p = shownPrice(w, at);
       return p && w.targetPrice != null ? p.amount - w.targetPrice : Number.POSITIVE_INFINITY;
     };
-    return list.sort((a, b) => {
+    const discount = (w: WishItem) => currentOffer(w, at)?.percent ?? 0;
+    const sorted = shown.sort((a, b) => {
       if (sort === "titulo") return a.title.localeCompare(b.title, "es");
       if (sort === "anadido") return b.createdAt.localeCompare(a.createdAt);
       if (sort === "objetivo") return gap(a) - gap(b) || a.title.localeCompare(b.title, "es");
+      if (sort === "descuento") return discount(b) - discount(a) || a.title.localeCompare(b.title, "es");
       return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || b.createdAt.localeCompare(a.createdAt);
     });
-  }, [library.wishlist, q, priorities, platform, sort, tab, today]);
+    return { visible: sorted, lensCounts };
+  }, [library.wishlist, q, priorities, platform, sort, tab, today, lens, itadLows]);
 
   // Un juego deseado en varias plataformas, en una sola tarjeta: la cabecera cuenta juegos, no entradas.
   const groups = useMemo(() => groupWishes(visible), [visible]);
@@ -153,7 +183,7 @@ export function WishlistView() {
 
   /**
    * El precio de un deseo, como una tira: una casilla por tienda con su último precio, de la más barata a la más cara (la
-   * más barata, en verde, si lo es de verdad); al lado, el objetivo y la fecha. Sin precio, el objetivo (o, en una fila de
+   * más barata, en verde, si lo es de verdad); al lado, el objetivo y hasta cuándo dura la oferta. Sin precio, el objetivo (o, en una fila de
    * plataforma, «sin precio visto»).
    */
   const priceLine = (w: WishItem, always: boolean) => {
@@ -174,7 +204,6 @@ export function WishlistView() {
               <span key={s.store} className={styles.cell} data-store={s.store} data-best={s.store === best || undefined}>
                 <span className={styles.cellStore}>
                   {s.store}
-                  {s.date !== p.date ? ` · ${formatDate(s.date)}` : ""}
                   {s.percent ? <span className={styles.cellOff}>−{s.percent} %</span> : null}
                 </span>{" "}
                 <span className={`${styles.amount} num`}>{formatMoney(s.amount)}</span>
@@ -216,14 +245,8 @@ export function WishlistView() {
                 <span className={diff <= 0 ? styles.good : undefined}>{diff <= 0 ? "en tu objetivo" : `${formatMoney(diff)} por encima`}</span>
               </span>
             )}
-            <span>
-              {/* En el móvil, la fecha sube a la línea de la plataforma. */}
-              <span className={styles.metaDate}>
-                {formatDate(p.date)}
-                {offer?.until ? " · " : ""}
-              </span>
-              {offer?.until ? `oferta ${untilLabel(offer.until, now)}` : ""}
-            </span>
+            {/* La fecha de cada precio no va en la tarjeta: está en su registro, en «Editar». */}
+            {offer?.until && <span>oferta {untilLabel(offer.until, now)}</span>}
           </p>
         </div>
       );
@@ -322,6 +345,13 @@ export function WishlistView() {
         <Tag aria-hidden />
         Precio
       </button>
+      {/* Los precios que se han ido viendo, con su fecha: aparte, para que «Editar» sea solo el juego. */}
+      {w.prices.length > 0 && (
+        <button type="button" className="btn btn-sm btn-quiet" aria-label={`Precios registrados de ${name}`} onClick={() => setDialog({ kind: "history", wish: w })}>
+          <History aria-hidden />
+          Precios registrados
+        </button>
+      )}
       <button type="button" className="btn btn-sm btn-quiet" aria-label={`Editar ${name}`} onClick={() => setDialog({ kind: "edit", wish: w })}>
         <Pencil aria-hidden />
         Editar
@@ -503,11 +533,38 @@ export function WishlistView() {
             </div>
           )}
 
-          {visible.length === 0 ? (
-            <div className="empty">
-              <h2>Ningún deseo coincide</h2>
-              <p>Prueba con otro título o quita algún filtro.</p>
+          {/* Los atajos de precio: uno a la vez, con cuántos juegos hay en cada uno; sin ninguno, apagado (salvo el elegido). */}
+          {lensCounts && counts.venta > 0 && (
+            <div className={styles.lenses} role="group" aria-label="Ver por precio">
+              {(Object.keys(LENS_LABEL) as Lens[]).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className="chip"
+                  aria-pressed={lens === l}
+                  disabled={l !== lens && l !== "todos" && lensCounts[l] === 0}
+                  onClick={() => setLens(l)}
+                >
+                  {LENS_LABEL[l]} <small className="num">{lensCounts[l]}</small>
+                </button>
+              ))}
             </div>
+          )}
+
+          {visible.length === 0 ? (
+            lensCounts && lens !== "todos" && !filtered ? (
+              <div className="empty">
+                <h2>{LENS_EMPTY[lens]}</h2>
+                <button type="button" className="btn" onClick={() => setLens("todos")}>
+                  Ver todos
+                </button>
+              </div>
+            ) : (
+              <div className="empty">
+                <h2>Ningún deseo coincide</h2>
+                <p>Prueba con otro título o quita algún filtro.</p>
+              </div>
+            )
           ) : (
             <section id="lista-deseos" className="window" aria-label="Deseos">
             <ul className={styles.list}>
@@ -525,17 +582,11 @@ export function WishlistView() {
                 const platformRows = rows.map((w) => {
                   const meta = [shared ? null : `prioridad ${PRIORITY_LABEL[w.priority].toLowerCase()}`, w.demo ? "demostración" : null].filter(Boolean);
                   const name = several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title;
-                  const seen = shownPrice(w, now);
                   const upcoming = w.launch && isUpcoming(w.launch, today) ? w.launch : null;
                   const row = (
                     <>
                       <p className={styles.platformCell}>
                         <span className={styles.platformName}>{w.platform ?? "Cualquier plataforma"}</span>
-                        {seen && !upcoming && (
-                          <span className={styles.rowDate} data-row-date>
-                            · {formatDate(seen.date)}
-                          </span>
-                        )}
                         {meta.length > 0 && <span className={styles.rowMeta}>{meta.join(" · ")}</span>}
                         {/* Precio, Editar y Quitar, plegados tras «⋯»: este, el del móvil. */}
                         {moreButton(w, name, styles.moreBtn)}
@@ -610,6 +661,7 @@ export function WishlistView() {
       {dialog?.kind === "new" && <WishEditor onClose={() => setDialog(null)} />}
       {dialog?.kind === "edit" && <WishEditor wish={dialog.wish} onClose={() => setDialog(null)} />}
       {dialog?.kind === "price" && <PriceDialog wish={dialog.wish} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "history" && <PriceHistoryDialog wish={dialog.wish} onClose={() => setDialog(null)} />}
       {dialog?.kind === "eshop" && <EshopChooser wish={dialog.wish} onClose={() => setDialog(null)} />}
       {dialog?.kind === "steam" && (
         <SteamChooser
