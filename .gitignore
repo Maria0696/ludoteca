@@ -55,3 +55,6 @@ next-env.d.ts
 
 # SQL con datos personales (correo de la propietaria)
 /supabase/*.local.sql
+
+# Maquetas de las sesiones de diseño
+.superpowers/
