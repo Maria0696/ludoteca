@@ -83,6 +83,12 @@ export function sortPlatforms(list: Iterable<string>): string[] {
 }
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha con formato AAAA-MM-DD");
+
+/**
+ * Cuándo sale un juego, con lo que se sepa: un día («2027-03-12»), un mes («2027-03»), un trimestre («2027-T1»), un año
+ * («2027») o «pendiente» (sin fecha todavía). Ver launch.ts.
+ */
+export const LAUNCH_PATTERN = /^(\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?|-T[1-4])?|pendiente)$/;
 const optionalText = z.string().trim().max(2000).nullish();
 
 /** Qué es el juego, con los tipos de IGDB (y «edición» para las versiones de otro juego: Definitive, GOTY…). */
@@ -231,6 +237,11 @@ export const wishSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     .nullish(),
+  /**
+   * Cuándo sale en su plataforma (ver LAUNCH_PATTERN): con IGDB, se pone y se pone al día solo; sin él, a mano. Sin
+   * él, no se sabe (y el deseo va con los que ya están a la venta).
+   */
+  launch: z.string().regex(LAUNCH_PATTERN).nullish(),
   createdAt: z.string(),
   updatedAt: z.string(),
   demo: z.boolean().optional(),

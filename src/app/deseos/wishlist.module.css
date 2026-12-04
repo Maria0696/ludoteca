@@ -740,3 +740,79 @@
     margin: -12px -6px -12px 0;
   }
 }
+
+/* Las pestañas «A la venta» y «Próximamente», si hay deseos que aún no han salido: subrayada en oro, la abierta. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid var(--line);
+  font-family: var(--font-term);
+}
+.tab {
+  margin-bottom: -2px;
+  padding: 6px 14px;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--size-body);
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--paper);
+}
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--gold);
+  color: var(--paper);
+}
+.tab:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: -3px;
+}
+/* Cuándo sale, sobre los precios, con la cuenta atrás al lado: esta semana, en relleno. */
+.launch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  color: var(--paper);
+  font-size: var(--size-meta);
+  line-height: 1.1;
+}
+.countdown {
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 2px var(--st-completado);
+  color: var(--st-completado);
+  font-size: var(--size-note);
+  white-space: nowrap;
+}
+.countdown[data-soon] {
+  background: var(--st-completado);
+  color: var(--gold-ink);
+}
+.countdown[data-vague] {
+  box-shadow: inset 0 0 0 2px var(--line);
+  color: var(--muted);
+}
+/* «reserva», en la casilla de cada tienda de un juego que aún no ha salido. */
+.cellPreorder {
+  padding: 0 5px;
+  background: var(--st-completado);
+  color: var(--gold-ink);
+  line-height: 1.2;
+}
+/* «¡Ya ha salido!», junto al título, la semana en que sale. */
+.outBadge {
+  display: inline-block;
+  margin-left: 12px;
+  padding: 2px 6px;
+  background: var(--ok);
+  color: var(--gold-ink);
+  font-size: var(--size-note);
+  line-height: 1;
+  vertical-align: middle;
+  white-space: nowrap;
+}
