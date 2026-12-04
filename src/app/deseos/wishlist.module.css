@@ -376,7 +376,8 @@
   }
   /* Se tocan con el pulgar: 44 px de alto. */
   .actions :global(.btn),
-  .secondary :global(.btn) {
+  .secondary :global(.btn),
+  .titleLine .addPlatform {
     height: 44px;
   }
   .cols {
@@ -388,4 +389,16 @@
     height: 40px;
     margin: -12px -6px -12px 0;
   }
+}
+
+/* El título de la tarjeta y, a su lado, «+ Plataforma» (debajo si no cabe). */
+.titleLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.addPlatform {
+  flex: none;
 }

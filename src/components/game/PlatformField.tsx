@@ -26,6 +26,7 @@ export function PlatformField({
   describedBy,
   allowEmpty,
   emptyLabel = "Elige una",
+  disabledOptions = [],
 }: {
   id: string;
   value: string;
@@ -34,6 +35,8 @@ export function PlatformField({
   describedBy?: string;
   allowEmpty?: boolean;
   emptyLabel?: string;
+  /** Plataformas que se ven pero no se pueden elegir (las ya deseadas, por ejemplo). */
+  disabledOptions?: string[];
 }) {
   const options = usePlatformOptions([value]);
   const [custom, setCustom] = useState(false);
@@ -74,7 +77,7 @@ export function PlatformField({
     >
       {(allowEmpty || !value) && <option value="">{emptyLabel}</option>}
       {options.map((p) => (
-        <option key={p} value={p}>
+        <option key={p} value={p} disabled={disabledOptions.includes(p)}>
           {p}
         </option>
       ))}

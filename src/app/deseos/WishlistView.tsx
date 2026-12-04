@@ -13,7 +13,7 @@ import { useLibrary } from "@/lib/store";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
 import { OfferAlertsBell } from "./OfferAlertsBell";
-import { ConvertDialog, PriceDialog, WishEditor } from "./WishDialogs";
+import { AddPlatformDialog, ConvertDialog, PriceDialog, WishEditor } from "./WishDialogs";
 import styles from "./wishlist.module.css";
 
 type Sort = "prioridad" | "anadido" | "titulo" | "objetivo";
@@ -58,7 +58,7 @@ export function WishlistView() {
   const [platform, setPlatform] = useState("");
   const [sort, setSort] = useState<Sort>("titulo");
   const [sheet, setSheet] = useState(false);
-  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "convert" | "eshop" | "steam"; wish: WishItem } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "convert" | "eshop" | "steam" | "platform"; wish: WishItem } | null>(null);
   const [syncing, setSyncing] = useState(false);
   const pendingEshop = usePendingEshop();
   const lastCheck = useLastPriceCheck();
@@ -174,6 +174,19 @@ export function WishlistView() {
         Quitar
       </button>
     </div>
+  );
+
+  /** «+ Plataforma»: el mismo juego en otra plataforma, sin rellenarlo todo. Uno por tarjeta, junto al título. */
+  const platformButton = (w: WishItem, title: string) => (
+    <button
+      type="button"
+      className={`btn btn-sm btn-quiet ${styles.addPlatform}`}
+      aria-label={`Añadir otra plataforma a «${title}»`}
+      onClick={() => setDialog({ kind: "platform", wish: w })}
+    >
+      <Plus aria-hidden />
+      Plataforma
+    </button>
   );
 
   /** La acción principal, enmarcada y sola a la derecha. */
@@ -305,7 +318,10 @@ export function WishlistView() {
                     <li key={w.id} className={styles.item}>
                       <Cover src={w.coverUrl} title={w.title} caption={w.platform ?? undefined} className={styles.cover} />
                       <div className={styles.info}>
-                        <strong>{w.title}</strong>
+                        <span className={styles.titleLine}>
+                          <strong>{w.title}</strong>
+                          {platformButton(w, w.title)}
+                        </span>
                         <span className="muted">
                           {w.platform ?? "Cualquier plataforma"} · prioridad {PRIORITY_LABEL[w.priority].toLowerCase()}
                           {w.demo ? " · demostración" : ""}
@@ -325,7 +341,10 @@ export function WishlistView() {
                   <li key={group[0].id} className={`${styles.item} ${styles.group}`}>
                     <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
                     <div className={styles.groupBody}>
-                      <strong className={styles.groupTitle}>{title}</strong>
+                      <span className={styles.titleLine}>
+                        <strong className={styles.groupTitle}>{title}</strong>
+                        {platformButton(group[0], title)}
+                      </span>
                       <ul className={styles.platforms} aria-label={`Plataformas de ${title}`}>
                         {rows.map((w) => (
                           <li key={w.id} className={styles.platformRow}>
@@ -375,6 +394,7 @@ export function WishlistView() {
         />
       )}
       {dialog?.kind === "convert" && <ConvertDialog wish={dialog.wish} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "platform" && <AddPlatformDialog wishId={dialog.wish.id} onClose={() => setDialog(null)} />}
 
       <Dialog
         open={sheet}
