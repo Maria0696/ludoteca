@@ -51,3 +51,11 @@ ancho, y, para que el botón no se confundiera con los precios, los precios como
 - Los precios, sin caja: una tienda por línea, con su precio a la derecha y puntos entre líneas; la más barata, en verde;
   la oferta, con su descuento.
 - Debajo, el objetivo (y la oferta, si la hay) y «Ya lo tengo» a todo el ancho.
+
+## Después: «Otra plataforma» y la cabecera, en el móvil
+
+- «Otra plataforma» deja la fila del pie y entra en el «⋯» de cada plataforma, que queda centrado con su nombre.
+- La cabecera: de tres maquetas («+» y «⋯» junto al título; al panel de Filtros; «+» flotante) eligió la del panel de
+  Filtros, con «Mirar precios» sin el «ya». Arriba quedan el título, el recuento y «+ Deseo»; al final de la hoja de
+  Filtros, tras una raya, los avisos de ofertas (solo en la nube) y «Precios», con cuándo se miraron debajo y el botón
+  «Mirar precios». Los precios se siguen mirando solos cada 6 horas. En el ordenador la cabecera no cambia.

@@ -22,6 +22,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.bellSlot {
+  display: contents;
+}
+.addShort {
+  display: none;
+}
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -59,6 +65,33 @@
 .sheetFilters {
   display: grid;
   gap: 16px;
+}
+/* Al pie de la hoja (solo se abre en el móvil): los avisos y mirar los precios, tras una raya. */
+.sheetMore {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 2px solid var(--line);
+}
+.sheetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-term);
+  font-size: var(--size-body);
+}
+.sheetRow :global(.btn) {
+  min-height: 44px;
+  flex: none;
+}
+/* Cuándo se miraron, debajo de «Precios» y en una sola línea. */
+.sheetNote {
+  display: block;
+  color: var(--muted);
+  font-size: var(--size-note);
+  white-space: nowrap;
 }
 .sheetFilters .select :global(.select) {
   width: 100%;
@@ -184,7 +217,8 @@
 }
 /* Solo en el móvil: la fecha junto a la plataforma y «⋯» con las acciones calladas. */
 .platformCell .rowDate,
-.platformCell .moreBtn {
+.platformCell .moreBtn,
+.menuOnly {
   display: none;
 }
 .notes {
@@ -399,6 +433,38 @@
   }
 }
 @media (max-width: 899px) {
+  /* Arriba, el título con su recuento y, a la derecha, «+ Deseo»: los avisos y los precios, en la hoja de Filtros. */
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+  }
+  .head > :global(.screen-title) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .count {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .headActions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-left: 0;
+  }
+  .headActions :global(.btn) {
+    min-height: 44px;
+  }
+  .bellSlot,
+  .priceStatus {
+    display: none;
+  }
+  .addLong {
+    display: none;
+  }
+  .addShort {
+    display: inline;
+  }
   .page {
     padding-top: 18px;
   }
@@ -417,7 +483,7 @@
   /* Carátula y título arriba; las plataformas, debajo y a todo el ancho, cada una con su línea, «Ya lo tengo» y las calladas. */
   .item {
     grid-template-columns: 56px minmax(0, 1fr);
-    grid-template-areas: "cover title" "rows rows" "add add";
+    grid-template-areas: "cover title" "rows rows";
     gap: 12px 14px;
     align-items: center;
   }
@@ -434,9 +500,6 @@
   /* En el móvil no hay columna de «Ya lo tengo» a la que alinearla: tras el título, o debajo a la izquierda. */
   .priority {
     margin-left: 0;
-  }
-  .addRow {
-    grid-area: add;
   }
   .platforms {
     grid-area: rows;
@@ -461,12 +524,17 @@
     margin: -4px 0 0 -12px;
   }
   /* En el móvil, de arriba abajo: la plataforma con su fecha y «⋯»; los precios, como un tique; «Ya lo tengo», a lo ancho. */
-  .platformRow {
-    position: relative;
-  }
   .platformCell {
+    position: relative;
     align-items: center;
     padding-right: 40px;
+  }
+  /* «Otra plataforma», dentro de «⋯»; sin fila suelta al pie. */
+  .menuOnly {
+    display: contents;
+  }
+  .addRow {
+    display: none;
   }
   .platformCell .rowDate {
     display: inline;
@@ -474,10 +542,11 @@
     font-size: var(--size-note);
   }
   /* Arriba a la derecha de la fila, aunque la línea de la plataforma tenga más datos y salte. */
+  /* Centrado con la primera línea de la plataforma (unos 23 px de alto), aunque salte a dos. */
   .platformCell .moreBtn {
     display: inline-flex;
     position: absolute;
-    top: 0;
+    top: -10.5px;
     right: -10px;
     width: 44px;
     height: 44px;

@@ -590,6 +590,7 @@ test("en el móvil, «+ Plataforma» de un deseo de título largo cabe", async (
   const add = page.getByRole("dialog");
   await add.getByLabel("Título").fill(LONG_TITLE);
   await add.getByRole("button", { name: "Añadir deseo" }).click();
+  await page.getByRole("button", { name: `Más acciones de ${LONG_TITLE}` }).click();
   await page.getByRole("button", { name: `Añadir otra plataforma a «${LONG_TITLE}»` }).click();
   const dialog = page.getByRole("dialog", { name: `Otra plataforma para «${LONG_TITLE}»` });
   await expect(dialog.getByLabel("Plataforma")).toBeVisible();
@@ -624,5 +625,51 @@ test("en el móvil, cada plataforma de un deseo: nombre y fecha arriba con «⋯
   const have = (await card.getByRole("button", { name: "Ya lo tengo" }).boundingBox())!;
   const strip = (await card.locator("[data-store]").first().boundingBox())!;
   expect(Math.abs(have.width - strip.width)).toBeLessThan(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("en el móvil, «Otra plataforma» va dentro de «⋯», y «⋯» queda a la altura de su plataforma", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/deseos");
+  const card = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hollow Knight: Silksong" });
+  const addName = "Añadir otra plataforma a «Hollow Knight: Silksong»";
+  // Sin fila suelta al pie: solo dentro de «⋯».
+  await expect(card.getByRole("button", { name: addName })).toBeHidden();
+  const more = card.getByRole("button", { name: "Más acciones de Hollow Knight: Silksong" });
+  await more.click();
+  await card.getByRole("button", { name: addName }).click();
+  const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Hollow Knight: Silksong»" });
+  await dialog.getByLabel("Plataforma").selectOption("PC");
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  await expect(dialog).toBeHidden();
+  // Con dos plataformas, el «⋯» de cada una, centrado con su nombre.
+  const rows = card.getByRole("list", { name: /^Plataformas de/ }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    const name = (await row.locator("p").first().locator("span").first().boundingBox())!;
+    const dots = (await row.getByRole("button", { name: /^Más acciones de/ }).boundingBox())!;
+    expect(Math.abs(dots.y + dots.height / 2 - (name.y + name.height / 2))).toBeLessThan(4);
+  }
+});
+
+test("en el móvil, la cabecera de Deseos es el título y «+ Deseo»; los precios se miran desde la hoja de Filtros", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/deseos");
+  // Arriba, nada de la línea de los precios ni de su botón: el título y «+ Deseo», en la misma fila.
+  await expect(page.getByText(/^Precios del eShop, Steam, Epic y Ubisoft/)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Mirar ahora" })).toBeHidden();
+  const title = (await page.getByRole("heading", { name: "Lista de deseos", level: 1 }).boundingBox())!;
+  const add = page.getByRole("button", { name: "Añadir deseo" });
+  expect(await add.innerText()).toBe("Deseo");
+  const addBox = (await add.boundingBox())!;
+  expect(addBox.y).toBeLessThan(title.y + title.height);
+  expect(addBox.height).toBeGreaterThanOrEqual(44);
+  // En la hoja, al final: cuándo se miraron y «Mirar precios».
+  await page.getByRole("button", { name: /^Filtros/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Filtrar y ordenar" });
+  await expect(sheet.getByText(/^Precios/)).toContainText("hace");
+  // Los de la demostración no se miran en las tiendas: el aviso dice que están al día.
+  await sheet.getByRole("button", { name: "Mirar precios" }).click();
+  await expect(page.getByText("Precios al día.")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
