@@ -155,7 +155,7 @@ async function getJson(url: string, init?: { body?: unknown; headers?: Record<st
     ...(post ? { method: "POST", body: JSON.stringify(init.body) } : {}),
     headers: { Accept: "application/json", ...(post ? { "Content-Type": "application/json" } : {}), ...init?.headers },
   });
-  if (!res.ok) throw new Error(`La tienda respondió ${res.status}.`);
+  if (!res.ok) throw new Error(`La tienda respondió ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
   return res.json();
 }
 

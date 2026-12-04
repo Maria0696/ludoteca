@@ -51,6 +51,8 @@ export function PriceChart({ wish }: { wish: WishItem }) {
   if (!win) return null;
   const { from, long } = win;
   const shown = series.filter((s) => segments(s.points, from, today).length > 0);
+  // Si de ninguna tienda se sabe nada antes de hoy, no hay nada que dibujar: basta la lista.
+  if (!shown.some((s) => segments(s.points, from, today).some((g) => g.end > g.start))) return null;
   const { now, low } = historySummary(shown, from, today);
   // La misma escala en todas: del más barato (o el objetivo) al más caro del periodo, con aire abajo.
   const amounts = shown.flatMap((s) => segments(s.points, from, today).map((g) => g.amount));
@@ -185,6 +187,12 @@ function Panel({ series, from, today, scale, target }: { series: StoreSeries; fr
             )}
             <path d={area} fill={color} opacity={0.12} />
             <path d={line} fill="none" stroke={color} strokeWidth={3} />
+            {/* Un precio que aún no dura nada (visto hoy por primera vez): un punto, para que se vea. */}
+            {segs
+              .filter((g) => X(g.end) - X(g.start) < 3)
+              .map((g) => (
+                <circle key={g.start} cx={Math.max(X(g.start) - 4, 4)} cy={Y(g.amount)} r={4} fill={color} />
+              ))}
             {labels.map((l) => (
               <text key={l.x} x={l.x} y={l.y} textAnchor="middle" className={styles.plotText}>
                 {l.text}

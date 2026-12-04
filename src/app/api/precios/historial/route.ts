@@ -21,7 +21,9 @@ export async function POST(request: Request) {
   try {
     const since = new Date(Date.now() - SINCE_DAYS * 86_400_000);
     return NextResponse.json({ ok: true, history: await fetchItadHistory(parsed.data.itadId, since, key) });
-  } catch {
-    return NextResponse.json({ ok: false, reason: "sin-respuesta", message: "IsThereAnyDeal no responde ahora." }, { status: 502 });
+  } catch (e) {
+    // En los registros de Vercel, por qué (sin la clave): así se puede ver qué ha contestado IsThereAnyDeal.
+    console.error("historial de IsThereAnyDeal:", (e as Error).message);
+    return NextResponse.json({ ok: false, reason: "sin-respuesta", message: `IsThereAnyDeal no responde ahora (${(e as Error).message}).` }, { status: 502 });
   }
 }
