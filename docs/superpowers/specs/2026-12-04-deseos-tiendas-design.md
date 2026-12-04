@@ -39,3 +39,15 @@ Al verla, preguntó si «prioridad media» y «+ Plataforma» iban bien pegados 
   tengo»; la alta, en oro (licencia elegida por ella sobre la regla del oro). En el móvil, tras el título o debajo a la
   izquierda.
 - «+ Otra plataforma» (antes «+ Plataforma», junto al título), al pie de la lista de plataformas, tras una línea a trazos.
+
+## Después: el móvil
+
+Al verlo en el móvil no le gustó: cada plataforma ocupaba media pantalla. De tres maquetas («Ya lo tengo» y «⋯»; tira de
+pie e iconos; fila que se toca) pidió mezclar las dos primeras; de dos mezclas eligió «⋯» arriba y «Ya lo tengo» a lo
+ancho, y, para que el botón no se confundiera con los precios, los precios como un tique:
+
+- En la línea de la plataforma, su fecha y, a la derecha, «⋯», que despliega Precio, Editar y Quitar (y «Elegir en el
+  eShop / Steam» si toca) en el sitio, como el menú de opciones de Sagas.
+- Los precios, sin caja: una tienda por línea, con su precio a la derecha y puntos entre líneas; la más barata, en verde;
+  la oferta, con su descuento.
+- Debajo, el objetivo (y la oferta, si la hay) y «Ya lo tengo» a todo el ancho.
