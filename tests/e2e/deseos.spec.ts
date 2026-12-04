@@ -116,6 +116,22 @@ test("«+ Plataforma» desea el juego en otra plataforma sin rellenarlo todo", a
   await expect(pc).not.toContainText("edición física");
 });
 
+test("las plataformas no distinguen mayúsculas: «ps5» guardado desactiva «PS5», y «pc» escrito con «Otra…» se guarda como «PC»", async ({ page }) => {
+  await withWishes(page, [wish({ title: "Laufey", platform: "ps5" })]);
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Añadir otra plataforma a «Laufey»" }).click();
+  const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Laufey»" });
+  await expect(dialog.locator('option[value="PS5"]')).toBeDisabled();
+  await dialog.getByLabel("Plataforma").selectOption("__otra__");
+  await dialog.getByLabel("Plataforma").fill("pc");
+  await expect(dialog.getByLabel("Plataforma")).toHaveValue("PC");
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  await expect(page.getByText("Laufey: añadido para PC")).toBeVisible();
+  // Con «PC» bien escrito, sale la opción de vigilarlo en Steam.
+  const pc = page.getByRole("list", { name: "Plataformas de Laufey" }).getByRole("listitem").filter({ hasText: /^PC/ });
+  await expect(pc).toHaveCount(1);
+});
+
 test("con «Otra…», una plataforma ya deseada se rechaza; y «Cualquier plataforma» también admite otra", async ({ page }) => {
   await withWishes(page, [wish({ title: "Celeste", platform: "PC" }), wish({ title: "Hollow Knight", platform: null })]);
   await openApp(page, "/deseos");

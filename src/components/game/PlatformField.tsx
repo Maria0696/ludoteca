@@ -5,6 +5,7 @@ import { DEFAULT_PLATFORMS } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 
 const OTHER = "__otra__";
+const key = (p: string) => p.trim().toLowerCase();
 
 /** Plataformas conocidas más las que ya usas; «Otra…» permite escribir una nueva. */
 export function usePlatformOptions(extra: (string | null | undefined)[] = []) {
@@ -40,6 +41,7 @@ export function PlatformField({
 }) {
   const options = usePlatformOptions([value]);
   const [custom, setCustom] = useState(false);
+  const disabled = new Set(disabledOptions.map(key));
 
   if (custom) {
     return (
@@ -52,7 +54,8 @@ export function PlatformField({
           autoFocus
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
-          onChange={(e) => onChange(e.target.value)}
+          // Escrita como una de la lista salvo mayúsculas («pc»), se guarda como en la lista («PC»).
+          onChange={(e) => onChange(options.find((p) => p.toLowerCase() === e.target.value.toLowerCase()) ?? e.target.value)}
         />
         <button type="button" className="btn" onClick={() => setCustom(false)}>
           Lista
@@ -77,7 +80,7 @@ export function PlatformField({
     >
       {(allowEmpty || !value) && <option value="">{emptyLabel}</option>}
       {options.map((p) => (
-        <option key={p} value={p} disabled={disabledOptions.includes(p)}>
+        <option key={p} value={p} disabled={disabled.has(key(p))}>
           {p}
         </option>
       ))}
