@@ -220,3 +220,22 @@ export function baseGameOf(g: IgdbTypeInfo): string | null {
 /** Lo justo para saber qué es un juego de IGDB y de cuál. */
 export const TYPE_FIELDS = "game_type,version_parent.name,parent_game.name";
 
+
+/** Un juego de IGDB con sus versiones: rehechos, remasterizados, ports y versiones ampliadas. */
+export type IgdbVersionParent = { id: number; remakes?: number[]; remasters?: number[]; ports?: number[]; expanded_games?: number[] };
+
+/**
+ * De qué juego es versión cada uno de `ids` (0 si de ninguno): una edición, el de su `version_parent`; un remake,
+ * remaster, port o versión ampliada, el juego que lo tiene en `remakes`, `remasters`, `ports` o `expanded_games`.
+ */
+export function originalsFrom(ids: number[], parents: IgdbVersionParent[], own: { id: number; version_parent?: { id: number } | null }[]): Record<string, number> {
+  const wanted = new Set(ids);
+  const out: Record<string, number> = Object.fromEntries(ids.map((id) => [String(id), 0]));
+  for (const p of parents) {
+    for (const v of [...(p.remakes ?? []), ...(p.remasters ?? []), ...(p.ports ?? []), ...(p.expanded_games ?? [])]) {
+      if (wanted.has(v) && v !== p.id) out[String(v)] = p.id;
+    }
+  }
+  for (const g of own) if (wanted.has(g.id) && g.version_parent?.id) out[String(g.id)] = g.version_parent.id;
+  return out;
+}

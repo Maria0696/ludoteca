@@ -514,6 +514,24 @@
 .result:focus-visible {
   background: var(--hover);
 }
+.moreVersions {
+  margin: 0 0 6px 54px;
+  padding: 2px 8px;
+  border: 2px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--size-note);
+  cursor: pointer;
+}
+.moreVersions:hover,
+.moreVersions:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+.versionResults {
+  margin-left: 42px;
+}
 .field {
   display: grid;
   gap: 6px;
@@ -769,3 +787,49 @@
   font: inherit;
 }
 
+.joinSection {
+  display: grid;
+  gap: 10px;
+}
+.joinSection + .joinSection {
+  border-top: 2px solid var(--line);
+  padding-top: 14px;
+}
+.joinTitle {
+  margin: 0;
+  font-family: var(--font-term);
+  font-size: var(--size-lead);
+  color: var(--primary);
+}
+.joinList {
+  display: grid;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.joinList label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 2px solid var(--line);
+  cursor: pointer;
+}
+.joinList input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--primary);
+}
+.joinArrow {
+  color: var(--primary);
+}
+.joinMeta {
+  color: var(--faint);
+}
+.joinLead {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  background: var(--raised);
+}

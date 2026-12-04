@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, DownloadCloud, GripVertical, Hash, Heart, Pencil, Plus, Puzzle, Search, SearchCheck, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, DownloadCloud, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, SlidersHorizontal, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -30,7 +30,7 @@ import {
   isWished,
   groupDone,
   groupMarks,
-  missingFrom,
+  missingGroups,
   moveInStory,
   nextInGroups,
   placeInStory,
@@ -38,7 +38,9 @@ import {
   storyGroups,
 } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
+import { foldVersions, suggestJoins } from "@/lib/versions";
 import { IgdbSearch } from "./IgdbSearch";
+import { JoinVersions, type VersionChange } from "./JoinVersions";
 import { useSagaCleanup } from "./useSagaCleanup";
 import { useVersionLinks } from "./useVersionLinks";
 import styles from "./sagas.module.css";
@@ -79,9 +81,11 @@ export function SagasView() {
   const [fetching, setFetching] = useState(false);
   const [proposals, setProposals] = useState<(Proposal & { add: boolean })[] | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
-  const [missing, setMissing] = useState<{ story: string; items: (CatalogGame & { add: boolean })[] } | null>(null);
+  const [missing, setMissing] = useState<{ story: string; items: { lead: CatalogGame; versions: CatalogGame[]; add: boolean }[] } | null>(null);
   const [creating, setCreating] = useState<{ name: string; picks: CatalogGame[] } | null>(null);
   const [finding, setFinding] = useState(false);
+  const [bringing, setBringing] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [again, setAgain] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [order, setOrder] = useLocalChoice<StoryOrder>("ludoteca:orden-saga", "lanzamiento", ["lanzamiento", "historia"]);
@@ -211,13 +215,33 @@ export function SagasView() {
       const res = await fetch("/api/catalogo/serie", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: story.name }) });
       const body = (await res.json()) as SeriesGamesResponse;
       if (!body.ok) return void toast.error(body.message);
-      const items = missingFrom(story, body.games, library.games);
+      const items = missingGroups(story, body.games, library.games);
       if (items.length) setMissing({ story: story.name, items: items.map((i) => ({ ...i, add: true })) });
       else toast(`IGDB no conoce más juegos de «${story.name}» que te falten.`);
     } catch {
       toast.error("No se pudo consultar el catálogo.");
     } finally {
       setFinding(false);
+    }
+  }
+
+  /**
+   * Para «Nueva saga»: los juegos de la serie de IGDB con ese nombre, uno por juego (sus ediciones, plegadas). De cada
+   * uno entra la versión que tienes, si tienes alguna; si no, el original. Lo ya elegido no se repite.
+   */
+  async function bringSeries(name: string) {
+    setBringing(true);
+    try {
+      const res = await fetch("/api/catalogo/serie", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const body = (await res.json()) as SeriesGamesResponse;
+      if (!body.ok) return void toast.error(body.message);
+      const found = foldVersions(body.games).map(({ lead, versions }) => [lead, ...versions].find((c) => ownedMatch(c)) ?? lead);
+      if (!found.length) return void toast(`IGDB no tiene una serie llamada «${name}».`);
+      setCreating((c) => c && { ...c, picks: [...c.picks, ...found.filter((p) => !c.picks.some((x) => x.igdbId === p.igdbId))] });
+    } catch {
+      toast.error("No se pudo consultar el catálogo.");
+    } finally {
+      setBringing(false);
     }
   }
 
@@ -256,6 +280,23 @@ export function SagasView() {
   function dropGame(g: Game) {
     actions.updateGames([{ id: g.id, patch: { sagaHidden: true } }]);
     toast(`«${g.title}» quitado de la saga`, { action: { label: "Deshacer", onClick: () => actions.updateGames([{ id: g.id, patch: { sagaHidden: false } }]) } });
+  }
+
+  /** Pone de qué juego es versión cada parada. */
+  function setVersions(changes: VersionChange[]) {
+    const patch = (kind: Stop["kind"]) => changes.filter((c) => c.stop.kind === kind).map((c) => ({ id: c.stop.id, patch: { versionOf: c.versionOf } }));
+    if (patch("juego").length) actions.updateGames(patch("juego"));
+    if (patch("falta").length) actions.updateExtras(patch("falta"));
+  }
+
+  /** «Juntar versiones»: las junta y deja deshacerlo. */
+  function joinVersions(changes: VersionChange[]) {
+    if (!changes.length) return;
+    const before = changes.map(({ stop }) => ({ stop, versionOf: infoOf(stop).versionOf ?? 0 }));
+    setVersions(changes);
+    const original = [...library.games, ...library.extras].find((x) => x.igdbId === changes[0].versionOf)?.title;
+    const said = changes.length === 1 && original ? `«${infoOf(changes[0].stop).title}» dentro de «${original}»` : count(changes.length, "versión juntada", "versiones juntadas");
+    toast(said, { action: { label: "Deshacer", onClick: () => setVersions(before) } });
   }
 
   function savePlacements(placements: Placement[]) {
@@ -394,6 +435,7 @@ export function SagasView() {
               onRemove={() => removeStory(open)}
               onAdd={() => setAdding(open.name)}
               onFindMissing={() => void findMissing(open)}
+              onJoinVersions={() => setJoining(true)}
               finding={finding}
               onWish={(x) => {
                 actions.addWish({ title: x.title, coverUrl: x.coverUrl ?? null, igdbId: x.igdbId ?? null });
@@ -472,7 +514,7 @@ export function SagasView() {
       <Dialog
         open={missing !== null}
         onClose={() => setMissing(null)}
-        title={`IGDB conoce ${missing?.items.length ?? 0} que te ${missing?.items.length === 1 ? "falta" : "faltan"}`}
+        title={`IGDB conoce ${missing?.items.length ?? 0} ${missing?.items.length === 1 ? "juego que te falta" : "juegos que te faltan"}`}
         footer={
           missing && (
             <>
@@ -484,7 +526,8 @@ export function SagasView() {
                 className="btn btn-ink"
                 disabled={!missing.items.some((i) => i.add)}
                 onClick={() => {
-                  const chosen = missing.items.filter((i) => i.add);
+                  // De cada juego, su original: las versiones se añaden a mano si te compras una.
+                  const chosen = missing.items.filter((i) => i.add).map((i) => i.lead);
                   placeInSaga(missing.story, chosen);
                   toast(`${count(chosen.length, "juego añadido", "juegos añadidos")} a «${missing.story}»`);
                   setMissing(null);
@@ -503,10 +546,10 @@ export function SagasView() {
             <ul className={styles.proposals}>
               {missing.items.map((item, i) => (
                 <ProposalRow
-                  key={item.igdbId}
-                  name={item.title}
-                  covers={[{ id: String(item.igdbId), src: item.coverUrl, title: item.title }]}
-                  detail={item.year ? String(item.year) : "Sin fecha"}
+                  key={item.lead.igdbId}
+                  name={item.lead.title}
+                  covers={[{ id: String(item.lead.igdbId), src: item.lead.coverUrl, title: item.lead.title }]}
+                  detail={versionsDetail(item.lead, item.versions)}
                   add={item.add}
                   onChange={(add) => setMissing({ ...missing, items: missing.items.map((x, j) => (j === i ? { ...x, add } : x)) })}
                 />
@@ -530,6 +573,8 @@ export function SagasView() {
           </div>
         )}
       </Dialog>
+
+      {joining && open && <JoinVersions story={open} onJoin={joinVersions} onClose={() => setJoining(false)} />}
 
       <Dialog
         open={creating !== null}
@@ -565,7 +610,13 @@ export function SagasView() {
               <span>Nombre de la saga</span>
               <input className="input" aria-label="Nombre de la saga" value={creating.name} maxLength={200} onChange={(e) => setCreating({ ...creating, name: e.target.value })} />
             </label>
-            <p className={styles.hint}>Añade al menos dos juegos, tuyos o que no tengas.</p>
+            <div>
+              <button type="button" className="btn btn-sm" disabled={!creating.name.trim() || bringing} onClick={() => void bringSeries(creating.name.trim())}>
+                <SearchCheck aria-hidden />
+                {bringing ? "Buscando…" : "Traer la serie de IGDB"}
+              </button>
+            </div>
+            <p className={styles.hint}>Añade al menos dos juegos, tuyos o que no tengas: trae la serie entera y quita lo que sobre, o búscalos uno a uno.</p>
             {creating.picks.length > 0 && (
               <ul className={styles.picks}>
                 {creating.picks.map((c) => (
@@ -592,6 +643,13 @@ export function SagasView() {
       </Dialog>
     </div>
   );
+}
+
+/** «1999 · +2 versiones: Rayman 2 Revolution, Rayman DS». */
+function versionsDetail(lead: CatalogGame, versions: CatalogGame[]): string {
+  const year = lead.year ? String(lead.year) : "Sin fecha";
+  if (!versions.length) return year;
+  return `${year} · +${versions.length} ${versions.length === 1 ? "versión" : "versiones"}: ${versions.map((v) => v.title).join(", ")}`;
 }
 
 function AllOrNone({ onAll }: { onAll: (add: boolean) => void }) {
@@ -656,6 +714,7 @@ function StoryMap({
   onRename,
   onAdd,
   onFindMissing,
+  onJoinVersions,
   finding,
   onWish,
   onUnwish,
@@ -675,6 +734,7 @@ function StoryMap({
   onRename: (name: string) => void;
   onAdd: () => void;
   onFindMissing: () => void;
+  onJoinVersions: () => void;
   finding: boolean;
   onWish: (x: SagaExtra) => void;
   /** Lo quita de deseos (con «Deshacer»). */
@@ -686,6 +746,7 @@ function StoryMap({
 }) {
   const groups = storyGroups(story, order, showExtras);
   const marks = groupMarks(groups);
+  const suggested = suggestJoins([...story.games, ...story.extras]).length;
   const next = nextInGroups(storyGroups(story, order));
   const [options, setOptions] = useState<string | null>(null);
   // A qué parada se puede unir una como versión: las que tienen número de IGDB.
@@ -997,6 +1058,10 @@ function StoryMap({
           <button type="button" className="btn btn-sm btn-quiet" disabled={finding} onClick={onFindMissing}>
             <SearchCheck aria-hidden />
             {finding ? "Buscando…" : "Buscar los que faltan"}
+          </button>
+          <button type="button" className="btn btn-sm btn-quiet" onClick={onJoinVersions}>
+            <Layers aria-hidden />
+            {suggested ? `Juntar versiones (${suggested} ${suggested === 1 ? "sugerencia" : "sugerencias"})` : "Juntar versiones"}
           </button>
           {!confirming && (
             <button type="button" className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>

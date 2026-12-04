@@ -31,6 +31,8 @@ export interface CatalogGame {
   releaseDate: string | null;
   /** Por ejemplo, «PEGI 16». */
   ageRating: string | null;
+  /** De qué juego de la lista es versión (su número de IGDB; 0, de ninguno), si se sabe. Solo en los de una serie. */
+  versionOf?: number | null;
 }
 
 export type CatalogResponse =

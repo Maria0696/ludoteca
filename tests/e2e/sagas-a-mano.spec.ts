@@ -7,7 +7,7 @@ import {
   findOwned,
   groupMarks,
   isWished,
-  missingFrom,
+  missingGroups,
   nextInGroups,
   orderStory,
   ownedExtras,
@@ -130,7 +130,7 @@ test("con los que faltan ocultos, mover uno tuyo no los mueve", () => {
 test("lo que falta en IGDB descarta lo que ya tienes o ya está", () => {
   const [story] = buildStories([fallen, survivor], [prequel]);
   const catalog = [1, 2, 3, 4].map((igdbId) => ({ igdbId, title: `Juego ${igdbId}`, coverUrl: null, releaseDate: null }));
-  expect(missingFrom(story, catalog, [fallen, survivor]).map((c) => c.igdbId)).toEqual([4]);
+  expect(missingGroups(story, catalog, [fallen, survivor]).map((g) => g.lead.igdbId)).toEqual([4]);
 });
 
 /** Un juego del catálogo, como lo devuelve /api/catalogo. */
@@ -227,7 +227,7 @@ test("buscar los que faltan: IGDB propone y tú eliges", async ({ page }) => {
   );
   await openApp(page, "/sagas?saga=Prueba");
   await page.getByRole("button", { name: "Buscar los que faltan" }).click();
-  const review = page.getByRole("dialog", { name: "IGDB conoce 2 que te faltan" });
+  const review = page.getByRole("dialog", { name: "IGDB conoce 2 juegos que te faltan" });
   await review.getByRole("radiogroup", { name: "Hades III" }).getByRole("radio", { name: "No" }).click();
   await review.getByRole("button", { name: "Añadir 1" }).click();
   await expect(stopsOf(page).filter({ hasText: "Hades II" })).toHaveCount(1);
@@ -607,3 +607,154 @@ test("de qué es versión y qué es cada juego lo pregunta a IGDB, solo por lo q
   await expect(ecos).toContainText("Expansión");
 });
 
+
+test("si IGDB no relaciona las ediciones, el mapa las junta por el título y lo guarda", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { title: "Rayman", saga: "Rayman", igdbId: 10, releaseDate: "1995-09-01" }, Celeste: { saga: "Rayman", igdbId: 20, releaseDate: "2018-01-25", versionOf: 0 } }, {
+    extras: [extra({ saga: "Rayman", title: "Rayman Gold", igdbId: 11, releaseDate: "1997-01-01" })],
+  });
+  await page.route("**/api/catalogo/versiones", (route) =>
+    route.fulfill({ json: { ok: true, originals: { "10": 0, "11": 0 }, types: { "10": { gameType: "main", baseGame: null }, "11": { gameType: "main", baseGame: null } } } }),
+  );
+  await openApp(page, "/sagas?saga=Rayman");
+  await expect(stopsOf(page)).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+  await reloadApp(page);
+  await expect(stopsOf(page)).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+});
+
+test("lo que falta se cuenta por juegos: si tienes una versión, el juego no falta", () => {
+  const r = (igdbId: number, title: string, releaseDate: string, versionOf: number | null = null) => ({ igdbId, title, coverUrl: null, releaseDate, versionOf });
+  const owned = game("Rayman 2: The Great Escape HD", { saga: "Otra", igdbId: 5, releaseDate: "2011-01-01" });
+  const mine = game("Rayman", { saga: "Rayman", igdbId: 1, releaseDate: "1995-09-01" });
+  const [story] = buildStories([mine, game("Rayman Origins", { saga: "Rayman", igdbId: 6, releaseDate: "2011-11-15" })]);
+  const catalog = [
+    r(1, "Rayman", "1995-09-01"),
+    r(3, "Rayman Gold", "1997-01-01"),
+    r(2, "Rayman 2: The Great Escape", "1999-10-29"),
+    r(5, "Rayman 2: The Great Escape HD", "2011-01-01", 2),
+    r(7, "Rayman 3: Hoodlum Havoc", "2003-03-14"),
+    r(8, "Rayman 3 HD", "2012-03-20"),
+  ];
+  const groups = missingGroups(story, catalog, [mine, owned]);
+  expect(groups.map((g) => [g.lead.title, g.versions.map((x) => x.title)])).toEqual([["Rayman 3: Hoodlum Havoc", ["Rayman 3 HD"]]]);
+});
+
+test("buscar los que faltan en una saga con muchas versiones: una fila por juego, y se añade su original", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { title: "Rayman", saga: "Rayman", igdbId: 1, releaseDate: "1995-09-01" }, Celeste: { saga: "Rayman", igdbId: 20 } });
+  await page.route("**/api/catalogo/serie", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        games: [
+          { ...catalogGame(1, "Rayman", "1995-09-01"), versionOf: 0 },
+          { ...catalogGame(3, "Rayman Gold", "1997-01-01"), versionOf: 0 },
+          { ...catalogGame(2, "Rayman 2", "1999-10-29"), versionOf: 0 },
+          { ...catalogGame(5, "Rayman 2 Revolution", "2000-12-01"), versionOf: 2 },
+          { ...catalogGame(6, "Rayman Origins", "2011-11-15"), versionOf: 0 },
+        ],
+      },
+    }),
+  );
+  await openApp(page, "/sagas?saga=Rayman");
+  await page.getByRole("button", { name: "Buscar los que faltan" }).click();
+  const review = page.getByRole("dialog", { name: "IGDB conoce 2 juegos que te faltan" });
+  await expect(review.getByRole("listitem").filter({ hasText: "Rayman 2" }).first()).toContainText("+1 versión: Rayman 2 Revolution");
+  await review.getByRole("button", { name: "Añadir 2" }).click();
+  await expect(stopsOf(page).filter({ hasText: "Rayman 2" })).toHaveCount(1);
+  await expect(stopsOf(page).filter({ hasText: "Rayman Origins" })).toHaveCount(1);
+  await expect(stopsOf(page).filter({ hasText: "Revolution" })).toHaveCount(0);
+});
+
+test("la búsqueda pliega las ediciones de un juego, y se puede elegir una en concreto", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { saga: "Prueba" }, Celeste: { saga: "Prueba" } });
+  await page.route("**/api/catalogo?*", (route) =>
+    route.fulfill({ json: { ok: true, results: [catalogGame(1, "Rayman", "1995-09-01"), catalogGame(3, "Rayman Gold", "1997-01-01"), catalogGame(4, "Rayman Forever", "1998-01-01")] } }),
+  );
+  await openApp(page, "/sagas?saga=Prueba");
+  await page.getByRole("button", { name: "Añadir a la saga" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Añadir a «Prueba»/ });
+  await dialog.getByRole("searchbox", { name: "Buscar en IGDB" }).fill("rayman");
+  await expect(dialog.getByRole("button", { name: /^Rayman/ })).toHaveCount(1);
+  await dialog.getByRole("button", { name: "+2 versiones de «Rayman»" }).click();
+  await expect(dialog.getByRole("list", { name: "Versiones de «Rayman»" }).getByRole("button")).toHaveCount(2);
+  await dialog.getByRole("button", { name: /^Rayman Forever/ }).click();
+  await expect(stopsOf(page).filter({ hasText: "Rayman Forever" })).toContainText("No lo tienes");
+});
+
+test("nueva saga: «Traer la serie de IGDB» pone un juego por fila, y de lo que tienes, tu versión", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, { Hades: { title: "Rayman Forever", igdbId: 4, releaseDate: "1998-01-01" } });
+  await page.route("**/api/catalogo/serie", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        games: [
+          { ...catalogGame(1, "Rayman", "1995-09-01"), versionOf: 0 },
+          { ...catalogGame(4, "Rayman Forever", "1998-01-01"), versionOf: 0 },
+          { ...catalogGame(2, "Rayman 2", "1999-10-29"), versionOf: 0 },
+          { ...catalogGame(5, "Rayman 2 Revolution", "2000-12-01"), versionOf: 2 },
+        ],
+      },
+    }),
+  );
+  await openApp(page, "/sagas");
+  await page.getByRole("button", { name: "Nueva saga" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nueva saga" });
+  const bring = dialog.getByRole("button", { name: "Traer la serie de IGDB" });
+  await expect(bring).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "Nombre de la saga" }).fill("Rayman");
+  await bring.click();
+  const picks = dialog.getByRole("listitem");
+  await expect(picks).toHaveCount(2);
+  await expect(picks.nth(0)).toHaveText(/^Rayman Forever$/);
+  await expect(picks.nth(1)).toHaveText(/^Rayman 2 · No lo tienes$/);
+  await dialog.getByRole("button", { name: "Crear saga" }).click();
+  await expect(stopsOf(page)).toHaveCount(2);
+});
+
+test("«Juntar versiones»: las sugeridas de golpe, las demás a mano, y se puede deshacer", async ({ page }) => {
+  await seedDemo(page);
+  const own = { versionOf: 0, gameType: "main" as const };
+  await seed(
+    page,
+    {
+      Hades: { ...own, title: "Rayman", saga: "Rayman", igdbId: 10, releaseDate: "1995-09-01" },
+      Celeste: { ...own, title: "Rayman 2", saga: "Rayman", igdbId: 20, releaseDate: "1999-10-29" },
+    },
+    {
+      extras: [
+        extra({ ...own, saga: "Rayman", title: "Rayman Gold", igdbId: 11, releaseDate: "1997-01-01" }),
+        extra({ ...own, saga: "Rayman", title: "Rayman DS", igdbId: 21, releaseDate: "2005-03-24" }),
+      ],
+    },
+  );
+  await openApp(page, "/sagas?saga=Rayman");
+  await expect(stopsOf(page)).toHaveCount(4);
+  await page.getByRole("button", { name: "Juntar versiones (1 sugerencia)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Juntar versiones de «Rayman»" });
+  await expect(dialog.getByRole("checkbox", { name: "Rayman Gold → dentro de Rayman" })).toBeChecked();
+  await dialog.getByRole("button", { name: "Juntar las marcadas" }).click();
+  await expect(stopsOf(page)).toHaveCount(3);
+  await expect(dialog.getByRole("button", { name: "Juntar las marcadas" })).toHaveCount(0);
+
+  // A mano: Rayman DS es Rayman 2 (el principal, por defecto, el más antiguo).
+  const list = dialog.getByRole("list", { name: "Paradas de la saga" });
+  await list.getByRole("checkbox", { name: /^Rayman DS/ }).check();
+  await list.getByRole("checkbox", { name: /^Rayman 2/ }).check();
+  await expect(dialog.getByRole("combobox", { name: "Juego principal" })).toHaveValue(/.+/);
+  await expect(dialog.getByRole("combobox", { name: "Juego principal" }).locator("option:checked")).toHaveText("Rayman 2");
+  await dialog.getByRole("button", { name: "Juntar 2" }).click();
+  await dialog.getByRole("button", { name: "Listo" }).click();
+  await expect(stopsOf(page)).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman 2»" })).toContainText("Rayman DS");
+
+  await toastUndo(page, "«Rayman DS» dentro de «Rayman 2»");
+  await expect(stopsOf(page)).toHaveCount(3);
+  await reloadApp(page);
+  await expect(stopsOf(page)).toHaveCount(3);
+  await expect(page.getByRole("group", { name: "Versiones de «Rayman»" })).toContainText("Rayman Gold");
+});
