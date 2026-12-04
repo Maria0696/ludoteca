@@ -392,11 +392,11 @@
 .missingTag {
   color: #8fe3a8;
 }
-/* Las plataformas: en tus juegos, las de tus copias, más claras que el resto; en los que faltan, del color de su línea. */
+/* Las plataformas en las que lo tienes, más claras que el resto; en las que no, del color de su línea. */
 .platforms {
   color: var(--text);
 }
-.missingTag .platforms {
+.otherPlatforms {
   color: inherit;
 }
 /* Ya en deseos: el corazón rojo y relleno; al tocarlo, se quita. */

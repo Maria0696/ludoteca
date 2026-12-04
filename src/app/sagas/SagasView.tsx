@@ -742,8 +742,8 @@ function StoryMap({
   showExtras: boolean;
   setShowExtras: (v: boolean) => void;
   wished: (x: SagaExtra) => boolean;
-  /** De un juego tuyo, las plataformas de tus copias; de uno que no tienes, en las que salió. */
-  platformsOf: (s: Stop) => string[];
+  /** En qué plataformas lo tienes (tus copias) y en cuáles salió y no lo tienes. */
+  platformsOf: (s: Stop) => { mine: string[]; rest: string[] };
   onPlace: (id: string, toIndex: number) => void;
   onMove: (id: string, dir: -1 | 1) => void;
   onRemove: () => void;
@@ -776,18 +776,34 @@ function StoryMap({
   const [over, setOver] = useState<number | null>(null);
   const editable = order === "historia";
 
-  /** «PS1, Saturn, PC · »: hasta 4; con más, las 3 primeras y «+N» (la lista entera, al pasar por encima). */
+  /**
+   * Las plataformas: en tus juegos, primero las tuyas, claras, y luego «también en» las que no tienes; en los que no
+   * tienes, en las que salió. Las que no tienes, hasta 4; con más, las 3 primeras y «+N» (todas, al pasar por encima).
+   */
   const platformsTag = (s: Stop) => {
-    const all = platformsOf(s);
-    if (!all.length) return null;
-    const shown = all.length > 4 ? `${all.slice(0, 3).join(", ")} +${all.length - 3}` : all.join(", ");
+    const { mine, rest } = platformsOf(s);
+    const shown = rest.length > 4 ? `${rest.slice(0, 3).join(", ")} +${rest.length - 3}` : rest.join(", ");
     return (
       <>
-        <span className={styles.platforms} title={all.join(", ")} data-plataformas="">
-          <span aria-hidden>{shown}</span>
-          <span className="sr-only">{all.join(", ")}</span>
-        </span>
-        {" · "}
+        {mine.length > 0 && (
+          <>
+            <span className={styles.platforms} data-plataformas="tuyas">
+              <span className="sr-only">Lo tienes en </span>
+              {mine.join(", ")}
+            </span>
+            {" · "}
+          </>
+        )}
+        {rest.length > 0 && (
+          <>
+            <span className={styles.otherPlatforms} title={rest.join(", ")} data-plataformas={s.kind === "juego" ? "otras" : "salio"}>
+              {s.kind === "juego" && "también en "}
+              <span aria-hidden>{shown}</span>
+              <span className="sr-only">{rest.join(", ")}</span>
+            </span>
+            {" · "}
+          </>
+        )}
       </>
     );
   };

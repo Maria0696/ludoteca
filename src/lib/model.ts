@@ -153,6 +153,8 @@ export const gameSchema = z.object({
   /** Su marca en el mapa de la saga; sin ella, según su tipo (los DLC, con la pieza de puzle). */
   sagaRole: z.enum(SAGA_ROLES).nullish(),
   versionOf,
+  /** En qué plataformas salió, según IGDB (en las que lo tienes son las de tus copias); sin él, aún no se sabe. */
+  platforms: z.array(z.string().trim().min(1).max(60)).max(60).nullish(),
   releaseDate: isoDate.nullish(),
   ageRating: optionalText,
   hoursPlayed: z.number().min(0).max(100000).nullish(),
