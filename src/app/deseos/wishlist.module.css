@@ -390,6 +390,44 @@
 .cell[data-best] .amount {
   color: var(--ok);
 }
+/* La casilla de la PlayStation Store (con el precio apuntado a mano): abre la tienda. */
+.cellLink {
+  color: inherit;
+  text-decoration: none;
+}
+.cellLink:hover {
+  background: var(--hover);
+}
+.cellLink:focus-visible,
+.psLook:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.cellLinkIcon,
+.psLookText svg {
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 4px;
+  vertical-align: -0.05em;
+}
+/* Sin precio de la PlayStation Store: una casilla de puntos para ir a mirarlo. */
+.psLook {
+  display: grid;
+  gap: 1px;
+  padding: 4px 12px;
+  border: 2px dashed var(--line);
+  color: var(--muted);
+  text-decoration: none;
+}
+.psLook:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.psLookText {
+  font-size: var(--size-body);
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .good {
   color: var(--ok);
 }
@@ -403,6 +441,13 @@
 }
 .stripBox > .strip {
   justify-self: start;
+}
+/* La tira y, al lado, la casilla de puntos de la PlayStation Store (si la hay). */
+.stripLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
 }
 .gauge {
   display: grid;
@@ -678,6 +723,10 @@
     display: grid;
     width: 100%;
   }
+  .stripLine {
+    display: grid;
+    gap: 4px;
+  }
   /* Los precios, sin caja: una tienda por línea, separadas por puntos, como un tique. */
   .strip {
     display: grid;
@@ -700,6 +749,15 @@
   }
   .cell:last-child {
     border-bottom: 0;
+  }
+  /* En el tique, una línea más: «PS Store … mirar ↗». */
+  .psLook {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
   }
   .cell[data-best] {
     outline: 0;
