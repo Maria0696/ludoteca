@@ -390,7 +390,7 @@
 .cell[data-best] .amount {
   color: var(--ok);
 }
-/* La casilla de la PlayStation Store (con el precio apuntado a mano): abre la tienda. */
+/* Cada casilla abre su tienda: al pasar por encima, se ilumina y el nombre se subraya. */
 .cellLink {
   color: inherit;
   text-decoration: none;
@@ -398,17 +398,15 @@
 .cellLink:hover {
   background: var(--hover);
 }
+.cellLink:hover .cellStore {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .cellLink:focus-visible,
 .psLook:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
-}
-.cellLinkIcon,
-.psLookText svg {
-  width: 0.8em;
-  height: 0.8em;
-  margin-left: 4px;
-  vertical-align: -0.05em;
 }
 /* Sin precio de la PlayStation Store: una casilla de puntos para ir a mirarlo. */
 .psLook {

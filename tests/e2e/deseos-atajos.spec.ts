@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type WishItem, createGame } from "../../src/lib/model";
 import { ESHOP, STEAM, isPsStore, isPsStorePlatform, psStoreSearchUrl } from "../../src/lib/price-watch";
+import { storeLink } from "../../src/lib/store-links";
 import { openApp } from "./helpers";
 
 /*
@@ -211,7 +212,7 @@ test("al editar un deseo, el catálogo no se abre solo con el título que ya tie
 test("en los deseos de PlayStation, la PS Store se abre desde la tira: su casilla, si tiene precio; si no, una de puntos", async ({ page }) => {
   expect(["PS5", " ps4 ", "PS VR2"].map(isPsStorePlatform)).toEqual([true, true, true]);
   expect(["PC", "Switch", "PS3", null].map(isPsStorePlatform)).toEqual([false, false, false, false]);
-  expect(["PlayStation Store", "ps store", "PSN Store", "Game", null].map(isPsStore)).toEqual([true, true, true, false, false]);
+  expect(["PlayStation Store", "ps store", "PSN Store", "PlayStation", "Game", null].map(isPsStore)).toEqual([true, true, true, true, false, false]);
   expect(psStoreSearchUrl(" Astro Bot ")).toBe("https://store.playstation.com/es-es/search/Astro%20Bot");
 
   await withWishes(page, [
@@ -229,12 +230,43 @@ test("en los deseos de PlayStation, la PS Store se abre desde la tira: su casill
   await expect(astro).toHaveAttribute("target", "_blank");
   await expect(deseos.getByRole("link", { name: "Mirar el precio de It Takes Two en la PlayStation Store" })).toBeVisible();
   // Con el precio apuntado: su casilla abre la tienda, y no hay casilla de puntos.
-  await expect(deseos.getByRole("link", { name: /^PlayStation Store, 13,99\s€: ver Stardew Valley en la PlayStation Store$/ })).toHaveAttribute(
+  await expect(deseos.getByRole("link", { name: /^PlayStation Store, 13,99\s€: ver Stardew Valley en PlayStation Store$/ })).toHaveAttribute(
     "href",
     "https://store.playstation.com/es-es/search/Stardew%20Valley",
   );
-  await expect(deseos.getByRole("link", { name: /Stardew Valley en la PlayStation Store/ })).toHaveCount(1);
+  await expect(deseos.getByRole("link", { name: /Stardew Valley en (la )?PlayStation Store/ })).toHaveCount(1);
   // Ni en PC ni en Switch.
   await expect(deseos.getByRole("link", { name: /PlayStation Store/ })).toHaveCount(3);
   await expect(deseos.getByRole("link", { name: /Hades II/ })).toHaveCount(0);
+});
+
+test("cada casilla de precio lleva a su tienda: a la ficha si se sabe (Steam, eShop); si no, a buscar el título; las que no conoce, a ningún sitio", async ({ page }) => {
+  const w = { title: "It Takes Two", steamAppId: null, eshopNsuid: null };
+  expect(storeLink("Steam", { ...w, steamAppId: 1426210 })).toBe("https://store.steampowered.com/app/1426210/");
+  expect(storeLink("Steam", w)).toBe("https://store.steampowered.com/search/?term=It%20Takes%20Two");
+  expect(storeLink(ESHOP, { ...w, eshopNsuid: "70010000096822" })).toBe("https://ec.nintendo.com/ES/es/titles/70010000096822");
+  expect(storeLink(ESHOP, { ...w, eshopNsuid: "70070000039425" })).toBe("https://ec.nintendo.com/ES/es/bundles/70070000039425");
+  // De una mejora a Switch 2, a buscar el juego.
+  expect(storeLink(ESHOP, { ...w, eshopNsuid: "70050000056808" })).toBe("https://www.nintendo.com/es-es/Buscar/Buscar-299117.html?q=It%20Takes%20Two");
+  expect(storeLink("Epic Games", w)).toBe("https://store.epicgames.com/es-ES/browse?q=It%20Takes%20Two&sortBy=relevancy&sortDir=DESC");
+  expect(storeLink("Instant Gaming", w)).toBe("https://www.instant-gaming.com/es/busquedas/?query=It%20Takes%20Two");
+  expect(storeLink(" game ", w)).toBe("https://www.game.es/buscar/It%20Takes%20Two");
+  expect(storeLink("CeX", w)).toBe("https://es.webuy.com/search?stext=It%20Takes%20Two");
+  expect(storeLink("PlayStation", w)).toBe("https://store.playstation.com/es-es/search/It%20Takes%20Two");
+  expect(storeLink("Tienda de la esquina", w)).toBeNull();
+  expect(storeLink(null, w)).toBeNull();
+
+  await withWishes(page, [
+    wish({ title: "It Takes Two", platform: "PC", steamAppId: 1426210, prices: [price("Epic Games", 39.99), price(STEAM, 39.99)] }),
+    wish({ title: "Orbitals", platform: "Switch 2", prices: [price(ESHOP, 39.99), price("Game", 49.99), price("Tienda de la esquina", 45)] }),
+  ]);
+  await openApp(page, "/deseos");
+  const deseos = page.getByRole("region", { name: "Deseos" });
+  await expect(deseos.getByRole("link", { name: /^Steam, 39,99\s€: ver It Takes Two en Steam$/ })).toHaveAttribute("href", "https://store.steampowered.com/app/1426210/");
+  await expect(deseos.getByRole("link", { name: /^Epic Games, 39,99\s€/ })).toHaveAttribute("target", "_blank");
+  await expect(deseos.getByRole("link", { name: /^Game, 49,99\s€: ver Orbitals en Game$/ })).toHaveAttribute("href", "https://www.game.es/buscar/Orbitals");
+  await expect(deseos.getByRole("link", { name: /^Nintendo eShop, 39,99\s€/ })).toBeVisible();
+  // Una tienda que la app no conoce: su casilla, sin enlace.
+  await expect(deseos.getByRole("link", { name: /Tienda de la esquina/ })).toHaveCount(0);
+  await expect(deseos.getByText("Tienda de la esquina")).toBeVisible();
 });
