@@ -1,3 +1,4 @@
+import { launchSortKey } from "./launch";
 import { type WishItem, normalizeTitle } from "./model";
 
 /**
@@ -37,8 +38,9 @@ export function isWishedPlatform(group: WishItem[], platform: string): boolean {
 
 /**
  * El deseo del mismo juego en otra plataforma: copia el título de su tarjeta (el más corto), la carátula, el enlace con
- * IGDB y los géneros (del primero que los tenga) y la prioridad (del primero). Las notas, los precios y los enlaces de
- * tienda son de cada plataforma: no se copian.
+ * IGDB y los géneros (del primero que los tenga), la prioridad (del primero) y la fecha de salida (la más tardía: si en
+ * alguna aún no ha salido, el nuevo va también a «Próximamente» hasta que IGDB diga la suya). Las notas, los precios y
+ * los enlaces de tienda son de cada plataforma: no se copian.
  */
 export function platformWish(group: WishItem[], platform: string, targetPrice: number | null): Partial<WishItem> & { title: string } {
   const title = [...group].sort((a, b) => a.title.length - b.title.length)[0].title;
@@ -50,5 +52,6 @@ export function platformWish(group: WishItem[], platform: string, targetPrice: n
     igdbId: group.find((w) => w.igdbId != null)?.igdbId ?? null,
     genres: group.find((w) => w.genres.length)?.genres ?? [],
     priority: group[0].priority,
+    launch: group.map((w) => w.launch ?? null).reduce<string | null>((late, l) => (l && (!late || launchSortKey(l) > launchSortKey(late)) ? l : late), null),
   };
 }
