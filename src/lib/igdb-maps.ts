@@ -295,23 +295,32 @@ const EUROPE = /europe|worldwide/i;
 
 /**
  * Cuándo sale un juego de IGDB, en general y en cada plataforma: la fecha que antes llegue (de Europa o de todo el
- * mundo, si las hay). Cancelado, nada. Sin fechas: el día de su primer lanzamiento, si lo tiene; si está anunciado o en
+ * mundo, si las hay; en cada plataforma, si ella las tiene: una que solo tiene fecha de Japón no se queda sin la suya). Cancelado, nada. Sin fechas: el día de su primer lanzamiento, si lo tiene; si está anunciado o en
  * desarrollo, «pendiente»; si no, nada (puede ser un juego antiguo sin fecha).
  */
 export function launchesFrom(g: IgdbLaunchGame): { any: string | null; byPlatform: Record<string, string | null> } {
   const status = g.game_status?.status ?? "";
   if (/cancel/i.test(status)) return { any: null, byPlatform: {} };
   const dates = g.release_dates ?? [];
-  const european = dates.filter((r) => EUROPE.test(r.release_region?.region ?? "") || r.region === 1 || r.region === 8);
-  const byPlatform: Record<string, string[]> = {};
-  for (const r of european.length ? european : dates) {
-    const launch = launchOfRelease(r);
-    if (!launch) continue;
-    const name = r.platform ? (PLATFORM_NAMES[r.platform.abbreviation ?? ""] ?? PLATFORM_NAMES[r.platform.name ?? ""] ?? r.platform.abbreviation ?? r.platform.name) : undefined;
-    (byPlatform[name ?? ""] ??= []).push(launch);
-  }
-  const platforms = Object.fromEntries(Object.entries(byPlatform).flatMap(([name, list]) => (name ? [[name, earliest(list)]] : [])));
-  const all = earliest(Object.values(byPlatform).flat());
+  const isEurope = (r: IgdbReleaseDate) => EUROPE.test(r.release_region?.region ?? "") || r.region === 1 || r.region === 8;
+  const nameOf = (r: IgdbReleaseDate) =>
+    (r.platform ? (PLATFORM_NAMES[r.platform.abbreviation ?? ""] ?? PLATFORM_NAMES[r.platform.name ?? ""] ?? r.platform.abbreviation ?? r.platform.name) : undefined) ?? "";
+  const launches = (list: IgdbReleaseDate[]) => list.flatMap((r) => launchOfRelease(r) ?? []);
+  /** Las fechas de Europa (o de todo el mundo), si hay alguna; si no, las de cualquier sitio. */
+  const preferEurope = (list: IgdbReleaseDate[]) => {
+    const eu = launches(list.filter(isEurope));
+    return eu.length ? eu : launches(list);
+  };
+  // Cada plataforma, con sus fechas de Europa si las tiene; si no, con las de cualquier sitio.
+  const byPlatform: Record<string, IgdbReleaseDate[]> = {};
+  for (const r of dates) (byPlatform[nameOf(r)] ??= []).push(r);
+  const platforms = Object.fromEntries(
+    Object.entries(byPlatform).flatMap(([name, list]) => {
+      const own = preferEurope(list);
+      return name && own.length ? [[name, earliest(own)]] : [];
+    }),
+  );
+  const all = earliest(preferEurope(dates));
   if (all) return { any: all, byPlatform: platforms };
   if (g.first_release_date != null) return { any: isoDay(g.first_release_date), byPlatform: platforms };
   return { any: /alpha|beta|rumou?red/i.test(status) ? "pendiente" : null, byPlatform: platforms };

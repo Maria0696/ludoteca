@@ -58,9 +58,24 @@ test("de IGDB: la fecha de cada plataforma (la de Europa si la hay) y la primera
   expect(info).toEqual({ any: "2027-03-12", byPlatform: { PS5: "2027-03-12", PC: "pendiente" } });
   expect(launchFor({ platform: "PC" }, info)).toBe("pendiente");
   expect(launchFor({ platform: "ps5" }, info)).toBe("2027-03-12");
-  // Una plataforma que IGDB no tiene, o «cualquiera»: la primera fecha.
-  expect(launchFor({ platform: "Switch" }, info)).toBe("2027-03-12");
+  // «Cualquiera»: la primera fecha. Una plataforma que IGDB no tiene: «pendiente» (no vale la fecha de otra).
   expect(launchFor({ platform: null }, info)).toBe("2027-03-12");
+  expect(launchFor({ platform: "Switch" }, info)).toBe("pendiente");
+  // Salvo que la juegue una consola anterior: un juego de Switch, en Switch 2; uno de PS4, en PS5.
+  const old = { any: "2018-03-01", byPlatform: { Switch: "2018-03-01", PS4: "2019-06-10" } };
+  expect(launchFor({ platform: "Switch 2" }, old)).toBe("2018-03-01");
+  expect(launchFor({ platform: "PS5" }, old)).toBe("2019-06-10");
+  expect(launchFor({ platform: "PC" }, old)).toBe("pendiente");
+  // Sin fechas por plataforma (solo la del primer lanzamiento), la que haya.
+  expect(launchFor({ platform: "PC" }, { any: "1998-11-21", byPlatform: {} })).toBe("1998-11-21");
+  // Cada plataforma con sus fechas de Europa si las tiene; la que solo tiene de Japón no se queda sin fecha.
+  const split = launchesFrom({
+    release_dates: [
+      { date: at("2027-03-12"), date_format: { format: "YYYYMMMMDD" }, release_region: { region: "europe" }, platform: ps5 },
+      { date: at("2027-08-01"), date_format: { format: "YYYYMMMMDD" }, release_region: { region: "japan" }, platform: pc },
+    ],
+  });
+  expect(split).toEqual({ any: "2027-03-12", byPlatform: { PS5: "2027-03-12", PC: "2027-08-01" } });
   // Un día gana a un año que lo contiene; un año, a «pendiente».
   expect(launchesFrom({ release_dates: [{ y: 2027, category: 2 }, { date: at("2027-05-01"), category: 0 }, { category: 7 }] }).any).toBe("2027-05-01");
   expect(launchesFrom({ release_dates: [{ category: 7 }, { y: 2028, category: 2 }] }).any).toBe("2028");

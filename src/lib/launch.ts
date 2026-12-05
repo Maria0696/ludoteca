@@ -88,14 +88,23 @@ export function daysSinceLaunch(launch: string | null | undefined, today: string
 
 const samePlatform = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Cuándo sale un deseo según IGDB: en su plataforma, si IGDB la conoce; si no (o es «cualquiera»), cuando salga antes. */
+/** Consolas que juegan a los juegos de otra: un juego de Switch se juega en Switch 2, y uno de PS4 en PS5. */
+const PLAYS: Record<string, string[]> = { "switch 2": ["Switch"], ps5: ["PS4"] };
+
+/**
+ * Cuándo sale un deseo según IGDB: en su plataforma, si IGDB la conoce. Si no, la de la consola anterior que la juega
+ * (un juego de Switch, en Switch 2); si tampoco, «pendiente»: IGDB aún no da esa versión (un port anunciado sin fecha),
+ * y no vale la fecha de otra plataforma. Sin plataforma («cualquiera») o sin fechas por plataforma, cuando salga antes.
+ */
 export function launchFor(wish: Pick<WishItem, "platform">, info: LaunchInfo): string | null {
   const platform = wish.platform?.trim();
-  if (platform) {
-    const key = Object.keys(info.byPlatform).find((p) => samePlatform(p, platform));
-    if (key) return info.byPlatform[key];
-  }
-  return info.any;
+  const known = Object.keys(info.byPlatform);
+  if (!platform || !known.length) return info.any;
+  const key = known.find((p) => samePlatform(p, platform));
+  if (key) return info.byPlatform[key];
+  const older = known.filter((p) => (PLAYS[platform.toLowerCase()] ?? []).some((o) => samePlatform(o, p)));
+  if (older.length) return info.byPlatform[older[0]];
+  return "pendiente";
 }
 
 /** El día de hoy en España, como «AAAA-MM-DD» (en el servidor, que va en UTC). */
