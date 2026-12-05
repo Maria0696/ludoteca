@@ -119,7 +119,7 @@ export function EshopChooser({ wish, onClose }: { wish: WishItem; onClose: () =>
     rankEshopOptions(query, await eshopOptions({ ...wish, title: query })).map((o) => ({
       key: o.nsuid,
       title: o.title,
-      meta: `${o.platform} · ${eshopKindLabel(o.nsuid, o.title)} · ${price(o.amount)}`,
+      meta: `${o.platform} · ${eshopKindLabel(o)} · ${price(o.amount)}`,
       choose: () => chooseEshop(wish, o.nsuid, actions.updateWish),
     }));
   return (

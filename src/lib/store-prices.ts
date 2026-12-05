@@ -13,6 +13,8 @@ import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_SHOPS, LOW_SHOPS, type Quote, 
  */
 
 const ESHOP_SEARCH = "https://searching.nintendo-europe.com/es/select";
+/** Las fichas de los juegos en nintendo.es (el buscador da la ruta de cada una). */
+const NINTENDO_SITE = "https://www.nintendo.com";
 const ESHOP_PRICE = "https://api.ec.nintendo.com/v1/price";
 const STEAM_PRICE = "https://store.steampowered.com/api/appdetails";
 const STEAM_SEARCH = "https://store.steampowered.com/api/storesearch/";
@@ -65,16 +67,49 @@ export function parseSteamSearch(json: unknown): SteamCandidate[] {
   );
 }
 
-type EshopDoc = { title?: string; system_names_txt?: string[]; nsuid_txt?: string[] };
+type EshopDoc = { title?: string; system_names_txt?: string[]; nsuid_txt?: string[]; url?: string };
 
 /** Del catálogo, un candidato por producto y código, solo de las consolas en que vale un deseo de `platform`. */
 export function parseEshopSearch(json: unknown, platform: string): EshopCandidate[] {
   const systems = ESHOP_SYSTEMS[platform] ?? [];
-  return ((json as { response?: { docs?: EshopDoc[] } })?.response?.docs ?? []).flatMap((doc) => {
+  const seen = new Set<string>();
+  return eshopDocs(json).flatMap((doc) => {
     const system = doc.system_names_txt?.find((s) => systems.includes(s));
     if (!doc.title || !system) return [];
-    return (doc.nsuid_txt ?? []).filter((n) => /^\d{14}$/.test(n)).map((nsuid) => ({ nsuid, title: doc.title!, platform: SYSTEM_PLATFORM[system], amount: null }));
+    // Un mismo producto puede salir en dos fichas (la mejora de un juego, también en la de su prueba gratuita): una vez.
+    const nsuids = (doc.nsuid_txt ?? []).filter((n) => /^\d{14}$/.test(n) && !seen.has(n));
+    nsuids.forEach((n) => seen.add(n));
+    return nsuids.map((nsuid) => ({ nsuid, title: doc.title!, platform: SYSTEM_PLATFORM[system], amount: null }));
   });
+}
+
+const eshopDocs = (json: unknown) => (json as { response?: { docs?: EshopDoc[] } })?.response?.docs ?? [];
+
+/** Las fichas de nintendo.es que mirar para saber qué es cada producto: las de los juegos con más de uno. */
+export function eshopPages(json: unknown, platform: string): string[] {
+  const systems = ESHOP_SYSTEMS[platform] ?? [];
+  return eshopDocs(json)
+    .filter((d) => d.system_names_txt?.some((s) => systems.includes(s)) && (d.nsuid_txt?.length ?? 0) > 1 && /^\/es-es\/[^?#]+\.html$/.test(d.url ?? ""))
+    .map((d) => d.url!);
+}
+
+/**
+ * De la ficha de un juego en nintendo.es, el nombre de cada producto: `{ nsuid: «Edición Deluxe» }`. La ficha lo trae en
+ * `na_nsuid_releasedates` (código → [fecha, tipo, nombre, …]).
+ */
+export function parseEshopEditions(html: string): Record<string, string> {
+  const raw = html.match(/na_nsuid_releasedates\s*=\s*(\{[^;]*\})\s*;/)?.[1];
+  if (!raw) return {};
+  try {
+    const out: Record<string, string> = {};
+    for (const [nsuid, info] of Object.entries(JSON.parse(raw) as Record<string, unknown>)) {
+      const name = Array.isArray(info) ? info[2] : null;
+      if (/^\d{14}$/.test(nsuid) && typeof name === "string" && name.trim()) out[nsuid] = name.trim();
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }
 
 type ItadAmount = { amount?: number; currency?: string };
@@ -249,11 +284,28 @@ export async function lookupItad(steam: number[], titles: string[], key: string)
 
 /** Productos del eShop que podrían ser este título en esta plataforma, con su precio de ahora para poder elegir. */
 export async function searchEshop(title: string, platform: string): Promise<EshopCandidate[]> {
-  const params = new URLSearchParams({ q: title, fq: "type:GAME", rows: "12", wt: "json", fl: "title,nsuid_txt,system_names_txt" });
-  const candidates = parseEshopSearch(await getJson(`${ESHOP_SEARCH}?${params}`), platform);
+  const params = new URLSearchParams({ q: title, fq: "type:GAME", rows: "12", wt: "json", fl: "title,nsuid_txt,system_names_txt,url" });
+  const json = await getJson(`${ESHOP_SEARCH}?${params}`);
+  const candidates = parseEshopSearch(json, platform);
   if (!candidates.length) return [];
-  const prices = await fetchEshopPrices(candidates.map((c) => c.nsuid)).catch((): Record<string, Quote> => ({}));
-  return candidates.map((c) => ({ ...c, amount: prices[c.nsuid]?.amount ?? null }));
+  const [prices, editions] = await Promise.all([
+    fetchEshopPrices(candidates.map((c) => c.nsuid)).catch((): Record<string, Quote> => ({})),
+    fetchEshopEditions(eshopPages(json, platform)),
+  ]);
+  return candidates.map((c) => ({ ...c, amount: prices[c.nsuid]?.amount ?? null, edition: editions[c.nsuid] ?? null }));
+}
+
+/**
+ * Cómo se llama cada producto de las fichas de nintendo.es (las de los juegos con varios: ediciones, lotes, mejoras).
+ * Si una ficha no responde, sin nombres: se elige igual, con lo que dice el código.
+ */
+async function fetchEshopEditions(pages: string[]): Promise<Record<string, string>> {
+  const read = async (path: string) => {
+    const res = await fetch(`${NINTENDO_SITE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(5_000) });
+    return res.ok ? parseEshopEditions(await res.text()) : {};
+  };
+  const found = await Promise.all(pages.map((p) => read(p).catch(() => ({}))));
+  return Object.assign({}, ...found);
 }
 
 /** Juegos de la tienda de Steam (España, en euros) que podrían ser este título, con su precio de ahora. */

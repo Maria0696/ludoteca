@@ -3,7 +3,7 @@ import { createBackup, parseBackup } from "../../src/lib/backup";
 import { type WishItem, createGame, emptyLibrary } from "../../src/lib/model";
 import { EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, priceGauge, offerAlerts, eshopKind, eshopKindLabel, pickEshop, pickSteam, quotesFor, rankEshop, rankEshopOptions } from "../../src/lib/price-watch";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
-import { parseEshopPrices, parseEshopSearch, parseItadLookup, parseItadLows, parseItadPrices, parseSteamPrices, parseSteamSearch } from "../../src/lib/store-prices";
+import { eshopPages, parseEshopEditions, parseEshopPrices, parseEshopSearch, parseItadLookup, parseItadLows, parseItadPrices, parseSteamPrices, parseSteamSearch } from "../../src/lib/store-prices";
 import { openApp } from "./helpers";
 
 /* Precios de la lista de deseos: el eShop de Nintendo España, Steam y (por IsThereAnyDeal) Epic y Ubisoft, mirados por la app. */
@@ -372,17 +372,67 @@ test("al abrir la app, un deseo de Switch se enlaza solo con el eShop y su ofert
   await expect(item).toContainText("23,99 €");
 });
 
-test("en el eShop se sabe qué es cada opción: juego completo, mejora a Switch 2, contenido extra o lote; los juegos, primero", () => {
+test("en el eShop se sabe qué es cada opción: su nombre en la ficha del juego o, sin él, lo que dice su código", () => {
   expect(["70010000096822", "70050000056808", "70070000016292"].map(eshopKind)).toEqual(["juego", "extra", "lote"]);
   const zelda = "The Legend of Zelda: Tears of the Kingdom – Nintendo Switch 2 Edition";
-  expect(eshopKindLabel("70010000096822", zelda)).toBe("Juego completo");
-  expect(eshopKindLabel("70050000056808", zelda)).toBe("Solo la mejora, si ya tienes el de Switch");
-  expect(eshopKindLabel("70050000012345", "Hades II: Pase de expansión")).toBe("Contenido extra");
-  expect(eshopKindLabel("70070000016292", "Mario Kart 8 Deluxe")).toBe("Lote con más cosas");
-  const c = (nsuid: string, title = zelda) => ({ nsuid, title, platform: "Switch 2", amount: null });
-  // Con el mismo título, el juego antes que el lote y la mejora; uno de título más lejano, después aunque sea juego.
-  const ranked = rankEshopOptions(zelda, [c("70050000056808"), c("70070000000001"), c("70010000096822"), c("70010000063715", "The Legend of Zelda: Tears of the Kingdom")]);
-  expect(ranked.map((x) => x.nsuid)).toEqual(["70010000096822", "70070000000001", "70050000056808", "70010000063715"]);
+  const dance = "Just Dance: Decades of Hits - Nintendo Switch™ 2 Edition";
+  const label = (nsuid: string, title: string, edition?: string) => eshopKindLabel({ nsuid, title, edition });
+  // Con la ficha: su nombre, salvo si es la consola o el propio juego (eso no dice qué edición es).
+  expect(label("70070000039431", dance, "Edición Deluxe")).toBe("Edición Deluxe");
+  expect(label("70070000039437", dance, "Ultimate Edition")).toBe("Ultimate Edition");
+  expect(label("70070000039425", dance, "Nintendo Switch 2")).toBe("Edición normal");
+  expect(label("70050000078443", dance, "Paquete de mejora")).toBe("Solo la mejora, si ya tienes el de Switch");
+  expect(label("70010000096822", zelda, "Nintendo Switch 2")).toBe("Juego completo");
+  expect(label("70010000052340", "Just Dance®", "Just Dance®")).toBe("Juego completo");
+  // Un juego suelto lleva el nombre de la ficha solo si es una edición (la prueba gratuita sale como «Just Dance®»).
+  expect(label("70010000133702", "Experiencia gratuita de Just Dance", "Just Dance®")).toBe("Juego completo");
+  expect(label("70010000000126", "Mario Kart 8 Deluxe", "Edición normal")).toBe("Edición normal");
+  expect(label("70070000016292", "Mario Kart 8 Deluxe", "Mario Kart 8 Deluxe + Pase de pistas extras")).toBe("Mario Kart 8 Deluxe + Pase de pistas extras");
+  // Sin ficha: lo que dice el código.
+  expect(label("70010000096822", zelda)).toBe("Juego completo");
+  expect(label("70050000056808", zelda)).toBe("Solo la mejora, si ya tienes el de Switch");
+  expect(label("70050000012345", "Hades II: Pase de expansión")).toBe("Contenido extra");
+  expect(label("70070000016292", "Mario Kart 8 Deluxe")).toBe("Lote");
+
+  // A igual parecido: el juego, los lotes de más barato a más caro y la mejora; uno de título más lejano, después.
+  const c = (nsuid: string, amount: number | null, title = dance) => ({ nsuid, title, platform: "Switch 2", amount });
+  const ranked = rankEshopOptions(dance, [
+    c("70050000078443", 0),
+    c("70070000039425", 39.99),
+    c("70070000039437", 69.99),
+    c("70070000039431", 49.99),
+    c("70010000133702", 0, "Experiencia gratuita de Just Dance - Nintendo Switch™ 2 Edition"),
+    c("70010000000001", 59.99),
+  ]);
+  expect(ranked.map((x) => x.nsuid)).toEqual(["70010000000001", "70070000039425", "70070000039431", "70070000039437", "70050000078443", "70010000133702"]);
+});
+
+test("la ficha del juego en nintendo.es dice cómo se llama cada producto; solo se mira la de los juegos con varios", () => {
+  const html = `<script>const na_nsuid_game_bundle = ["70070000039425"];
+    const na_nsuid_releasedates = {"70050000078443": ["10-11-2026", "Juego de Nintendo Switch 2", "Paquete de mejora", "nintendoswitch2", "Upgrade pack"], "70070000039431": ["10-11-2026", "Juego de Nintendo Switch 2", "Edición Deluxe", "nintendoswitch2", "Deluxe Edition"]};
+    const na_nsuid_trial_dates = {}</script>`;
+  expect(parseEshopEditions(html)).toEqual({ "70050000078443": "Paquete de mejora", "70070000039431": "Edición Deluxe" });
+  expect(parseEshopEditions("<html>sin nada</html>")).toEqual({});
+  expect(parseEshopEditions("const na_nsuid_releasedates = {roto};")).toEqual({});
+
+  const search = {
+    response: {
+      docs: [
+        { title: "Just Dance: Decades of Hits - Nintendo Switch™ 2 Edition", system_names_txt: ["Nintendo Switch 2"], nsuid_txt: ["70050000078443", "70070000039425"], url: "/es-es/Juegos/Nintendo-Switch-2-Edition/Just-Dance-3241134.html" },
+        // La misma mejora en la ficha de la prueba gratuita: sale una vez, con el primer título.
+        { title: "Experiencia gratuita de Just Dance", system_names_txt: ["Nintendo Switch 2"], nsuid_txt: ["70010000133702", "70050000078443"], url: "https://otra.web/ficha.html" },
+        { title: "Hades II", system_names_txt: ["Nintendo Switch 2"], nsuid_txt: ["70010000000001"], url: "/es-es/Juegos/Hades-II.html" },
+      ],
+    },
+  };
+  expect(parseEshopSearch(search, "Switch 2").map((c) => [c.nsuid, c.title])).toEqual([
+    ["70050000078443", "Just Dance: Decades of Hits - Nintendo Switch™ 2 Edition"],
+    ["70070000039425", "Just Dance: Decades of Hits - Nintendo Switch™ 2 Edition"],
+    ["70010000133702", "Experiencia gratuita de Just Dance"],
+    ["70010000000001", "Hades II"],
+  ]);
+  // Solo fichas de nintendo.es y de juegos con más de un producto.
+  expect(eshopPages(search, "Switch 2")).toEqual(["/es-es/Juegos/Nintendo-Switch-2-Edition/Just-Dance-3241134.html"]);
 });
 
 test("si el eShop tiene varias opciones, el deseo queda por elegir y se elige viendo el precio de cada una", async ({ page }) => {
