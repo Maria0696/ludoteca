@@ -88,7 +88,10 @@ test("otra plataforma de un deseo copia título, carátula, IGDB, géneros y pri
     prices: [{ id: "p", amount: 79.99, regular: null, until: null, store: "Game", date: "2026-12-04" }], eshopNsuid: null,
   });
   const sw = wish({ title: "God of War: Laufey", platform: "Switch", igdbId: 77, coverUrl: "c.jpg", genres: ["Acción"], steamAppId: 5, priority: "baja" });
-  expect(platformWish([ps5, sw], "PC", 30)).toEqual({ title: "God of War Laufey", platform: "PC", targetPrice: 30, coverUrl: "c.jpg", igdbId: 77, genres: ["Acción"], priority: "alta" });
+  expect(platformWish([ps5, sw], "PC", 30)).toEqual({ title: "God of War Laufey", platform: "PC", targetPrice: 30, coverUrl: "c.jpg", igdbId: 77, genres: ["Acción"], priority: "alta", launch: null });
+  // La fecha de salida, la más tardía: si en alguna aún no ha salido, el nuevo tampoco (hasta que IGDB diga la suya).
+  expect(platformWish([{ ...ps5, launch: "2027" }, { ...sw, launch: "2027-03-12" }], "PC", null).launch).toBe("2027");
+  expect(platformWish([{ ...ps5, launch: "2020-05-01" }, sw], "PC", null).launch).toBe("2020-05-01");
   expect(wishedPlatforms([ps5, sw])).toEqual(["PS5", "Switch"]);
   expect(isWishedPlatform([ps5, sw], " ps5 ")).toBe(true);
   expect(isWishedPlatform([ps5, sw], "PC")).toBe(false);

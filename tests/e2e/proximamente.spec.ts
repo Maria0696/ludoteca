@@ -240,6 +240,51 @@ test("sin deseos por salir no hay pestañas; el que sale hoy dice «¡Sale hoy!�
   await expect(page.getByRole("tablist")).toHaveCount(0);
 });
 
+test("un deseo por salir, añadido en otra plataforma, sigue en «Próximamente» y toma la fecha de IGDB de esa plataforma", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-04T10:00:00"));
+  const asked: number[][] = [];
+  await page.route("**/api/catalogo/lanzamientos", (route) => {
+    asked.push((route.request().postDataJSON() as { igdbIds: number[] }).igdbIds);
+    return route.fulfill({ json: { ok: true, launches: { "404673": { any: "2027", byPlatform: { PS5: "2027", PC: "2027-T3" } } } } });
+  });
+  await withWishes(page, [wish({ title: "Resident Evil Veronica", platform: "PS5", igdbId: 404673, launch: "2027" }), wish({ title: "Hades II", platform: "Switch" })]);
+  await openApp(page, "/deseos");
+  await page.getByRole("tab", { name: "Próximamente (1)" }).click();
+  await expect.poll(() => asked.length).toBe(1);
+  await page.getByRole("button", { name: "Opciones de «Resident Evil Veronica»" }).click();
+  await page.getByRole("button", { name: "Añadir otra plataforma a «Resident Evil Veronica»" }).click();
+  const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Resident Evil Veronica»" });
+  await dialog.getByLabel("Plataforma").selectOption("PC");
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  // Sigue en «Próximamente», con las dos plataformas en la misma tarjeta; «A la venta» no cambia.
+  await expect(page.getByRole("tab", { name: "Próximamente (1)" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "A la venta (1)" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Plataformas de Resident Evil Veronica" }).getByRole("listitem")).toHaveCount(2);
+  // Y en PC, la fecha que dice IGDB para PC.
+  await expect.poll(async () => (await launches(page))["PC"]).toBe("2027-T3");
+  expect((await launches(page))["PS5"]).toBe("2027");
+});
+
+/** La fecha de salida guardada de cada plataforma de Resident Evil Veronica. */
+const launches = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<Record<string, string | null>>((resolve) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onsuccess = () => {
+          const req = open.result.transaction("library", "readonly").objectStore("library").get("data");
+          req.onsuccess = () =>
+            resolve(
+              Object.fromEntries(
+                (req.result.wishlist as { title: string; platform: string; launch?: string | null }[])
+                  .filter((w) => w.title === "Resident Evil Veronica")
+                  .map((w) => [w.platform, w.launch ?? null]),
+              ),
+            );
+        };
+      }),
+  );
+
 test("la fecha llega sola de IGDB (una vez al día), y a mano si el deseo no está enlazado", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-04T10:00:00"));
   const asked: number[][] = [];

@@ -10,6 +10,7 @@ import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import type { CatalogGame } from "@/lib/catalog";
 import { findSameTitle } from "@/lib/filters";
+import { refreshLaunch } from "@/lib/launch-sync";
 import { DateInput } from "@/components/ui/DateInput";
 import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib/format";
 import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, todayIso } from "@/lib/model";
@@ -463,7 +464,7 @@ export function AddPlatformDialog({ wishId, onClose }: { wishId: string; onClose
     setSubmitted(true);
     if (platformError || targetError) return;
     const data = platformWish(group, platform, targetValue);
-    actions.addWish(data);
+    void refreshLaunch(actions.addWish(data), actions.updateWish);
     toast(`${data.title}: añadido para ${data.platform}`);
     onClose();
   }

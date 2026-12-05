@@ -95,6 +95,24 @@ export async function syncLaunches(wishlist: WishItem[], updateWish: UpdateWish)
   }
 }
 
+/**
+ * La fecha de un deseo recién añadido en otra plataforma: la de IGDB para esa plataforma (puede salir otro día que en
+ * la que ya tenías). Si IGDB no responde o no tiene fecha, se queda la copiada.
+ */
+export async function refreshLaunch(wish: WishItem, updateWish: UpdateWish): Promise<void> {
+  if (wish.igdbId == null) return;
+  const res = (await fetch("/api/catalogo/lanzamientos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ igdbIds: [wish.igdbId] }),
+  })
+    .then((r) => r.json())
+    .catch(() => null)) as LaunchesResponse | null;
+  const info = res?.ok ? res.launches[String(wish.igdbId)] : undefined;
+  const launch = info ? launchFor(wish, info) : null;
+  if (launch && launch !== (wish.launch ?? null)) updateWish(wish.id, { launch });
+}
+
 /** Con la biblioteca cargada (y cada vez que cambia la lista de deseos), mira las fechas que toque. */
 export function LaunchWatch() {
   const { state, library, actions } = useLibrary();
