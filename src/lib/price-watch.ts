@@ -29,8 +29,11 @@ export type HistoryLow = StoreLow & { source: "itad" | "app"; since: string | nu
 
 /** Lo que dice una tienda de un juego ahora: lo que cuesta, lo que costaría sin rebaja y hasta cuándo (si lo dice). */
 export type Quote = { amount: number; regular: number; until: string | null };
-/** Un producto del catálogo del eShop que podría ser el deseo. `amount`, su precio de ahora, si se sabe. */
-export type EshopCandidate = { nsuid: string; title: string; platform: string; amount: number | null };
+/**
+ * Un producto del catálogo del eShop que podría ser el deseo. `amount`, su precio de ahora, si se sabe; `edition`, cómo
+ * llama la ficha del juego en nintendo.es a ese producto («Edición Deluxe», «Paquete de mejora»…), si se sabe.
+ */
+export type EshopCandidate = { nsuid: string; title: string; platform: string; amount: number | null; edition?: string | null };
 /** Un juego de la tienda de Steam que podría ser el deseo, con su precio de ahora (sin precio, si es gratuito). */
 export type SteamCandidate = { appId: number; title: string; amount: number | null };
 export type Offer = { store: string; amount: number; regular: number; percent: number; until: string | null };
@@ -247,18 +250,39 @@ export function eshopKind(nsuid: string): EshopKind {
   return "juego";
 }
 
-/** Lo que es cada opción del eShop, dicho para elegir: así se distinguen dos con el mismo nombre. */
-export function eshopKindLabel(nsuid: string, title: string): string {
-  const kind = eshopKind(nsuid);
+/**
+ * Lo que es cada opción del eShop, dicho para elegir: así se distinguen dos con el mismo nombre. Si se sabe cómo la llama
+ * su ficha («Edición Deluxe», «Mario Kart 8 Deluxe + Pase de pistas extras»), eso; si no, lo que dice su código.
+ */
+export function eshopKindLabel(option: { nsuid: string; title: string; edition?: string | null }): string {
+  const kind = eshopKind(option.nsuid);
+  const edition = option.edition?.trim() ?? "";
+  if (kind === "extra" && (/^paquete de mejora$/i.test(edition) || (!edition && /switch\W*2\W+edition/i.test(option.title)))) {
+    return "Solo la mejora, si ya tienes el de Switch";
+  }
+  // La ficha a veces llama al producto como la consola o como el juego: eso no dice qué edición es.
+  // De un juego suelto, solo si es una edición («Edición normal»): a veces es el nombre de otro juego.
+  const says =
+    edition &&
+    !/^nintendo switch( 2)?$/i.test(edition) &&
+    normalizeTitle(edition) !== normalizeTitle(option.title) &&
+    (kind !== "juego" || /edici[oó]n|edition/i.test(edition));
+  if (says) return edition;
   if (kind === "juego") return "Juego completo";
-  if (kind === "lote") return "Lote con más cosas";
-  return /switch\W*2\W+edition/i.test(title) ? "Solo la mejora, si ya tienes el de Switch" : "Contenido extra";
+  if (kind === "lote") return edition ? "Edición normal" : "Lote";
+  return "Contenido extra";
 }
 
-/** Las opciones del eShop para elegir: los juegos completos antes que los lotes y el contenido extra (a igual parecido). */
-export function rankEshopOptions<T extends { title: string; nsuid: string }>(title: string, candidates: T[]): T[] {
+/**
+ * Las opciones del eShop para elegir. A igual parecido con el título: los juegos completos, luego los lotes (ediciones con
+ * más cosas) y luego el contenido extra; y dentro de cada uno, de más barato a más caro.
+ */
+export function rankEshopOptions<T extends { title: string; nsuid: string; amount: number | null }>(title: string, candidates: T[]): T[] {
   const order: Record<EshopKind, number> = { juego: 0, lote: 1, extra: 2 };
-  const sorted = candidates.map((c, i) => ({ c, i })).sort((a, b) => order[eshopKind(a.c.nsuid)] - order[eshopKind(b.c.nsuid)] || a.i - b.i);
+  const cost = (c: T) => c.amount ?? Number.POSITIVE_INFINITY;
+  const sorted = candidates
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => order[eshopKind(a.c.nsuid)] - order[eshopKind(b.c.nsuid)] || cost(a.c) - cost(b.c) || a.i - b.i);
   return rankEshop(
     title,
     sorted.map((x) => x.c),
