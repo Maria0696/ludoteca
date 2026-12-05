@@ -35,6 +35,15 @@ const plain = (store: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
+/** Tiendas que solo venden juegos digitales (claves o descargas). Game, CEX, Amazon o Wallapop venden en caja. */
+const DIGITAL =
+  /^((nintendo )?eshop|steam|(playstation|psn?)( store)?|epic( games)?( store)?|ubisoft( store| connect)?|instant ?gaming|gog( com)?|(xbox|microsoft)( store)?|eneba|meta( quest| horizon)?( store| link)?|ea( app)?)$/;
+
+/** El formato de lo comprado en una tienda: digital si solo vende digital; si no (o no se conoce), físico. */
+export function storeFormat(store: string | null | undefined): "digital" | "fisico" {
+  return store && DIGITAL.test(plain(store)) ? "digital" : "fisico";
+}
+
 /** El enlace de una tienda para un deseo, o `null` si la app no conoce esa tienda. */
 export function storeLink(store: string | null | undefined, wish: Pick<WishItem, "title" | "steamAppId" | "eshopNsuid">): string | null {
   if (!store) return null;
