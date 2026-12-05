@@ -236,6 +236,35 @@ export function rankEshop<T extends { title: string }>(title: string, candidates
     .map((x) => x.c);
 }
 
+/**
+ * Qué es un producto del eShop, por el principio de su código (nsuid): 7001, un juego; 7005, contenido extra (entre ellos,
+ * los paquetes de mejora «Nintendo Switch 2 Edition», que se llaman igual que el juego); 7007, un lote de varios.
+ */
+export type EshopKind = "juego" | "extra" | "lote";
+export function eshopKind(nsuid: string): EshopKind {
+  if (nsuid.startsWith("7005")) return "extra";
+  if (nsuid.startsWith("7007")) return "lote";
+  return "juego";
+}
+
+/** Lo que es cada opción del eShop, dicho para elegir: así se distinguen dos con el mismo nombre. */
+export function eshopKindLabel(nsuid: string, title: string): string {
+  const kind = eshopKind(nsuid);
+  if (kind === "juego") return "Juego completo";
+  if (kind === "lote") return "Lote con más cosas";
+  return /switch\W*2\W+edition/i.test(title) ? "Solo la mejora, si ya tienes el de Switch" : "Contenido extra";
+}
+
+/** Las opciones del eShop para elegir: los juegos completos antes que los lotes y el contenido extra (a igual parecido). */
+export function rankEshopOptions<T extends { title: string; nsuid: string }>(title: string, candidates: T[]): T[] {
+  const order: Record<EshopKind, number> = { juego: 0, lote: 1, extra: 2 };
+  const sorted = candidates.map((c, i) => ({ c, i })).sort((a, b) => order[eshopKind(a.c.nsuid)] - order[eshopKind(b.c.nsuid)] || a.i - b.i);
+  return rankEshop(
+    title,
+    sorted.map((x) => x.c),
+  );
+}
+
 /** Cuándo se miraron los precios, como en una conversación: «hace un momento», «hace 3 h», «ayer»… */
 export function checkedLabel(iso: string | null, now = new Date()): string {
   if (!iso) return "aún sin mirar";
