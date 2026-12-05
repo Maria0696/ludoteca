@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import { Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
@@ -11,6 +11,7 @@ import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LA
 import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
 import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, isPsStore, isPsStorePlatform, priceGauge, psStoreSearchUrl, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
+import { storeLink } from "@/lib/store-links";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
 import { OfferAlertsBell, OfferAlertsRow } from "./OfferAlertsBell";
@@ -184,8 +185,8 @@ export function WishlistView() {
   /**
    * El precio de un deseo, como una tira: una casilla por tienda con su último precio, de la más barata a la más cara (la
    * más barata, en verde, si lo es de verdad); al lado, el objetivo y hasta cuándo dura la oferta. Sin precio, el objetivo (o, en una fila de
-   * plataforma, «sin precio visto»). En los de PlayStation, la PlayStation Store (que no se vigila) se abre desde aquí: su
-   * casilla, si tiene precio apuntado; si no, una casilla de puntos para ir a mirarlo.
+   * plataforma, «sin precio visto»). Cada casilla lleva a su tienda (ver `storeLink`), si la app la conoce. En los de
+   * PlayStation, si no hay precio de la PlayStation Store (que no se vigila), una casilla de puntos para ir a mirarlo.
    */
   const priceLine = (w: WishItem, always: boolean) => {
     const p = shownPrice(w, now);
@@ -195,7 +196,7 @@ export function WishlistView() {
       <a {...psLink} className={styles.psLook} aria-label={`Mirar el precio de ${w.title} en la PlayStation Store`}>
         <span className={styles.cellStore}>PS Store</span>
         <span className={styles.psLookText}>
-          mirar <ArrowUpRight aria-hidden />
+          mirar
         </span>
       </a>
     );
@@ -219,14 +220,21 @@ export function WishlistView() {
                     {s.store}
                     {s.percent ? <span className={styles.cellOff}>−{s.percent} %</span> : null}
                   </span>{" "}
-                  <span className={`${styles.amount} num`}>
-                    {formatMoney(s.amount)}
-                    {ps && isPsStore(s.store) && <ArrowUpRight className={styles.cellLinkIcon} aria-hidden />}
-                  </span>
+                  <span className={`${styles.amount} num`}>{formatMoney(s.amount)}</span>
                 </>
               );
-              return ps && isPsStore(s.store) ? (
-                <a key={s.store} {...psLink} className={`${styles.cell} ${styles.cellLink}`} data-store={s.store} data-best={s.store === best || undefined} aria-label={`${s.store}, ${formatMoney(s.amount)}: ver ${w.title} en la PlayStation Store`}>
+              const href = storeLink(s.store, w);
+              return href ? (
+                <a
+                  key={s.store}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${styles.cell} ${styles.cellLink}`}
+                  data-store={s.store}
+                  data-best={s.store === best || undefined}
+                  aria-label={`${s.store}, ${formatMoney(s.amount)}: ver ${w.title} en ${s.store}`}
+                >
                   {inside}
                 </a>
               ) : (
