@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { formatMoney } from "@/lib/format";
 import type { WishItem } from "@/lib/model";
 import { chooseEshop, eshopOptions, steamOptions } from "@/lib/price-sync";
-import { rankEshop } from "@/lib/price-watch";
+import { eshopKindLabel, rankEshop, rankEshopOptions } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import styles from "./store-chooser.module.css";
 
@@ -112,14 +112,14 @@ function StoreChooser({
   );
 }
 
-/** En el eShop, cuando hay varias opciones con el mismo nombre: cada una con su consola y su precio. */
+/** En el eShop, cuando hay varias opciones con el mismo nombre: cada una con su consola, qué es (juego, mejora, lote) y su precio. */
 export function EshopChooser({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
   const { actions } = useLibrary();
   const load = async (query: string) =>
-    rankEshop(query, await eshopOptions({ ...wish, title: query })).map((o) => ({
+    rankEshopOptions(query, await eshopOptions({ ...wish, title: query })).map((o) => ({
       key: o.nsuid,
       title: o.title,
-      meta: `${o.platform} · ${price(o.amount)}`,
+      meta: `${o.platform} · ${eshopKindLabel(o.nsuid, o.title)} · ${price(o.amount)}`,
       choose: () => chooseEshop(wish, o.nsuid, actions.updateWish),
     }));
   return (

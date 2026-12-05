@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { createBackup, parseBackup } from "../../src/lib/backup";
 import { type WishItem, createGame, emptyLibrary } from "../../src/lib/model";
-import { EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, priceGauge, offerAlerts, pickEshop, pickSteam, quotesFor, rankEshop } from "../../src/lib/price-watch";
+import { EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, priceGauge, offerAlerts, eshopKind, eshopKindLabel, pickEshop, pickSteam, quotesFor, rankEshop, rankEshopOptions } from "../../src/lib/price-watch";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
 import { parseEshopPrices, parseEshopSearch, parseItadLookup, parseItadLows, parseItadPrices, parseSteamPrices, parseSteamSearch } from "../../src/lib/store-prices";
 import { openApp } from "./helpers";
@@ -372,6 +372,19 @@ test("al abrir la app, un deseo de Switch se enlaza solo con el eShop y su ofert
   await expect(item).toContainText("23,99 €");
 });
 
+test("en el eShop se sabe qué es cada opción: juego completo, mejora a Switch 2, contenido extra o lote; los juegos, primero", () => {
+  expect(["70010000096822", "70050000056808", "70070000016292"].map(eshopKind)).toEqual(["juego", "extra", "lote"]);
+  const zelda = "The Legend of Zelda: Tears of the Kingdom – Nintendo Switch 2 Edition";
+  expect(eshopKindLabel("70010000096822", zelda)).toBe("Juego completo");
+  expect(eshopKindLabel("70050000056808", zelda)).toBe("Solo la mejora, si ya tienes el de Switch");
+  expect(eshopKindLabel("70050000012345", "Hades II: Pase de expansión")).toBe("Contenido extra");
+  expect(eshopKindLabel("70070000016292", "Mario Kart 8 Deluxe")).toBe("Lote con más cosas");
+  const c = (nsuid: string, title = zelda) => ({ nsuid, title, platform: "Switch 2", amount: null });
+  // Con el mismo título, el juego antes que el lote y la mejora; uno de título más lejano, después aunque sea juego.
+  const ranked = rankEshopOptions(zelda, [c("70050000056808"), c("70070000000001"), c("70010000096822"), c("70010000063715", "The Legend of Zelda: Tears of the Kingdom")]);
+  expect(ranked.map((x) => x.nsuid)).toEqual(["70010000096822", "70070000000001", "70050000056808", "70010000063715"]);
+});
+
 test("si el eShop tiene varias opciones, el deseo queda por elegir y se elige viendo el precio de cada una", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-27T10:00:00"));
   await withWishes(page, [wish({ title: "Zelda TOTK Switch 2 Edition", platform: "Switch 2" })]);
@@ -388,8 +401,12 @@ test("si el eShop tiene varias opciones, el deseo queda por elegir y se elige vi
   await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await item.getByRole("button", { name: "Elegir en el eShop" }).click();
   const dialog = page.getByRole("dialog", { name: /eShop/ });
-  // El precio lleva un espacio que no se parte entre la cifra y el «€».
-  await expect(dialog.getByRole("list").getByRole("button")).toContainText([/9,99\s€/, /79,99\s€/]);
+  // Dos con el mismo nombre: se distinguen por lo que son, y el juego completo va primero. (El precio lleva un espacio
+  // que no se parte entre la cifra y el «€».)
+  await expect(dialog.getByRole("list").getByRole("button")).toContainText([
+    /Switch 2 · Juego completo · 79,99\s€/,
+    /Switch 2 · Solo la mejora, si ya tienes el de Switch · 9,99\s€/,
+  ]);
   await dialog.getByRole("button", { name: /79,99\s€/ }).click();
   await expect.poll(async () => (await storedWishes(page))[0].eshopNsuid).toBe("70010000096822");
   await expect(item).toContainText("79,99 €");
