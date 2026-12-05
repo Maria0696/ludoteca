@@ -212,6 +212,17 @@ export function untilLabel(until: string, now = new Date()): string {
   return days < 6 ? `hasta el ${part({ weekday: "long" })} ${part({ day: "numeric" })}` : `hasta el ${part({ day: "numeric", month: "long" })}`;
 }
 
+/**
+ * La PlayStation Store no se vigila (sus condiciones prohíben mirarla con un programa): en los deseos de PlayStation, la
+ * app solo enlaza con su búsqueda, para mirar el precio y apuntarlo a mano.
+ */
+const PS_STORE_PLATFORMS = ["ps5", "ps4", "ps vr2", "ps vr"];
+export const isPsStorePlatform = (platform: string | null | undefined) => PS_STORE_PLATFORMS.includes(platform?.trim().toLowerCase() ?? "");
+/** Si una tienda apuntada a mano es la PlayStation Store («PlayStation Store», «PS Store», «PSN Store»…). */
+export const isPsStore = (store: string | null | undefined) => /^(playstation|psn?)\s*store$/i.test(store?.trim() ?? "");
+/** La búsqueda de un título en la PlayStation Store de España. */
+export const psStoreSearchUrl = (title: string) => `https://store.playstation.com/es-es/search/${encodeURIComponent(title.trim())}`;
+
 /** La tienda dicha en una frase: «en el eShop», «en Steam». */
 export const storeIn = (store: string) => (store === ESHOP ? "en el eShop" : `en ${store}`);
 

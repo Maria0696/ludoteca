@@ -64,7 +64,8 @@ test("un juego deseado en varias plataformas sale en una sola tarjeta, con una f
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "PC" })).toContainText("34,99");
   await expect(rows.filter({ hasText: "PC" })).toContainText("−50 %");
-  await expect(rows.filter({ hasText: "PS5" })).toContainText("sin precio visto");
+  // Sin precio en PS5: en vez de «sin precio visto», la casilla para ir a mirarlo a la PlayStation Store.
+  await expect(rows.filter({ hasText: "PS5" }).getByRole("link", { name: /^Mirar el precio de .* en la PlayStation Store$/ })).toBeVisible();
   // Cada plataforma, con sus botones.
   await expect(card.getByRole("button", { name: "Ya lo tengo" })).toHaveCount(2);
   await expect(card.getByRole("button", { name: /^Más acciones de/ })).toHaveCount(2);

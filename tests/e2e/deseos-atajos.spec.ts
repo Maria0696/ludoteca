@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type WishItem, createGame } from "../../src/lib/model";
-import { ESHOP, STEAM } from "../../src/lib/price-watch";
+import { ESHOP, STEAM, isPsStore, isPsStorePlatform, psStoreSearchUrl } from "../../src/lib/price-watch";
 import { openApp } from "./helpers";
 
 /*
@@ -206,4 +206,35 @@ test("al editar un deseo, el catálogo no se abre solo con el título que ya tie
   await title.fill("Celeste 6");
   await expect(title).toHaveAttribute("aria-expanded", "true");
   expect(asked).toEqual(["Celeste 6"]);
+});
+
+test("en los deseos de PlayStation, la PS Store se abre desde la tira: su casilla, si tiene precio; si no, una de puntos", async ({ page }) => {
+  expect(["PS5", " ps4 ", "PS VR2"].map(isPsStorePlatform)).toEqual([true, true, true]);
+  expect(["PC", "Switch", "PS3", null].map(isPsStorePlatform)).toEqual([false, false, false, false]);
+  expect(["PlayStation Store", "ps store", "PSN Store", "Game", null].map(isPsStore)).toEqual([true, true, true, false, false]);
+  expect(psStoreSearchUrl(" Astro Bot ")).toBe("https://store.playstation.com/es-es/search/Astro%20Bot");
+
+  await withWishes(page, [
+    wish({ title: "Astro Bot", platform: "PS5", prices: [price("Game", 49.99)] }),
+    wish({ title: "It Takes Two", platform: "PS5" }),
+    wish({ title: "Stardew Valley", platform: "PS5", prices: [price("PlayStation Store", 13.99)] }),
+    wish({ title: "Stardew Valley", platform: "PC", prices: [price(STEAM, 6.99)] }),
+    wish({ title: "Hades II", platform: "Switch" }),
+  ]);
+  await openApp(page, "/deseos");
+  const deseos = page.getByRole("region", { name: "Deseos" });
+  // Sin precio de la PS Store (con otro precio o sin ninguno): la casilla de puntos.
+  const astro = deseos.getByRole("link", { name: "Mirar el precio de Astro Bot en la PlayStation Store" });
+  await expect(astro).toHaveAttribute("href", "https://store.playstation.com/es-es/search/Astro%20Bot");
+  await expect(astro).toHaveAttribute("target", "_blank");
+  await expect(deseos.getByRole("link", { name: "Mirar el precio de It Takes Two en la PlayStation Store" })).toBeVisible();
+  // Con el precio apuntado: su casilla abre la tienda, y no hay casilla de puntos.
+  await expect(deseos.getByRole("link", { name: /^PlayStation Store, 13,99\s€: ver Stardew Valley en la PlayStation Store$/ })).toHaveAttribute(
+    "href",
+    "https://store.playstation.com/es-es/search/Stardew%20Valley",
+  );
+  await expect(deseos.getByRole("link", { name: /Stardew Valley en la PlayStation Store/ })).toHaveCount(1);
+  // Ni en PC ni en Switch.
+  await expect(deseos.getByRole("link", { name: /PlayStation Store/ })).toHaveCount(3);
+  await expect(deseos.getByRole("link", { name: /Hades II/ })).toHaveCount(0);
 });
