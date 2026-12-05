@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type WishItem, createGame } from "../../src/lib/model";
 import { ESHOP, STEAM, isPsStore, isPsStorePlatform, psStoreSearchUrl } from "../../src/lib/price-watch";
-import { storeLink } from "../../src/lib/store-links";
+import { storeFormat, storeLink } from "../../src/lib/store-links";
 import { openApp } from "./helpers";
 
 /*
@@ -269,4 +269,25 @@ test("cada casilla de precio lleva a su tienda: a la ficha si se sabe (Steam, eS
   // Una tienda que la app no conoce: su casilla, sin enlace.
   await expect(deseos.getByRole("link", { name: /Tienda de la esquina/ })).toHaveCount(0);
   await expect(deseos.getByText("Tienda de la esquina")).toBeVisible();
+});
+
+test("«Ya lo tengo» propone la tienda más barata, con su precio, y el formato según la tienda (hasta que lo eliges)", async ({ page }) => {
+  expect(["Steam", "Nintendo eShop", "eShop", "PlayStation", "Instant Gaming", "Epic Games", "EA"].map(storeFormat)).toEqual(Array(7).fill("digital"));
+  expect(["Game", "CEX", "Amazon", "Wallapop", "Tienda de la esquina", "", null].map(storeFormat)).toEqual(Array(7).fill("fisico"));
+
+  await withWishes(page, [wish({ title: "Just Dance: Decades of Hits", platform: "Switch 2", prices: [price(ESHOP, 39.99), price("Game", 29.95), price("Instant Gaming", 22.99)] })]);
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Ya lo tengo" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pasar «Just Dance: Decades of Hits» a la biblioteca" });
+  await expect(dialog.getByLabel("Tienda")).toHaveValue("Instant Gaming");
+  await expect(dialog.getByLabel("Precio pagado (€)")).toHaveValue("22,99");
+  await expect(dialog.getByText("La más barata de tu lista. Cámbiala si lo compraste en otra.")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Digital" })).toHaveAttribute("aria-checked", "true");
+  // Al cambiar la tienda, el formato la sigue…
+  await dialog.getByLabel("Tienda").fill("Game");
+  await expect(dialog.getByRole("radio", { name: "Físico" })).toHaveAttribute("aria-checked", "true");
+  // …salvo que lo hayas elegido tú.
+  await dialog.getByRole("radio", { name: "Digital" }).click();
+  await dialog.getByLabel("Tienda").fill("CEX");
+  await expect(dialog.getByRole("radio", { name: "Digital" })).toHaveAttribute("aria-checked", "true");
 });

@@ -14,6 +14,8 @@ import { refreshLaunch } from "@/lib/launch-sync";
 import { DateInput } from "@/components/ui/DateInput";
 import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib/format";
 import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, todayIso } from "@/lib/model";
+import { storePrices } from "@/lib/price-watch";
+import { storeFormat } from "@/lib/store-links";
 import { useLibrary } from "@/lib/store";
 import { groupWishes, isWishedPlatform, platformWish, wishedPlatforms } from "@/lib/wish-groups";
 import { PriceChart } from "./PriceChart";
@@ -307,15 +309,25 @@ export function PriceDialog({ wish, onClose }: { wish: WishItem; onClose: () => 
   );
 }
 
-/** «Ya lo tengo»: pasa el deseo a la biblioteca conservando sus datos. */
+/**
+ * «Ya lo tengo»: pasa el deseo a la biblioteca conservando sus datos. Propone la tienda más barata de su tira de precios
+ * (donde se suele comprar), con su precio, y el formato según la tienda (digital en Steam, el eShop…; si no, físico),
+ * que sigue a la tienda mientras no se elija a mano.
+ */
 export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
   const router = useRouter();
   const { library, actions } = useLibrary();
-  const latest = useMemo(() => [...wish.prices].sort((a, b) => b.date.localeCompare(a.date))[0], [wish.prices]);
+  const stores = useMemo(() => storePrices(wish, new Date()), [wish]);
+  // La más barata de la tira; sin tiendas (precios apuntados sin tienda), el último precio.
+  const guess = useMemo(
+    () => stores[0] ?? [...wish.prices].sort((a, b) => b.date.localeCompare(a.date)).map((p) => ({ store: p.store ?? "", amount: p.amount }))[0],
+    [stores, wish.prices],
+  );
   const [platform, setPlatform] = useState(wish.platform ?? "");
-  const [format, setFormat] = useState<Format>("fisico");
-  const [price, setPrice] = useState(latest ? String(latest.amount).replace(".", ",") : "");
-  const [store, setStore] = useState(latest?.store ?? "");
+  const [price, setPrice] = useState(guess ? String(guess.amount).replace(".", ",") : "");
+  const [store, setStore] = useState(guess?.store ?? "");
+  const [chosenFormat, setFormat] = useState<Format | null>(null);
+  const format = chosenFormat ?? storeFormat(store);
   const [date, setDate] = useState(isoToDmy(todayIso()));
   const existing = findSameTitle(library, wish.title);
   const [asCopy, setAsCopy] = useState(Boolean(existing));
@@ -417,7 +429,18 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
           </div>
           <div className="field">
             <label htmlFor="conv-store">Tienda</label>
-            <input id="conv-store" className="input" value={store} onChange={(e) => setStore(e.target.value)} />
+            <input
+              id="conv-store"
+              className="input"
+              value={store}
+              aria-describedby={stores.length > 1 ? "conv-store-hint" : undefined}
+              onChange={(e) => setStore(e.target.value)}
+            />
+            {stores.length > 1 && (
+              <p className="hint" id="conv-store-hint">
+                La más barata de tu lista. Cámbiala si lo compraste en otra.
+              </p>
+            )}
           </div>
           <div className="field">
             <label htmlFor="conv-date">Fecha de compra</label>
