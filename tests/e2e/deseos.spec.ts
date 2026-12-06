@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { type WishItem, createGame } from "../../src/lib/model";
+import { type Copy, type Game, type WishItem, createCopy, createGame } from "../../src/lib/model";
 import { historyLow, newPriceRecords, storePrices, visiblePrices } from "../../src/lib/price-watch";
 import { sameStore, storeWhere, storesToLook } from "../../src/lib/store-links";
 import { isWishedPlatform, platformWish, wishedPlatforms } from "../../src/lib/wish-groups";
@@ -24,8 +24,8 @@ const wish = (patch: Partial<WishItem>): WishItem => ({
   ...patch,
 });
 
-/** Una biblioteca con un juego y estos deseos, escrita directamente en el navegador. */
-async function withWishes(page: Page, wishes: WishItem[]) {
+/** Una biblioteca con un juego (o estos juegos y copias) y estos deseos, escrita directamente en el navegador. */
+async function withWishes(page: Page, wishes: WishItem[], own: { games: Game[]; copies: Copy[] } = { games: [createGame({ title: "Tunic" })], copies: [] }) {
   await page.goto("/offline.html");
   await page.evaluate(
     (value) =>
@@ -40,7 +40,7 @@ async function withWishes(page: Page, wishes: WishItem[]) {
           tx.onerror = () => reject(tx.error);
         };
       }),
-    { games: [createGame({ title: "Tunic" })], copies: [], wishlist: wishes, extras: [], wraps: [], format: 2 },
+    { games: own.games, copies: own.copies, wishlist: wishes, extras: [], wraps: [], format: 2 },
   );
 }
 
@@ -359,4 +359,28 @@ test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tir
   await expect(pc.getByRole("button", { name: "1 tienda oculta" })).toBeVisible();
   // La otra plataforma, sin tocar.
   await expect(rows.filter({ hasText: /^Switch 2/ }).locator("[data-store]")).toHaveText([/^Nintendo eShop/]);
+});
+
+test("si ya tienes el juego en otra plataforma, la tarjeta lo dice junto al título y lleva a su ficha", async ({ page }) => {
+  // Por IGDB, aunque el título se escriba distinto; y, sin IGDB, por el título.
+  const hades = { ...createGame({ title: "Hades" }), igdbId: 113112 };
+  const celeste = createGame({ title: "Celeste" });
+  const copies = [createCopy(hades.id, { platform: "Switch", format: "fisico" }), createCopy(hades.id, { platform: "PS4", format: "digital" }), createCopy(celeste.id, { platform: "PC", format: "digital" })];
+  await withWishes(
+    page,
+    [
+      wish({ title: "Hades (2018)", platform: "PC", igdbId: 113112 }),
+      wish({ title: "Celeste", platform: "Switch" }),
+      wish({ title: "Tunic", platform: "PC" }),
+    ],
+    { games: [hades, celeste], copies },
+  );
+  await openApp(page, "/deseos");
+  const tag = cards(page).filter({ hasText: "Hades (2018)" }).getByRole("link", { name: "Lo tienes en PS4 y Switch" });
+  await expect(tag).toHaveAttribute("href", `/juego/${hades.id}`);
+  await expect(cards(page).filter({ hasText: "Celeste" }).getByRole("link", { name: "Lo tienes en PC" })).toBeVisible();
+  // El que no tienes, sin etiqueta.
+  await expect(cards(page).filter({ hasText: "Tunic" }).getByRole("link", { name: /^Lo tienes/ })).toHaveCount(0);
+  await tag.click();
+  await expect(page).toHaveURL(new RegExp(`/juego/${hades.id}$`));
 });

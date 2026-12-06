@@ -14,6 +14,7 @@ import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge
 import { useLibrary } from "@/lib/store";
 import { PLATFORM_STORES, sameStore, storeLink, storeWhere, storesToLook } from "@/lib/store-links";
 import { groupWishes } from "@/lib/wish-groups";
+import { findSameTitle } from "@/lib/filters";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
 import { OfferAlertsBell, OfferAlertsRow } from "./OfferAlertsBell";
 import { AddPlatformDialog, ConvertDialog, PriceDialog, PriceHistoryDialog, StoresDialog, WishEditor } from "./WishDialogs";
@@ -173,6 +174,18 @@ export function WishlistView() {
     });
     return { visible: sorted, lensCounts };
   }, [library.wishlist, q, priorities, platform, sort, tab, today, lens, itadLows]);
+
+  /**
+   * El juego de la biblioteca que es este deseo (por IGDB o, si no, por el título) y en qué plataformas lo tienes: para
+   * «Lo tienes en Switch», junto al título, cuando lo deseas en otra.
+   */
+  const ownedOf = (group: WishItem[], title: string) => {
+    const ids = new Set(group.flatMap((w) => (w.igdbId != null ? [w.igdbId] : [])));
+    const game = library.games.find((g) => g.igdbId != null && ids.has(g.igdbId)) ?? findSameTitle(library, title);
+    if (!game) return null;
+    const platforms = [...new Set(library.copies.filter((c) => c.gameId === game.id).map((c) => c.platform.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+    return { game, platforms };
+  };
 
   // Un juego deseado en varias plataformas, en una sola tarjeta: la cabecera cuenta juegos, no entradas.
   const groups = useMemo(() => groupWishes(visible), [visible]);
@@ -645,6 +658,12 @@ export function WishlistView() {
                 // Recién salido (esta semana): «¡Sale hoy!» o «¡Ya ha salido!», junto al título.
                 const since = group.flatMap((w) => daysSinceLaunch(w.launch, today) ?? []);
                 const fresh = since.length ? Math.min(...since) : null;
+                const owned = ownedOf(group, title);
+                const ownedIn = owned?.platforms.length
+                  ? owned.platforms.length > 1
+                    ? `${owned.platforms.slice(0, -1).join(", ")} y ${owned.platforms.at(-1)}`
+                    : owned.platforms[0]
+                  : null;
                 const platformRows = rows.map((w) => {
                   const meta = [shared ? null : `prioridad ${PRIORITY_LABEL[w.priority].toLowerCase()}`, w.demo ? "demostración" : null].filter(Boolean);
                   const name = several ? `${title} (${w.platform ?? "cualquier plataforma"})` : title;
@@ -683,6 +702,13 @@ export function WishlistView() {
                           {title}
                           {fresh != null && <span className={styles.outBadge}>{fresh === 0 ? "¡Sale hoy!" : "¡Ya ha salido!"}</span>}
                         </strong>
+                        {/* Ya lo tienes en otra plataforma: lo dice y lleva a su ficha. */}
+                        {owned && (
+                          <Link href={`/juego/${owned.game.id}`} className={styles.owned}>
+                            {ownedIn ? `Lo tienes en ${ownedIn}` : "Lo tienes en tu biblioteca"}
+                            <span aria-hidden>↗</span>
+                          </Link>
+                        )}
                         {shared && (
                           <span className={styles.priority}>
                             prioridad{" "}
