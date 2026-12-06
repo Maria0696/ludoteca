@@ -280,21 +280,20 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
 
   // Añadir: en una sola plataforma, directo y con su fecha.
   await calendar.getByRole("button", { name: "Añadir Armatus a deseos" }).click();
-  await expect(page.getByText("«Armatus» añadido a tu lista de deseos")).toBeVisible();
+  await expect(page.getByText("«Armatus» añadido a tu lista de deseos en PC")).toBeVisible();
   await expect(day("7 de enero").getByRole("link", { name: "En deseos" })).toBeVisible();
-  // En varias, se elige.
+  // En varias, sin preguntar: un deseo por cada una de tus plataformas en las que sale, cada uno con su fecha.
   await calendar.getByRole("button", { name: "Mes anterior" }).click();
   await day("7 de diciembre").getByRole("button", { name: "Añadir Attack on Titan 3 a deseos" }).click();
-  const dialog = page.getByRole("dialog", { name: "¿En qué plataforma quieres «Attack on Titan 3»?" });
-  await dialog.getByRole("button", { name: "PS5" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("«Attack on Titan 3» añadido a tu lista de deseos en PS5, Switch 2 y PC")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   // Ya es un deseo: en oro también el día 10 (en Switch 2), y el 7 sin botón.
   await expect(calendar.getByRole("button", { name: "10 de diciembre: 1 juego" })).toHaveAttribute("data-wish", "true");
   await expect(day("7 de diciembre").getByRole("button", { name: /Añadir Attack/ })).toHaveCount(0);
 
   await expect
     .poll(async () => (await savedWishes(page)).filter((w) => w.igdbId !== 6).map((w) => `${w.title} ${w.platform} ${w.launch} ${w.igdbId}`).sort())
-    .toEqual(["Armatus PC 2027-01-07 4", "Attack on Titan 3 PS5 2026-12-07 1"]);
+    .toEqual(["Armatus PC 2027-01-07 4", "Attack on Titan 3 PC 2026-12-07 1", "Attack on Titan 3 PS5 2026-12-07 1", "Attack on Titan 3 Switch 2 2026-12-10 1"]);
 });
 
 test("Lanzamientos: si IGDB no responde, lo dice", async ({ page }) => {

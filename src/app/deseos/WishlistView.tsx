@@ -18,6 +18,7 @@ import { findSameTitle } from "@/lib/filters";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
 import { OfferAlertsBell, OfferAlertsRow } from "./OfferAlertsBell";
 import { AddPlatformDialog, ConvertDialog, PriceDialog, PriceHistoryDialog, StoresDialog, WishEditor } from "./WishDialogs";
+import { CompletePlatforms } from "./CompletePlatforms";
 import styles from "./wishlist.module.css";
 
 type Sort = "prioridad" | "anadido" | "titulo" | "objetivo" | "descuento";
@@ -577,6 +578,7 @@ export function WishlistView() {
         </div>
       ) : (
         <>
+          <CompletePlatforms />
           <div className={styles.toolbar}>
             <label className={styles.search}>
               <Search aria-hidden />

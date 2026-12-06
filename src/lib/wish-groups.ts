@@ -1,5 +1,6 @@
+import { findSameTitle } from "./filters";
 import { launchSortKey } from "./launch";
-import { type WishItem, normalizeTitle } from "./model";
+import { type Game, type Library, type WishItem, DEFAULT_PLATFORMS, normalizeTitle, sortPlatforms } from "./model";
 
 /**
  * Los deseos agrupados por juego: los del mismo título (sin mayúsculas, tildes ni signos) o el mismo juego de IGDB van
@@ -54,4 +55,50 @@ export function platformWish(group: WishItem[], platform: string, targetPrice: n
     priority: group[0].priority,
     launch: group.map((w) => w.launch ?? null).reduce<string | null>((late, l) => (l && (!late || launchSortKey(l) > launchSortKey(late)) ? l : late), null),
   };
+}
+
+/**
+ * El juego de la biblioteca que es este (por su número de IGDB o, si no, por el título) y en qué plataformas lo tienes,
+ * en el orden de sus familias. Sin él, `null`.
+ */
+export function ownedGame(library: Pick<Library, "games" | "copies">, igdbIds: (number | null | undefined)[], title: string): { game: Game; platforms: string[] } | null {
+  const ids = new Set(igdbIds.filter((id): id is number => id != null));
+  const game = library.games.find((g) => g.igdbId != null && ids.has(g.igdbId)) ?? findSameTitle(library as Library, title);
+  if (!game) return null;
+  const platforms = sortPlatforms([...new Set(library.copies.filter((c) => c.gameId === game.id).map((c) => c.platform.trim()).filter(Boolean))]);
+  return { game, platforms };
+}
+
+/** «PS5, Switch y PC». */
+export const platformList = (platforms: string[]) => (platforms.length > 1 ? `${platforms.slice(0, -1).join(", ")} y ${platforms.at(-1)}` : (platforms[0] ?? ""));
+
+/** Las de Xbox: no tienes ninguna, así que se proponen sin marcar. */
+const isXbox = (platform: string) => /^xbox/i.test(platform.trim());
+
+/**
+ * Las plataformas que se proponen al desear un juego: en las que salió según IGDB y que conoce la Ludoteca (sin Mac,
+ * iOS…), menos las que ya deseas, en el orden de sus familias. Marcadas todas, salvo Xbox y las que ya tienes.
+ */
+export function platformChoices(gamePlatforms: string[], owned: string[], wished: string[]): { platform: string; checked: boolean }[] {
+  return sortPlatforms(gamePlatforms)
+    .filter((p) => DEFAULT_PLATFORMS.includes(p) && !wished.some((w) => samePlatform(w, p)))
+    .map((platform) => ({ platform, checked: !isXbox(platform) && !owned.some((o) => samePlatform(o, platform)) }));
+}
+
+/**
+ * Los juegos de la lista a los que les faltan plataformas en las que salieron (según IGDB, por su número), con lo que se
+ * propone para cada uno (ver `platformChoices`). Los que no tienen número de IGDB, o no les falta nada, no salen.
+ */
+export function missingPlatforms(
+  groups: WishItem[][],
+  igdbPlatforms: Record<string, string[]>,
+  ownedOf: (group: WishItem[]) => string[],
+): { group: WishItem[]; choices: { platform: string; checked: boolean }[] }[] {
+  return groups.flatMap((group) => {
+    const id = group.find((w) => w.igdbId != null)?.igdbId;
+    const platforms = id != null ? igdbPlatforms[String(id)] : undefined;
+    if (!platforms) return [];
+    const choices = platformChoices(platforms, ownedOf(group), wishedPlatforms(group));
+    return choices.length ? [{ group, choices }] : [];
+  });
 }

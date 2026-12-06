@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
-import { Dialog } from "@/components/ui/Dialog";
 import { isUpcoming, launchLabel, launchSortKey } from "@/lib/launch";
 import { todayIso } from "@/lib/model";
 import {
@@ -24,6 +23,7 @@ import {
   yourPlatforms,
 } from "@/lib/releases";
 import { useLibrary } from "@/lib/store";
+import { ownedGame, platformChoices, platformList } from "@/lib/wish-groups";
 import styles from "./lanzamientos.module.css";
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -106,7 +106,6 @@ export function LaunchesView() {
   const [picked, setPicked] = useState<string | null>(null);
   // Al lado del mes: su agenda, o lo que aún no tiene día.
   const [tab, setTab] = useState<"dia" | "sin">("dia");
-  const [adding, setAdding] = useState<Release | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   // Tus deseos enlazados con IGDB que aún no han salido (o sin fecha): salen aunque los siga poca gente.
@@ -162,20 +161,24 @@ export function LaunchesView() {
     ["sin", "Sin día", rough.length],
   ] as const;
 
-  /** Lo añade a la lista de deseos en esa plataforma (o en cualquiera), con su fecha. */
-  const addWish = (r: Release, platform: string | null) => {
-    const launch = platform ? r.game.launches[platform] : r.launch;
-    actions.addWish({
-      title: r.game.title,
-      coverUrl: r.game.coverUrl?.replace("/t_cover_big/", "/t_cover_big_2x/") ?? null,
-      igdbId: r.game.igdbId,
-      platform,
-      launch: launch ?? null,
-    });
-    toast(`«${r.game.title}» añadido a tu lista de deseos`);
-    setAdding(null);
+  /**
+   * Lo añade a la lista de deseos en cada una de tus plataformas en las que sale, cada una con su fecha (como al añadirlo
+   * del catálogo: sin Xbox ni en las que ya lo tienes, salvo que sean las únicas). Las que sobren se quitan en Deseos.
+   */
+  const addWish = (r: Release) => {
+    const owned = ownedGame(library, [r.game.igdbId], r.game.title)?.platforms ?? [];
+    const chosen = platformChoices(Object.keys(r.game.launches), owned, []).filter((c) => c.checked).map((c) => c.platform);
+    const add = chosen.length ? chosen : r.platforms;
+    for (const platform of add)
+      actions.addWish({
+        title: r.game.title,
+        coverUrl: r.game.coverUrl?.replace("/t_cover_big/", "/t_cover_big_2x/") ?? null,
+        igdbId: r.game.igdbId,
+        platform,
+        launch: r.game.launches[platform] ?? r.launch,
+      });
+    toast(`«${r.game.title}» añadido a tu lista de deseos en ${platformList(add)}`);
   };
-  const askAdd = (r: Release) => (r.platforms.length === 1 ? addWish(r, r.platforms[0]) : setAdding(r));
 
   const row = (r: Release) => (
     <div key={`${r.game.igdbId}-${r.launch}`} className={styles.game} data-wish={r.wish ? "" : undefined}>
@@ -204,7 +207,7 @@ export function LaunchesView() {
         </span>
       </div>
       {!r.wish && (
-        <button type="button" className={`btn btn-sm ${styles.add}`} onClick={() => askAdd(r)} aria-label={`Añadir ${r.game.title} a deseos`}>
+        <button type="button" className={`btn btn-sm ${styles.add}`} onClick={() => addWish(r)} aria-label={`Añadir ${r.game.title} a deseos`}>
           <Plus aria-hidden />
           Deseo
         </button>
@@ -387,20 +390,6 @@ export function LaunchesView() {
         </>
       )}
 
-      {adding && (
-        <Dialog open onClose={() => setAdding(null)} title={`¿En qué plataforma quieres «${adding.game.title}»?`}>
-          <div className={styles.choices}>
-            {adding.platforms.map((p) => (
-              <button key={p} type="button" className="btn" onClick={() => addWish(adding, p)}>
-                {p}
-              </button>
-            ))}
-            <button type="button" className="btn btn-quiet" onClick={() => addWish(adding, null)}>
-              Me da igual la plataforma
-            </button>
-          </div>
-        </Dialog>
-      )}
     </div>
   );
 }
