@@ -1095,44 +1095,6 @@
   flex: 1;
   min-width: 0;
 }
-/* «A 12 de tus deseos les faltan plataformas»: el aviso, y en su cuadro, cada juego con sus casillas. */
-.completeNotice {
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-}
-.completeNotice p {
-  margin: 0;
-}
-.completeActions {
-  display: flex;
-  gap: 8px;
-}
-.completeList {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: grid;
-}
-.completeItem {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 14px;
-  padding: 12px 0;
-  border-top: 2px solid var(--line);
-}
-.completeCover {
-  width: 56px;
-}
-.completeTitle {
-  margin: 0;
-  font-size: var(--size-body);
-}
-.completeHave {
-  margin: 0 0 4px;
-  color: var(--faint);
-  font-size: var(--size-note);
-}
 .storeOff {
   color: var(--faint);
   text-decoration: line-through;
@@ -1144,7 +1106,9 @@
 }
 
 /* «Lo tienes en Switch ↗», pegado al título (lo de la derecha, a la derecha): en cian, como lo que ya es tuyo. */
-.title:has(+ .owned) {
+.title:has(+ .owned),
+.title:has(+ .missing),
+.owned:has(+ .missing) {
   margin-right: 0;
 }
 .owned {
@@ -1163,6 +1127,28 @@
 }
 .owned:hover {
   background: #3ff2ff1f;
+}
+/* «+ PS5, PS4»: plataformas en las que ha salido y aún no deseas. Discontinua y en oro, como lo que se puede añadir. */
+.missing {
+  margin-right: auto;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: 2px dashed var(--gold);
+  outline-offset: -2px;
+  color: var(--gold);
+  font-family: var(--font-term);
+  font-size: var(--size-meta);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.missing:hover {
+  background: #ffd76a1a;
+}
+.missing:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
 }
 .owned:focus-visible {
   outline: 3px solid var(--gold);
