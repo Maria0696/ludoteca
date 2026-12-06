@@ -198,14 +198,18 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
   // Pide tus plataformas (y las de tus deseos) y tus deseos enlazados que aún no han salido.
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toEqual({ platforms: ["PC", "PS5", "Switch 2", "Meta Quest"], wishIds: [6] });
-  // La realidad virtual, apagada de entrada.
+  // Todas tus plataformas, encendidas de entrada (también la realidad virtual); de entrada, los más esperados.
   const chips = page.getByRole("group", { name: "Plataformas" });
-  await expect(chips.getByRole("button", { name: "Meta Quest" })).toHaveAttribute("aria-pressed", "false");
-  await expect(chips.getByRole("button", { name: "PC" })).toHaveAttribute("aria-pressed", "true");
+  for (const p of ["PC", "PS5", "Switch 2", "Meta Quest"]) await expect(chips.getByRole("button", { name: p })).toHaveAttribute("aria-pressed", "true");
+  const levels = page.getByRole("group", { name: "Qué juegos" });
+  await expect(levels.getByRole("button")).toHaveText(["Todos", "Los más esperados", "Mis deseos"]);
+  await expect(levels.getByRole("button", { name: "Los más esperados" })).toHaveAttribute("aria-pressed", "true");
 
   const calendar = page.getByRole("region", { name: "Calendario" });
   await expect(calendar.getByRole("heading", { name: "diciembre 2026" })).toBeVisible();
-  await expect(page.getByText("4 con día · 2 sin día")).toBeVisible();
+  // La cuenta, solo en las pestañas.
+  await expect(calendar.getByRole("tab", { name: "Con día (4)" })).toBeVisible();
+  await expect(calendar.getByRole("tab", { name: "Sin día (2)" })).toBeVisible();
   // Los días con algo, botones: el 7 con un juego, el 14 con uno (el poco seguido no está).
   await expect(calendar.getByRole("button", { name: "7 de diciembre: 1 juego" })).toBeVisible();
   await expect(calendar.getByRole("button", { name: "14 de diciembre: 1 juego" })).toBeVisible();
@@ -220,16 +224,16 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
 
   // Todos: también el poco seguido, y lo que no sigue nadie, que se pide entonces (hoy sale uno).
   await expect(calendar.getByRole("button", { name: /^6 de diciembre/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Todos" }).click();
+  await levels.getByRole("button", { name: "Todos" }).click();
   await expect(calendar.getByRole("button", { name: "14 de diciembre: 2 juegos" })).toBeVisible();
   await expect(calendar.getByRole("button", { name: "6 de diciembre: 1 juego" })).toBeVisible();
   await expect(day("6 de diciembre")).toContainText("Goblin Must CleanPC");
   expect(asked).toHaveLength(2);
   expect(asked[1]).toEqual({ platforms: ["PC", "PS5", "Switch 2", "Meta Quest"], wishIds: [6], all: true });
   // Volver a los más esperados y otra vez a Todos no lo pide de nuevo.
-  await page.getByRole("button", { name: "Los más esperados" }).click();
+  await levels.getByRole("button", { name: "Los más esperados" }).click();
   await expect(calendar.getByRole("button", { name: /^6 de diciembre/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Todos" }).click();
+  await levels.getByRole("button", { name: "Todos" }).click();
   await expect(calendar.getByRole("button", { name: "6 de diciembre: 1 juego" })).toBeVisible();
   expect(asked).toHaveLength(2);
 
@@ -238,7 +242,7 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
   await expect(calendar.getByRole("heading", { name: "enero 2027" })).toBeVisible();
   await expect(day("7 de enero")).toContainText("Armatus");
 
-  // Sin día, en su pestaña al lado del mes: el año 2026 y el segundo trimestre de 2027 (con tu deseo, abierto y en oro).
+  // Sin día, en su pestaña al lado del mes: el año 2026 y el segundo trimestre de 2027 (abiertos; tu deseo, en oro).
   const tabs = calendar.getByRole("tablist", { name: "Qué ver" });
   const withDay = tabs.getByRole("tab", { name: /^Con día/ });
   const noDay = tabs.getByRole("tab", { name: "Sin día (2)" });
@@ -246,7 +250,10 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
   await noDay.click();
   const rough = calendar.getByRole("tabpanel", { name: "Sin día (2)" });
   await expect(rough.locator("summary")).toHaveText(["2026 · 1", "Segundo trimestre de 2027 · 1"]);
-  await expect(rough.locator("details").nth(1)).toHaveAttribute("open", "");
+  await expect(rough.locator("details[open]")).toHaveCount(2);
+  // Se pliegan a mano.
+  await rough.locator("summary").first().click();
+  await expect(rough.locator("details").first()).not.toHaveAttribute("open");
   await expect(rough.getByRole("link", { name: "En deseos" })).toBeVisible();
   await expect(rough.getByRole("button", { name: "Añadir God of War Laufey a deseos" })).toHaveCount(0);
   // Con las flechas, de una pestaña a otra; y tocar un día del mes vuelve a la agenda, en ese día.
@@ -259,11 +266,17 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
   await expect(withDay).toHaveAttribute("aria-selected", "true");
   await expect(day("7 de enero")).toBeFocused();
 
-  // Solo mis deseos: nada con día; en el calendario, «Nada este mes».
-  await page.getByRole("button", { name: "Solo mis deseos" }).click();
-  await expect(page.getByText("0 con día · 1 sin día")).toBeVisible();
+  // Mis deseos: nada con día; en el calendario, «Nada este mes».
+  await levels.getByRole("button", { name: "Mis deseos" }).click();
+  await expect(calendar.getByRole("tab", { name: "Con día (0)" })).toBeVisible();
+  await expect(calendar.getByRole("tab", { name: "Sin día (1)" })).toBeVisible();
   await expect(calendar.getByText("Nada este mes con estos filtros.")).toBeVisible();
-  await page.getByRole("button", { name: "Solo mis deseos" }).click();
+  // Apagar una plataforma la quita: sin PS5, tampoco tu deseo.
+  await chips.getByRole("button", { name: "PS5" }).click();
+  await expect(chips.getByRole("button", { name: "PS5" })).toHaveAttribute("aria-pressed", "false");
+  await expect(calendar.getByRole("tab", { name: "Sin día (0)" })).toBeVisible();
+  await chips.getByRole("button", { name: "PS5" }).click();
+  await levels.getByRole("button", { name: "Los más esperados" }).click();
 
   // Añadir: en una sola plataforma, directo y con su fecha.
   await calendar.getByRole("button", { name: "Añadir Armatus a deseos" }).click();
