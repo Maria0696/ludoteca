@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { Dialog } from "@/components/ui/Dialog";
 import { isUpcoming, launchLabel, launchSortKey } from "@/lib/launch";
@@ -94,6 +95,8 @@ export function LaunchesView() {
   const [onlyWishes, setOnlyWishes] = useState(false);
   const [monthIndex, setMonthIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
+  // Al lado del mes: su agenda, o lo que aún no tiene día.
+  const [tab, setTab] = useState<"dia" | "sin">("dia");
   const [adding, setAdding] = useState<Release | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -127,12 +130,28 @@ export function LaunchesView() {
     setPicked(null);
   };
   const goToDay = (day: string) => {
-    setPicked(day);
+    // Desde «Sin día», vuelve a la agenda antes de buscar el día en ella.
+    flushSync(() => {
+      setPicked(day);
+      setTab("dia");
+    });
     const row = listRef.current?.querySelector<HTMLElement>(`[data-day="${day}"]`);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     row?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
     row?.focus({ preventScroll: true });
   };
+
+  const moveTab = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const next = e.key === "Home" ? "dia" : e.key === "End" ? "sin" : tab === "dia" ? "sin" : "dia";
+    setTab(next);
+    document.getElementById(`pestana-${next}`)?.focus();
+  };
+  const tabs = [
+    ["dia", "Con día", exact.length],
+    ["sin", "Sin día", rough.length],
+  ] as const;
 
   /** Lo añade a la lista de deseos en esa plataforma (o en cualquiera), con su fecha. */
   const addWish = (r: Release, platform: string | null) => {
@@ -305,40 +324,63 @@ export function LaunchesView() {
           <section className={`window ${styles.mix}`} aria-label="Calendario">
             {calendar}
             <div className={styles.list} ref={listRef}>
-              {days.length ? (
-                days.map(([day, list]) => (
-                  <div key={day} className={styles.day} data-day={day} data-picked={picked === day || undefined} tabIndex={-1} role="group" aria-label={dayName(day)}>
-                    <span className={styles.sheet} aria-hidden>
-                      <span className={styles.sheetTop}>{MONTHS_SHORT[Number(day.slice(5, 7)) - 1]}</span>
-                      <span className={styles.sheetMain}>{Number(day.slice(8, 10))}</span>
-                      <span className={styles.sheetBottom}>{weekday(day)}</span>
-                    </span>
-                    <div className={styles.games}>{list.map(row)}</div>
-                  </div>
-                ))
-              ) : (
-                <p className={styles.note}>Nada este mes con estos filtros.</p>
-              )}
+              <div className={styles.tabs} role="tablist" aria-label="Qué ver" onKeyDown={moveTab}>
+                {tabs.map(([t, label, n]) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    id={`pestana-${t}`}
+                    aria-selected={tab === t}
+                    aria-controls="lanzamientos-lista"
+                    tabIndex={tab === t ? 0 : -1}
+                    className={styles.tab}
+                    onClick={() => setTab(t)}
+                  >
+                    {label} <span className="num">({n})</span>
+                  </button>
+                ))}
+              </div>
+              <div id="lanzamientos-lista" role="tabpanel" aria-labelledby={`pestana-${tab}`}>
+                {tab === "sin" ? (
+                  <>
+                    {roughGroups.size ? (
+                      [...roughGroups].map(([name, list]) => (
+                        <details key={name} className={styles.rough} open={list.some((r) => r.wish) || undefined}>
+                          <summary>
+                            <span>
+                              {name} · <span className="num">{list.length}</span>
+                            </span>
+                          </summary>
+                          <div className={styles.roughList}>{list.map(row)}</div>
+                        </details>
+                      ))
+                    ) : (
+                      <p className={styles.note}>Nada sin día con estos filtros.</p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {days.length ? (
+                      days.map(([day, list]) => (
+                        <div key={day} className={styles.day} data-day={day} data-picked={picked === day || undefined} tabIndex={-1} role="group" aria-label={dayName(day)}>
+                          <span className={styles.sheet} aria-hidden>
+                            <span className={styles.sheetTop}>{MONTHS_SHORT[Number(day.slice(5, 7)) - 1]}</span>
+                            <span className={styles.sheetMain}>{Number(day.slice(8, 10))}</span>
+                            <span className={styles.sheetBottom}>{weekday(day)}</span>
+                          </span>
+                          <div className={styles.games}>{list.map(row)}</div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className={styles.note}>Nada este mes con estos filtros.</p>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </section>
 
-          <section className="window">
-            <h2>Sin día todavía</h2>
-            {roughGroups.size ? (
-              [...roughGroups].map(([name, list]) => (
-                <details key={name} className={styles.rough} open={list.some((r) => r.wish) || undefined}>
-                  <summary>
-                    <span>
-                      {name} · <span className="num">{list.length}</span>
-                    </span>
-                  </summary>
-                  <div className={styles.roughList}>{list.map(row)}</div>
-                </details>
-              ))
-            ) : (
-              <p className={styles.note}>Nada sin día con estos filtros.</p>
-            )}
-          </section>
         </>
       )}
 

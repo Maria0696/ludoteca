@@ -266,6 +266,37 @@ button.cell {
   flex: none;
 }
 
+/* Encima de la agenda: «Con día» y «Sin día», como las pestañas de Deseos. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid var(--line);
+  font-family: var(--font-term);
+}
+.tab {
+  margin-bottom: -2px;
+  padding: 6px 14px;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--size-body);
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--paper);
+}
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--gold);
+  color: var(--paper);
+}
+.tab:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: -3px;
+}
+
 /* Sin día: un grupo plegable por mes, trimestre o año. */
 .rough summary {
   display: flex;
