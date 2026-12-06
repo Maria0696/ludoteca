@@ -281,5 +281,5 @@ test("si IsThereAnyDeal no acepta la fecha, se le vuelve a pedir sin ella (sus Ã
   expect(asked).toHaveLength(2);
   expect(asked[0]).toContain("since=2024-12-04T00%3A00%3A00%2B00%3A00");
   expect(asked[1]).not.toContain("since=");
-  expect(asked[1]).toContain("shops=16%2C61%2C62");
+  expect(asked[1]).toContain("shops=16%2C52%2C61%2C62");
 });

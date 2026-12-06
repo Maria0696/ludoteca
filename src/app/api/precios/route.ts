@@ -7,7 +7,7 @@ import { authorizeRequest } from "@/lib/supabase/server";
  * Precios de ahora de los deseos enlazados: `{ eshop: códigos, steam: números, itad: ids }` → lo que cuesta cada uno en
  * el eShop de Nintendo España, en Steam y (por IsThereAnyDeal, si está su clave) en Epic Games y Ubisoft. Si una tienda
  * no responde, vuelve sin ella y lo dice en `failed`. Con IsThereAnyDeal, también el mínimo histórico de cada juego en
- * Steam, Epic y Ubisoft (`lows`). Si se piden precios de IsThereAnyDeal y falta su clave, `itadOff`.
+ * Steam, Epic, Ubisoft y EA (`lows`). Si se piden precios de IsThereAnyDeal y falta su clave, `itadOff`.
  */
 
 const body = z.object({
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   const [eshopPrices, steamPrices, itadPrices, lows] = await Promise.all([
     ask("eshop", eshop, () => fetchEshopPrices(eshop)),
     ask("steam", steam, () => fetchSteamPrices(steam)),
-    // Sin la clave de IsThereAnyDeal, Epic y Ubisoft no se miran (no es un fallo: no están configuradas).
+    // Sin la clave de IsThereAnyDeal, Epic, Ubisoft y EA no se miran (no es un fallo: no están configuradas).
     ask("itad", key ? itad : [], () => fetchItadPrices(itad, key!)),
     // El mínimo histórico es un extra: si no llega, no es un fallo de la tienda.
     key && itad.length ? fetchItadLows(itad, key).catch(() => ({})) : {},

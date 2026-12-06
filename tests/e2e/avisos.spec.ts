@@ -182,7 +182,7 @@ test("la campana de Deseos dice si los avisos están activados y, si no se puede
 test("en modo local, Deseos no ofrece avisos, y los precios se miran con un botón de icono", async ({ page }) => {
   await seedDemo(page);
   await openApp(page, "/deseos");
-  await expect(page.getByText("Precios del eShop, Steam, Epic y Ubisoft")).toBeVisible();
+  await expect(page.getByText("Precios del eShop, Steam, Epic, Ubisoft y EA")).toBeVisible();
   await expect(page.getByText("Avisos de ofertas")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Avisos/ })).toHaveCount(0);
   // Sin enlaces subrayados en la cabecera: «Mirar ahora» es un botón callado con su icono.

@@ -14,8 +14,8 @@ import { refreshLaunch } from "@/lib/launch-sync";
 import { DateInput } from "@/components/ui/DateInput";
 import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib/format";
 import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, todayIso } from "@/lib/model";
-import { storePrices } from "@/lib/price-watch";
-import { storeFormat } from "@/lib/store-links";
+import { EA, EPIC, ESHOP, STEAM, UBISOFT, storePrices } from "@/lib/price-watch";
+import { PLATFORM_STORES, sameStore, storeFormat } from "@/lib/store-links";
 import { useLibrary } from "@/lib/store";
 import { groupWishes, isWishedPlatform, platformWish, wishedPlatforms } from "@/lib/wish-groups";
 import { PriceChart } from "./PriceChart";
@@ -302,7 +302,7 @@ export function PriceDialog({ wish, onClose }: { wish: WishItem; onClose: () => 
           <input id="price-store" className="input" value={store} onChange={(e) => setStore(e.target.value)} />
         </div>
         <p className={styles.note}>
-          Los precios del eShop, Steam, Epic y Ubisoft se miran solos. Aquí puedes apuntar los de otras tiendas, como PlayStation Store o una tienda física.
+          Los precios del eShop, Steam, Epic, Ubisoft y EA se miran solos. Aquí puedes apuntar los de otras tiendas, como PlayStation Store o una tienda física.
         </p>
       </form>
     </Dialog>
@@ -542,6 +542,69 @@ export function AddPlatformDialog({ wishId, onClose }: { wishId: string; onClose
           </div>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/** Las tiendas cuyo precio mira la app sola. */
+const WATCHED_STORES = [ESHOP, STEAM, EPIC, UBISOFT, EA];
+
+/**
+ * «Tiendas»: las de la plataforma del deseo y las que tienen precio, para apagar las que no quieras ver en este juego y
+ * plataforma (en PC, solo Steam, por ejemplo). Las apagadas ni salen en la tira ni se apuntan al mirar los precios.
+ */
+export function StoresDialog({ wishId, onClose }: { wishId: string; onClose: () => void }) {
+  const { library, actions } = useLibrary();
+  const wish = library.wishlist.find((w) => w.id === wishId);
+  const options = useMemo(() => {
+    const names: string[] = [];
+    if (!wish) return names;
+    const all = [...(PLATFORM_STORES[wish.platform?.trim() ?? ""] ?? []), ...wish.prices.flatMap((p) => (p.store ? [p.store] : [])), ...(wish.hiddenStores ?? [])];
+    for (const s of all) if (!names.some((n) => sameStore(n, s))) names.push(s);
+    return names;
+  }, [wish]);
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set(options.filter((o) => (wish?.hiddenStores ?? []).some((h) => sameStore(h, o)))));
+  if (!wish) return null;
+  const toggle = (store: string) =>
+    setHidden((set) => {
+      const next = new Set(set);
+      if (next.has(store)) next.delete(store);
+      else next.add(store);
+      return next;
+    });
+  const save = () => {
+    // Con cada nombre con el que se ha apuntado la tienda («PS Store», «PlayStation Store»): así no se cuela ninguno.
+    const names = [...options, ...wish.prices.flatMap((p) => (p.store ? [p.store] : []))].filter((n) => [...hidden].some((h) => sameStore(h, n)));
+    actions.updateWish(wish.id, { hiddenStores: [...new Set(names)] });
+    onClose();
+  };
+  const where = wish.platform ? ` en ${wish.platform}` : "";
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Tiendas de «${wish.title}»${where}`}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className="btn btn-ink" onClick={save}>
+            Guardar
+          </button>
+        </>
+      }
+    >
+      <p className="hint">Las que apagues no salen en su tira de precios, y la app deja de apuntar sus precios. Solo en este juego{where}.</p>
+      <div className={styles.storeChecks}>
+        {options.map((store) => (
+          <label key={store} className="check">
+            <input type="checkbox" checked={!hidden.has(store)} onChange={() => toggle(store)} />
+            <span className={hidden.has(store) ? styles.storeOff : undefined}>{store}</span>
+            <small className={styles.storeKind}>{WATCHED_STORES.some((w) => sameStore(w, store)) ? "se mira sola" : "para mirar"}</small>
+          </label>
+        ))}
+      </div>
     </Dialog>
   );
 }

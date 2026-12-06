@@ -4,7 +4,7 @@ import { EPIC, ESHOP, STEAM, UBISOFT } from "./price-watch";
 
 /*
  * La gráfica de «Precios registrados»: lo que se sabe del precio de un deseo en cada tienda a lo largo del tiempo. Junta
- * el historial de IsThereAnyDeal (Steam, Epic y Ubisoft) con lo apuntado por la app y a mano. Sin React ni red; los días,
+ * el historial de IsThereAnyDeal (Steam, Epic, Ubisoft y EA) con lo apuntado por la app y a mano. Sin React ni red; los días,
  * como «AAAA-MM-DD» en España.
  */
 

@@ -232,7 +232,9 @@ export const wishSchema = z.object({
   eshopNsuid: z.string().regex(/^\d{14}$/).nullish(),
   /** Su número en Steam, para mirar el precio solo. */
   steamAppId: z.number().int().positive().nullish(),
-  /** Su id en IsThereAnyDeal, para mirar solo el precio en Epic Games y Ubisoft (deseos de PC). */
+  /** Las tiendas que no quieres ver en este deseo (en este juego y plataforma): ni se enseñan ni se apuntan sus precios. */
+  hiddenStores: z.array(z.string().trim().min(1).max(60)).max(30).nullish(),
+  /** Su id en IsThereAnyDeal, para mirar solo el precio en Epic Games, Ubisoft y EA (deseos de PC). */
   itadId: z
     .string()
     .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)

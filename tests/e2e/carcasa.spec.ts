@@ -307,9 +307,9 @@ test("Deseos: cada plataforma es una fila (plataforma, tira de precios, «Ya lo 
   // En la casilla, la tienda; al lado, el objetivo y cuánto falta.
   await expect(silksong.locator("[data-store]")).toHaveText([/^Nintendo eShop\s*19,50\s€$/]);
   await expect(silksong).toContainText("objetivo 15,00 € · 4,50 € por encima");
-  // Sin precio visto: la etiqueta dice el objetivo.
+  // Sin precio visto: la etiqueta dice el objetivo y, al lado, las tiendas de su plataforma para ir a mirarlo.
   await expect(row("Okami HD").getByText("Objetivo 12,00 €", { exact: true })).toBeVisible();
-  await expect(row("Okami HD")).toContainText("sin precio visto");
+  await expect(row("Okami HD").getByRole("link", { name: "Mirar el precio de Okami HD en el eShop" })).toBeVisible();
   // Sin precio ni objetivo: nada que leer, ni rayas ni frases de relleno.
   await expect(row("Pentiment")).not.toContainText("€");
   await expect(row("Pentiment")).not.toContainText("—");

@@ -31,7 +31,7 @@ const wishCols: [keyof WishItem, string][] = [
   ["id", "id"], ["title", "title"], ["coverUrl", "cover_url"], ["igdbId", "igdb_id"], ["platform", "platform"],
   ["priority", "priority"], ["targetPrice", "target_price"], ["notes", "notes"], ["genres", "genres"],
   ["prices", "prices"], ["eshopNsuid", "eshop_nsuid"], ["steamAppId", "steam_app_id"], ["itadId", "itad_id"], ["launch", "launch"],
-  ["demo", "demo"], ["createdAt", "created_at"], ["updatedAt", "updated_at"],
+  ["hiddenStores", "hidden_stores"], ["demo", "demo"], ["createdAt", "created_at"], ["updatedAt", "updated_at"],
 ];
 
 const extraCols: [keyof SagaExtra, string][] = [

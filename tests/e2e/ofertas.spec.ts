@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { createBackup, parseBackup } from "../../src/lib/backup";
 import { type WishItem, createGame, emptyLibrary } from "../../src/lib/model";
-import { EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, priceGauge, offerAlerts, eshopKind, eshopKindLabel, pickEshop, pickSteam, quotesFor, rankEshop, rankEshopOptions } from "../../src/lib/price-watch";
+import { EA, EPIC, ESHOP, STEAM, UBISOFT, atHistoryLow, checkedLabel, currentOffer, historyLow, newPriceRecords, priceGauge, offerAlerts, eshopKind, eshopKindLabel, pickEshop, pickSteam, quotesFor, rankEshop, rankEshopOptions } from "../../src/lib/price-watch";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
 import { eshopPages, parseEshopEditions, parseEshopPrices, parseEshopSearch, parseItadLookup, parseItadLows, parseItadPrices, parseSteamPrices, parseSteamSearch } from "../../src/lib/store-prices";
 import { openApp } from "./helpers";
@@ -158,7 +158,7 @@ test("se leen bien los precios del eShop y de Steam, con la oferta y su fin", ()
   });
 });
 
-test("de IsThereAnyDeal se leen solo Epic y Ubisoft, en euros, con el fin de la oferta y el más barato de cada una", () => {
+test("de IsThereAnyDeal se leen solo Steam, Epic, Ubisoft y EA, en euros, con el fin de la oferta y el más barato de cada una", () => {
   const eur = (amount: number) => ({ amount, amountInt: Math.round(amount * 100), currency: "EUR" });
   const deal = (shop: number, price: number, regular: number, expiry: string | null = null) => ({
     shop: { id: shop, name: "?" },
@@ -173,14 +173,19 @@ test("de IsThereAnyDeal se leen solo Epic y Ubisoft, en euros, con el fin de la 
     {
       id: ITAD_HADES,
       historyLow: { all: null, y1: null, m3: null },
-      deals: [deal(16, 6.12, 24.5, "2026-12-04T16:00:00+01:00"), deal(62, 24.5, 24.5), deal(62, 19.99, 24.5), deal(61, 5, 24.5)],
+      deals: [deal(16, 6.12, 24.5, "2026-12-04T16:00:00+01:00"), deal(62, 24.5, 24.5), deal(62, 19.99, 24.5), deal(61, 5, 24.5, "2026-12-08T19:00:00+01:00"), deal(52, 22, 24.5), deal(35, 3, 24.5)],
     },
     // En otra moneda no vale (IsThereAnyDeal da USD si no tiene precios del país).
     { id: "018d937e-fd30-70ab-baba-665d4b44339a", historyLow: {}, deals: [{ ...deal(16, 10, 20), price: { amount: 10, amountInt: 1000, currency: "USD" } }] },
     { id: "018d937f-64af-7039-82ae-70ef8087534d", historyLow: {}, deals: [] },
   ];
   expect(parseItadPrices(json)).toEqual({
-    [ITAD_HADES]: { [EPIC]: { amount: 6.12, regular: 24.5, until: "2026-12-04T16:00:00+01:00" }, [UBISOFT]: { amount: 19.99, regular: 24.5, until: null } },
+    [ITAD_HADES]: {
+      [EPIC]: { amount: 6.12, regular: 24.5, until: "2026-12-04T16:00:00+01:00" },
+      [UBISOFT]: { amount: 19.99, regular: 24.5, until: null },
+      [STEAM]: { amount: 5, regular: 24.5, until: "2026-12-08T19:00:00+01:00" },
+      [EA]: { amount: 22, regular: 24.5, until: null },
+    },
   });
   expect(parseItadPrices(null)).toEqual({});
   expect(parseItadLookup({ "app/1145360": ITAD_HADES, "app/999999999": null, Rayman: "no-es-un-id" })).toEqual({ "app/1145360": ITAD_HADES });
@@ -195,6 +200,13 @@ test("los precios de cada deseo se reparten por tienda según con qué esté enl
   expect(quotesFor({ steamAppId: 1145360, itadId: ITAD_HADES }, prices).map((q) => q.store)).toEqual([STEAM, EPIC]);
   expect(quotesFor({ eshopNsuid: "70010000063715" }, prices).map((q) => q.store)).toEqual([ESHOP]);
   expect(quotesFor({ itadId: ITAD_HADES }, { steam: prices.steam })).toEqual([]);
+  // De Steam manda su tienda; IsThereAnyDeal pone hasta cuándo, si dice lo mismo. Sin enlace con Steam, el suyo.
+  const steamSale = { amount: 6, regular: 24, until: null };
+  const withEnd = { steam: { "1145360": steamSale }, itad: { [ITAD_HADES]: { [STEAM]: { amount: 6, regular: 24, until: "2026-12-08T18:00:00Z" } } } };
+  expect(quotesFor({ steamAppId: 1145360, itadId: ITAD_HADES }, withEnd)).toEqual([{ store: STEAM, quote: { ...steamSale, until: "2026-12-08T18:00:00Z" } }]);
+  const other = { ...withEnd, itad: { [ITAD_HADES]: { [STEAM]: { amount: 5, regular: 24, until: "2026-12-08T18:00:00Z" } } } };
+  expect(quotesFor({ steamAppId: 1145360, itadId: ITAD_HADES }, other)).toEqual([{ store: STEAM, quote: steamSale }]);
+  expect(quotesFor({ itadId: ITAD_HADES }, other)).toEqual([{ store: STEAM, quote: { amount: 5, regular: 24, until: "2026-12-08T18:00:00Z" } }]);
   // La oferta de Epic cuenta como las demás, con su fecha de fin.
   const epic = wish({ platform: "PC", prices: [{ id: "x", amount: 6.12, regular: 24.5, until: "2026-12-04T15:00:00Z", store: EPIC, date: "2026-11-27" }] });
   expect(currentOffer(epic, new Date("2026-11-28T12:00:00Z"))).toMatchObject({ store: EPIC, percent: 75 });
@@ -254,7 +266,7 @@ test("las rutas de precios comprueban lo que se les pide y, sin nada que mirar, 
   expect((await request.post("/api/precios", { data: { itad: ["no-es-un-id"] } })).status()).toBe(400);
   const empty = await request.post("/api/precios", { data: { eshop: [], steam: [] } });
   expect(await empty.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, lows: {}, failed: [], itadOff: false });
-  // Sin la clave de IsThereAnyDeal (como en las pruebas), Epic y Ubisoft no se miran: no es un fallo, pero lo dice.
+  // Sin la clave de IsThereAnyDeal (como en las pruebas), Epic, Ubisoft y EA no se miran: no es un fallo, pero lo dice.
   const noKey = await request.post("/api/precios", { data: { itad: [ITAD_HADES] } });
   expect(await noKey.json()).toEqual({ ok: true, eshop: {}, steam: {}, itad: {}, lows: {}, failed: [], itadOff: true });
   expect(await (await request.post("/api/precios/itad", { data: { titles: ["Hades"] } })).json()).toMatchObject({ ok: false, reason: "no-configurado" });
@@ -368,7 +380,8 @@ test("al abrir la app, un deseo de Switch se enlaza solo con el eShop y su ofert
   await notice.getByRole("link", { name: "Ver deseos" }).click();
   const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hades II" });
   await expect(item).toContainText("−20 %");
-  await expect(item).toContainText("oferta hasta el domingo 29");
+  // Hasta cuándo, en la casilla del eShop.
+  await expect(item.locator("[data-store='Nintendo eShop']")).toContainText("hasta el domingo 29");
   await expect(item).toContainText("23,99 €");
 });
 
@@ -471,7 +484,7 @@ test("«Mirar ahora» enlaza también los de PC con Steam, mira sus precios y di
   const asked = await fakeStores(page, [], {}, { steamLinks: { "113112": 1145360 }, steam: { "1145360": { amount: 6.12, regular: 24.5, until: null } } });
   await openApp(page, "/deseos");
   // Al abrir ya los mira (no estaban mirados): luego, a mano.
-  const status = page.getByText(/^Precios del eShop, Steam, Epic y Ubisoft:/);
+  const status = page.getByText(/^Precios del eShop, Steam, Epic, Ubisoft y EA:/);
   await expect(status).toContainText("hace un momento");
   await expect(page.getByRole("button", { name: "Buscar en las tiendas" })).toHaveCount(0);
   await page.getByRole("button", { name: "Mirar ahora" }).click();
@@ -508,12 +521,12 @@ test("un deseo de PC se enlaza con IsThereAnyDeal por su número de Steam y ense
   await expect(page.getByRole("link", { name: "IsThereAnyDeal" })).toHaveCount(0);
 });
 
-test("sin la clave de IsThereAnyDeal, al mirar los precios avisa de que Epic y Ubisoft no se han mirado", async ({ page }) => {
+test("sin la clave de IsThereAnyDeal, al mirar los precios avisa de que Epic, Ubisoft y EA no se han mirado", async ({ page }) => {
   await withWishes(page, [wish({ title: "Hades", platform: "PC", steamAppId: 1145360 })]);
   await fakeStores(page, [], {}, { steam: { "1145360": { amount: 24.5, regular: 24.5, until: null } }, itadOff: true });
   await openApp(page, "/deseos");
   await page.getByRole("button", { name: "Mirar ahora" }).click();
-  await expect(page.getByText("Epic y Ubisoft no se han mirado: falta la clave de IsThereAnyDeal")).toBeVisible();
+  await expect(page.getByText("Epic, Ubisoft y EA no se han mirado: falta la clave de IsThereAnyDeal")).toBeVisible();
   // Steam sí se ha mirado, y nada más falla.
   await expect(page.getByText("Alguna tienda no ha respondido")).toHaveCount(0);
   expect((await storedWishes(page))[0].itadId ?? null).toBeNull();
