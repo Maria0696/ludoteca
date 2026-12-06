@@ -43,6 +43,38 @@ function roughName(launch: string, today: string) {
 type Load = { kind: "loading" } | { kind: "ready"; games: UpcomingGame[] } | { kind: "error"; message: string };
 
 /**
+ * Lo que sale, pedido a /api/catalogo/proximos con este cuerpo, mientras `enabled`. Lo ya traído se queda aunque deje
+ * de estarlo; sin haberlo pedido nunca, null.
+ */
+function useUpcoming(body: string, enabled: boolean): Load | null {
+  const [got, setGot] = useState<{ body: string; load: Load } | null>(null);
+  // Lo pedido (o pidiéndose) con éxito no se vuelve a pedir; si falla o se deja a medias, sí.
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!enabled || asked.current === body) return;
+    asked.current = body;
+    let live = true;
+    let done = false;
+    fetch("/api/catalogo/proximos", { method: "POST", headers: { "Content-Type": "application/json" }, body })
+      .then((r) => r.json() as Promise<UpcomingResponse>)
+      .catch(() => null)
+      .then((res) => {
+        if (!live) return;
+        done = true;
+        if (!res?.ok) asked.current = null;
+        const load: Load = res?.ok ? { kind: "ready", games: res.games } : { kind: "error", message: res?.message ?? "No se pudo consultar el catálogo." };
+        setGot({ body, load });
+      });
+    return () => {
+      live = false;
+      if (!done) asked.current = null;
+    };
+  }, [body, enabled]);
+  if (got?.body === body) return got.load;
+  return enabled ? { kind: "loading" } : null;
+}
+
+/**
  * Lo que sale en los próximos seis meses en tus plataformas, según IGDB, con tus deseos en oro: el mes en pequeño hace
  * de mapa (un cuadrado por juego) y al lado (debajo, en el móvil) la agenda de ese mes; tocar un día lleva a él. Lo que
  * aún no tiene día va aparte, al final. Desde cada juego se puede añadir a la lista de deseos.
@@ -60,7 +92,6 @@ export function LaunchesView() {
   const platforms = shown ?? yours.filter((p) => !VR_PLATFORMS.includes(p));
   const [all, setAll] = useState(false);
   const [onlyWishes, setOnlyWishes] = useState(false);
-  const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [monthIndex, setMonthIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState<Release | null>(null);
@@ -71,21 +102,12 @@ export function LaunchesView() {
     () => [...new Set(library.wishlist.flatMap((w) => (w.igdbId != null && (w.launch == null || isUpcoming(w.launch, today)) ? [w.igdbId] : [])))].slice(0, 200),
     [library.wishlist, today],
   );
-  const request = JSON.stringify({ platforms: yours, wishIds });
-  useEffect(() => {
-    let live = true;
-    fetch("/api/catalogo/proximos", { method: "POST", headers: { "Content-Type": "application/json" }, body: request })
-      .then((r) => r.json() as Promise<UpcomingResponse>)
-      .catch(() => null)
-      .then((res) => {
-        if (!live) return;
-        if (res?.ok) setLoad({ kind: "ready", games: res.games });
-        else setLoad({ kind: "error", message: res?.message ?? "No se pudo consultar el catálogo." });
-      });
-    return () => {
-      live = false;
-    };
-  }, [request]);
+  // Lo que sigue algo de gente (y tus deseos), siempre; todo lo demás con día, solo al pedir «Todos» (son cientos).
+  const base = useUpcoming(JSON.stringify({ platforms: yours, wishIds }), true) ?? { kind: "loading" };
+  const everything = useUpcoming(JSON.stringify({ platforms: yours, wishIds, all: true }), all);
+  const load = all && everything?.kind === "ready" ? everything : base;
+  const loadingAll = all && everything?.kind === "loading";
+  const allError = all && everything?.kind === "error" ? everything.message : null;
 
   const releases = useMemo(
     () => (load.kind === "ready" ? releasesOf(load.games, { platforms, all, onlyWishes, wishlist: library.wishlist, today }) : []),
@@ -264,6 +286,7 @@ export function LaunchesView() {
           {load.kind === "ready" && (
             <span className={`${styles.count} num`} aria-live="polite">
               {exact.length} con día · {rough.length} sin día
+              {loadingAll && " · mirando en IGDB todos los demás…"}
             </span>
           )}
         </div>
@@ -275,6 +298,7 @@ export function LaunchesView() {
         </section>
       )}
       {load.kind === "error" && <p className="notice is-error">{load.message}</p>}
+      {allError && <p className="notice is-error">No se pudieron traer todos: {allError}</p>}
 
       {load.kind === "ready" && (
         <>

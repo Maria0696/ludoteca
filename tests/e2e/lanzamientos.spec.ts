@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { upcomingFrom } from "../../src/lib/igdb-maps";
+import { gamesFromReleaseRows, upcomingFrom } from "../../src/lib/igdb-maps";
 import { type WishItem, createCopy, createGame } from "../../src/lib/model";
 import { type UpcomingGame, byDay, monthCells, monthsOf, releasesOf, wishFor, yourPlatforms } from "../../src/lib/releases";
 
@@ -67,6 +67,20 @@ test("de IGDB: cuándo sale en cada plataforma tuya que aún no ha salido; sin n
   };
   expect(upcomingFrom(rough, shown, today)).toMatchObject({ hypes: 0, expansion: true, coverUrl: null, launches: { "Switch 2": "2026" } });
   expect(upcomingFrom({ ...rough, release_dates: rough.release_dates.slice(1) }, shown, today)).toBeNull();
+});
+
+test("con «Todos», las fechas sueltas de IGDB se juntan por juego", () => {
+  const goblin = { id: 7, name: "Goblin Must Clean", hypes: 0, game_type: 0 };
+  const rows = [
+    { date: at("2026-12-06"), date_format: { format: "YYYYMMMMDD" }, platform: { abbreviation: "PC" }, game: goblin },
+    { date: at("2026-12-06"), date_format: { format: "YYYYMMMMDD" }, platform: { abbreviation: "Mac" }, game: goblin },
+    { date: at("2026-12-09"), date_format: { format: "YYYYMMMMDD" }, platform: { abbreviation: "Switch" }, game: { id: 8, name: "Denpa" } },
+    // Sin juego, no vale.
+    { date: at("2026-12-09"), platform: { abbreviation: "PC" } },
+  ];
+  const games = gamesFromReleaseRows(rows);
+  expect(games.map((g) => `${g.name}: ${g.release_dates?.length}`)).toEqual(["Goblin Must Clean: 2", "Denpa: 1"]);
+  expect(upcomingFrom(games[0], new Set(["PC", "Switch"]), today)?.launches).toEqual({ PC: "2026-12-06" });
 });
 
 test("las salidas: una por fecha y plataformas; los más esperados y tus deseos, o todos; solo tus deseos", () => {
@@ -167,12 +181,16 @@ const upcoming = [
   game({ igdbId: 6, title: "God of War Laufey", hypes: 8, launches: { PS5: "2027-T2" } }),
 ];
 
+const nobody = game({ igdbId: 7, title: "Goblin Must Clean", hypes: 0, launches: { PC: "2026-12-06" } });
+
 test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que no tiene día y añadir a deseos", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
   const asked: unknown[] = [];
   await page.route("**/api/catalogo/proximos", (route) => {
-    asked.push(route.request().postDataJSON());
-    return route.fulfill({ json: { ok: true, games: upcoming } });
+    const body = route.request().postDataJSON() as { all?: boolean };
+    asked.push(body);
+    // Con «Todos», también lo que no sigue nadie.
+    return route.fulfill({ json: { ok: true, games: body.all ? [...upcoming, nobody] : upcoming } });
   });
   await withLibrary(page, [wish({ title: "God of War Laufey", igdbId: 6, platform: "PS5", launch: "2027-T2" })], ["PC", "PC", "PS5", "Switch 2", "Meta Quest"]);
   await page.goto("/lanzamientos");
@@ -200,9 +218,20 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
   await expect(day("14 de diciembre")).toBeFocused();
   await expect(day("14 de diciembre")).toHaveAttribute("data-picked", "true");
 
-  // Todos: también el poco seguido.
+  // Todos: también el poco seguido, y lo que no sigue nadie, que se pide entonces (hoy sale uno).
+  await expect(calendar.getByRole("button", { name: /^6 de diciembre/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Todos" }).click();
   await expect(calendar.getByRole("button", { name: "14 de diciembre: 2 juegos" })).toBeVisible();
+  await expect(calendar.getByRole("button", { name: "6 de diciembre: 1 juego" })).toBeVisible();
+  await expect(day("6 de diciembre")).toContainText("Goblin Must CleanPC");
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toEqual({ platforms: ["PC", "PS5", "Switch 2", "Meta Quest"], wishIds: [6], all: true });
+  // Volver a los más esperados y otra vez a Todos no lo pide de nuevo.
+  await page.getByRole("button", { name: "Los más esperados" }).click();
+  await expect(calendar.getByRole("button", { name: /^6 de diciembre/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Todos" }).click();
+  await expect(calendar.getByRole("button", { name: "6 de diciembre: 1 juego" })).toBeVisible();
+  expect(asked).toHaveLength(2);
 
   // Al mes siguiente, Armatus; enero no tiene deseos.
   await calendar.getByRole("button", { name: "Mes siguiente" }).click();
