@@ -404,7 +404,7 @@ test("los logros tienen su sitio en la barra de navegación del ordenador", asyn
   await openApp(page, "/");
   const nav = page.getByRole("navigation", { name: "Principal" }).first();
   // Logros va justo después de la Biblioteca.
-  await expect(nav.getByRole("link")).toHaveText(["Inicio", "Biblioteca", "Logros", "Sagas", "Deseos", "¿A qué juego?", "Estadísticas"]);
+  await expect(nav.getByRole("link")).toHaveText(["Inicio", "Biblioteca", "Logros", "Sagas", "Deseos", "Lanzamientos", "¿A qué juego?", "Estadísticas"], { useInnerText: true });
   await nav.getByRole("link", { name: "Logros" }).click();
   await expect(page).toHaveURL(/\/logros$/, { timeout: 20000 });
   await expect(nav.getByRole("link", { name: "Logros" })).toHaveAttribute("aria-current", "page");

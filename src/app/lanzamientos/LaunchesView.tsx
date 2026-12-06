@@ -1,0 +1,337 @@
+"use client";
+
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Dialog } from "@/components/ui/Dialog";
+import { isUpcoming, launchLabel, launchSortKey } from "@/lib/launch";
+import { todayIso } from "@/lib/model";
+import {
+  type Release,
+  type UpcomingGame,
+  type UpcomingResponse,
+  HYPED,
+  RELEASE_PLATFORM_NAMES,
+  VERY_HYPED,
+  VR_PLATFORMS,
+  byDay,
+  isDay,
+  monthCells,
+  monthsOf,
+  releasesOf,
+  yourPlatforms,
+} from "@/lib/releases";
+import { useLibrary } from "@/lib/store";
+import styles from "./lanzamientos.module.css";
+
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const WEEKDAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+
+const weekday = (day: string) => WEEKDAYS[(new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7];
+const monthName = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+const dayName = (day: string) => `${Number(day.slice(8, 10))} de ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+const games = (n: number) => `${n} ${n === 1 ? "juego" : "juegos"}`;
+
+/** El grupo de una salida sin día: «Cuarto trimestre de 2026», «Marzo de 2027», «2027». */
+function roughName(launch: string, today: string) {
+  const text = launchLabel(launch, today).when.replace(/^Sale en (el )?/, "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+type Load = { kind: "loading" } | { kind: "ready"; games: UpcomingGame[] } | { kind: "error"; message: string };
+
+/**
+ * Lo que sale en los próximos seis meses en tus plataformas, según IGDB, con tus deseos en oro: el mes en pequeño hace
+ * de mapa (un cuadrado por juego) y al lado (debajo, en el móvil) la agenda de ese mes; tocar un día lleva a él. Lo que
+ * aún no tiene día va aparte, al final. Desde cada juego se puede añadir a la lista de deseos.
+ */
+export function LaunchesView() {
+  const { library, actions } = useLibrary();
+  const today = todayIso();
+  const yours = useMemo(() => {
+    const own = yourPlatforms(library.copies);
+    const wished = yourPlatforms(library.wishlist.flatMap((w) => (w.platform ? [{ platform: w.platform }] : [])));
+    const all = [...new Set([...own, ...wished])];
+    return all.length ? all : RELEASE_PLATFORM_NAMES.filter((p) => !VR_PLATFORMS.includes(p));
+  }, [library.copies, library.wishlist]);
+  const [shown, setShown] = useState<string[] | null>(null);
+  const platforms = shown ?? yours.filter((p) => !VR_PLATFORMS.includes(p));
+  const [all, setAll] = useState(false);
+  const [onlyWishes, setOnlyWishes] = useState(false);
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [monthIndex, setMonthIndex] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [adding, setAdding] = useState<Release | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Tus deseos enlazados con IGDB que aún no han salido (o sin fecha): salen aunque los siga poca gente.
+  const wishIds = useMemo(
+    () => [...new Set(library.wishlist.flatMap((w) => (w.igdbId != null && (w.launch == null || isUpcoming(w.launch, today)) ? [w.igdbId] : [])))].slice(0, 200),
+    [library.wishlist, today],
+  );
+  const request = JSON.stringify({ platforms: yours, wishIds });
+  useEffect(() => {
+    let live = true;
+    fetch("/api/catalogo/proximos", { method: "POST", headers: { "Content-Type": "application/json" }, body: request })
+      .then((r) => r.json() as Promise<UpcomingResponse>)
+      .catch(() => null)
+      .then((res) => {
+        if (!live) return;
+        if (res?.ok) setLoad({ kind: "ready", games: res.games });
+        else setLoad({ kind: "error", message: res?.message ?? "No se pudo consultar el catálogo." });
+      });
+    return () => {
+      live = false;
+    };
+  }, [request]);
+
+  const releases = useMemo(
+    () => (load.kind === "ready" ? releasesOf(load.games, { platforms, all, onlyWishes, wishlist: library.wishlist, today }) : []),
+    [load, platforms, all, onlyWishes, library.wishlist, today],
+  );
+  const exact = releases.filter((r) => isDay(r.launch));
+  const rough = releases.filter((r) => !isDay(r.launch));
+  const months = monthsOf(releases, today);
+  const index = Math.min(monthIndex, months.length - 1);
+  const month = months[index];
+  const days = byDay(exact.filter((r) => r.launch.startsWith(month)));
+  const dayMap = new Map(days);
+
+  const togglePlatform = (p: string) => setShown(platforms.includes(p) ? platforms.filter((x) => x !== p) : [...platforms, p]);
+  const goToMonth = (i: number) => {
+    setMonthIndex(i);
+    setPicked(null);
+  };
+  const goToDay = (day: string) => {
+    setPicked(day);
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-day="${day}"]`);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    row?.focus({ preventScroll: true });
+  };
+
+  /** Lo añade a la lista de deseos en esa plataforma (o en cualquiera), con su fecha. */
+  const addWish = (r: Release, platform: string | null) => {
+    const launch = platform ? r.game.launches[platform] : r.launch;
+    actions.addWish({
+      title: r.game.title,
+      coverUrl: r.game.coverUrl?.replace("/t_cover_big/", "/t_cover_big_2x/") ?? null,
+      igdbId: r.game.igdbId,
+      platform,
+      launch: launch ?? null,
+    });
+    toast(`«${r.game.title}» añadido a tu lista de deseos`);
+    setAdding(null);
+  };
+  const askAdd = (r: Release) => (r.platforms.length === 1 ? addWish(r, r.platforms[0]) : setAdding(r));
+
+  const row = (r: Release) => (
+    <div key={`${r.game.igdbId}-${r.launch}`} className={styles.game} data-wish={r.wish ? "" : undefined}>
+      {r.game.coverUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- carátulas externas sin pasar por la optimización de imágenes
+        <img className={styles.thumb} src={r.game.coverUrl} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className={styles.thumb} aria-hidden />
+      )}
+      <div className={styles.gameText}>
+        <span className={styles.title}>{r.game.title}</span>
+        <span className={styles.meta}>
+          {r.platforms.map((p) => (
+            <span key={p} className={styles.platform}>
+              {p}
+            </span>
+          ))}
+          {r.wish ? (
+            <Link href="/deseos" className={styles.wishTag}>
+              En deseos
+            </Link>
+          ) : (
+            r.game.hypes >= VERY_HYPED && <span className={styles.hot}>muy esperado</span>
+          )}
+          {r.game.expansion && <span className={styles.platform}>expansión</span>}
+        </span>
+      </div>
+      {!r.wish && (
+        <button type="button" className={`btn btn-sm ${styles.add}`} onClick={() => askAdd(r)} aria-label={`Añadir ${r.game.title} a deseos`}>
+          <Plus aria-hidden />
+          Deseo
+        </button>
+      )}
+    </div>
+  );
+
+  const calendar = month && (
+    <div className={styles.side}>
+      <div className={styles.monthHead}>
+        <button type="button" className="btn btn-icon btn-quiet" aria-label="Mes anterior" disabled={index === 0} onClick={() => goToMonth(index - 1)}>
+          <ChevronLeft aria-hidden />
+        </button>
+        <h2 className={styles.monthName}>{monthName(month)}</h2>
+        <button
+          type="button"
+          className="btn btn-icon btn-quiet"
+          aria-label="Mes siguiente"
+          disabled={index >= months.length - 1}
+          onClick={() => goToMonth(index + 1)}
+        >
+          <ChevronRight aria-hidden />
+        </button>
+      </div>
+      <div className={styles.grid}>
+        {WEEKDAYS.map((w) => (
+          <span key={w} className={styles.weekday} aria-hidden>
+            {w}
+          </span>
+        ))}
+        {monthCells(month).map((day, i) => {
+          if (!day) return <span key={`hueco-${i}`} aria-hidden />;
+          const list = dayMap.get(day) ?? [];
+          const flags = { "data-past": day < today || undefined, "data-today": day === today || undefined, "data-wish": list.some((r) => r.wish) || undefined };
+          const n = <span className={styles.dayNumber}>{Number(day.slice(8, 10))}</span>;
+          if (!list.length)
+            return (
+              <span key={day} className={styles.cell} {...flags} aria-hidden>
+                {n}
+              </span>
+            );
+          return (
+            <button
+              key={day}
+              type="button"
+              className={styles.cell}
+              {...flags}
+              aria-pressed={picked === day}
+              aria-label={`${dayName(day)}: ${games(list.length)}`}
+              onClick={() => goToDay(day)}
+            >
+              {n}
+              <span className={styles.dots} aria-hidden>
+                {list.slice(0, 6).map((r) => (
+                  <i key={`${r.game.igdbId}`} data-wish={r.wish ? "" : undefined} />
+                ))}
+                {list.length > 6 && <em>+{list.length - 6}</em>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className={styles.legend} aria-hidden>
+        <span>
+          <i /> un juego
+        </span>
+        <span>
+          <i data-wish="" /> un deseo tuyo
+        </span>
+      </p>
+    </div>
+  );
+
+  const roughGroups = new Map<string, Release[]>();
+  for (const r of [...rough].sort((a, b) => launchSortKey(a.launch).localeCompare(launchSortKey(b.launch)))) {
+    const name = roughName(r.launch, today);
+    roughGroups.set(name, [...(roughGroups.get(name) ?? []), r]);
+  }
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.head}>
+        <h1 className="screen-title">Lanzamientos</h1>
+        <p className={styles.lead}>Lo que sale en los próximos seis meses en tus plataformas, según IGDB. Tus deseos, en oro.</p>
+      </header>
+
+      <div className={styles.filters}>
+        <div className={styles.row} role="group" aria-label="Plataformas">
+          {yours.map((p) => (
+            <button key={p} type="button" className="chip" aria-pressed={platforms.includes(p)} onClick={() => togglePlatform(p)}>
+              {p}
+            </button>
+          ))}
+        </div>
+        <div className={styles.row}>
+          <div className="segmented" role="group" aria-label="Qué juegos">
+            <button type="button" aria-pressed={!all} onClick={() => setAll(false)} title={`Los que sigue mucha gente en IGDB (${HYPED} o más) y tus deseos`}>
+              Los más esperados
+            </button>
+            <button type="button" aria-pressed={all} onClick={() => setAll(true)}>
+              Todos
+            </button>
+          </div>
+          <button type="button" className="chip" aria-pressed={onlyWishes} onClick={() => setOnlyWishes(!onlyWishes)}>
+            Solo mis deseos
+          </button>
+          {load.kind === "ready" && (
+            <span className={`${styles.count} num`} aria-live="polite">
+              {exact.length} con día · {rough.length} sin día
+            </span>
+          )}
+        </div>
+      </div>
+
+      {load.kind === "loading" && (
+        <section className="window">
+          <p className={styles.note}>Mirando en IGDB qué sale…</p>
+        </section>
+      )}
+      {load.kind === "error" && <p className="notice is-error">{load.message}</p>}
+
+      {load.kind === "ready" && (
+        <>
+          <section className={`window ${styles.mix}`} aria-label="Calendario">
+            {calendar}
+            <div className={styles.list} ref={listRef}>
+              {days.length ? (
+                days.map(([day, list]) => (
+                  <div key={day} className={styles.day} data-day={day} data-picked={picked === day || undefined} tabIndex={-1} role="group" aria-label={dayName(day)}>
+                    <span className={styles.sheet} aria-hidden>
+                      <span className={styles.sheetTop}>{MONTHS_SHORT[Number(day.slice(5, 7)) - 1]}</span>
+                      <span className={styles.sheetMain}>{Number(day.slice(8, 10))}</span>
+                      <span className={styles.sheetBottom}>{weekday(day)}</span>
+                    </span>
+                    <div className={styles.games}>{list.map(row)}</div>
+                  </div>
+                ))
+              ) : (
+                <p className={styles.note}>Nada este mes con estos filtros.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="window">
+            <h2>Sin día todavía</h2>
+            {roughGroups.size ? (
+              [...roughGroups].map(([name, list]) => (
+                <details key={name} className={styles.rough} open={list.some((r) => r.wish) || undefined}>
+                  <summary>
+                    <span>
+                      {name} · <span className="num">{list.length}</span>
+                    </span>
+                  </summary>
+                  <div className={styles.roughList}>{list.map(row)}</div>
+                </details>
+              ))
+            ) : (
+              <p className={styles.note}>Nada sin día con estos filtros.</p>
+            )}
+          </section>
+        </>
+      )}
+
+      {adding && (
+        <Dialog open onClose={() => setAdding(null)} title={`¿En qué plataforma quieres «${adding.game.title}»?`}>
+          <div className={styles.choices}>
+            {adding.platforms.map((p) => (
+              <button key={p} type="button" className="btn" onClick={() => addWish(adding, p)}>
+                {p}
+              </button>
+            ))}
+            <button type="button" className="btn btn-quiet" onClick={() => addWish(adding, null)}>
+              Me da igual la plataforma
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}

@@ -37,7 +37,14 @@ export function TopBar() {
       <nav className={styles.nav} aria-label="Principal">
         {NAV.map((item) => (
           <Link key={item.href} href={item.href} aria-current={isActive(pathname, item.href) ? "page" : undefined}>
-            {item.label}
+            {item.short === item.label ? (
+              item.label
+            ) : (
+              <>
+                <span className={styles.navLong}>{item.label}</span>
+                <span className={styles.navShort}>{item.short}</span>
+              </>
+            )}
           </Link>
         ))}
       </nav>

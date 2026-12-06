@@ -1,4 +1,6 @@
+import { isUpcoming } from "./launch";
 import type { GameType, Mood, PlayMode } from "./model";
+import type { UpcomingGame } from "./releases";
 
 /*
  * Tablas del catálogo de IGDB compartidas por el servidor y el navegador:
@@ -324,4 +326,27 @@ export function launchesFrom(g: IgdbLaunchGame): { any: string | null; byPlatfor
   if (all) return { any: all, byPlatform: platforms };
   if (g.first_release_date != null) return { any: isoDay(g.first_release_date), byPlatform: platforms };
   return { any: /alpha|beta|rumou?red/i.test(status) ? "pendiente" : null, byPlatform: platforms };
+}
+
+/** Un juego de IGDB que sale pronto, con lo justo para Lanzamientos. */
+export type IgdbUpcoming = IgdbLaunchGame & { id: number; name: string; hypes?: number; game_type?: number; cover?: { image_id: string } };
+
+/**
+ * Un juego de IGDB para Lanzamientos: cuándo sale en cada una de estas plataformas en que aún no ha salido (un día de
+ * hoy en adelante, o un mes, trimestre o año sin terminar; sin fecha, no). Si no sale en ninguna, null.
+ */
+export function upcomingFrom(g: IgdbUpcoming, platforms: Set<string>, today: string): UpcomingGame | null {
+  const ahead = (launch: string | null): launch is string =>
+    launch != null && launch !== "pendiente" && (launch.length === 10 ? launch >= today : isUpcoming(launch, today));
+  const launches = Object.fromEntries(Object.entries(launchesFrom(g).byPlatform).filter(([p, l]) => platforms.has(p) && ahead(l)));
+  if (!Object.keys(launches).length) return null;
+  return {
+    igdbId: g.id,
+    title: g.name,
+    coverUrl: g.cover ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${g.cover.image_id}.jpg` : null,
+    hypes: g.hypes ?? 0,
+    // Expansión (2) o expansión independiente (4).
+    expansion: g.game_type === 2 || g.game_type === 4,
+    launches: launches as Record<string, string>,
+  };
 }

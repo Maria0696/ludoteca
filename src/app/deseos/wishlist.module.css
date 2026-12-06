@@ -28,6 +28,9 @@
 .addShort {
   display: none;
 }
+.toLaunches {
+  display: none !important;
+}
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -589,6 +592,9 @@
   }
   .addShort {
     display: inline;
+  }
+  .toLaunches {
+    display: inline-flex !important;
   }
   .page {
     padding-top: 18px;
