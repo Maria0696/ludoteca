@@ -12,6 +12,7 @@ import {
   SIMPLE_SERIES_FIELDS,
   TYPE_FIELDS,
   type IgdbLaunchGame,
+  type IgdbReleaseRow,
   type IgdbUpcoming,
   type IgdbVersionParent,
   LAUNCH_FIELDS,
@@ -20,6 +21,7 @@ import {
   launchesFrom,
   upcomingFrom,
   gameTypeOf,
+  gamesFromReleaseRows,
   guessMoods,
   mapModes,
   originalsFrom,
@@ -294,7 +296,7 @@ export async function steamIdsByIgdbIds(igdbIds: number[]): Promise<Record<numbe
  * sigue algo de gente antes de salir (sin contenido erótico), y además estos juegos (tus deseos), los siga quien los
  * siga. De cada uno, cuándo sale en cada una de esas plataformas, si aún no ha salido en ella.
  */
-export async function upcomingGames(platforms: string[], wishIds: number[], today: string): Promise<UpcomingGame[]> {
+export async function upcomingGames(platforms: string[], wishIds: number[], today: string, everything = false): Promise<UpcomingGame[]> {
   const ids = [...new Set(platforms.flatMap((p) => RELEASE_PLATFORMS[p] ?? []))];
   if (!ids.length) return [];
   const from = Math.floor(Date.parse(`${today}T00:00:00Z`) / 1000);
@@ -304,15 +306,33 @@ export async function upcomingGames(platforms: string[], wishIds: number[], toda
   const ask = (fields: string, query: string) => igdb<IgdbUpcoming[]>("games", `fields name,hypes,game_type,cover.image_id,${fields}; ${query}`);
   const both = (query: string) => ask(LAUNCH_FIELDS_OLD, query).catch(() => ask(LAUNCH_FIELDS, query));
   const wanted = [...new Set(wishIds)].slice(0, 200);
-  const [found, wished] = await Promise.all([
+  const [found, wished, rest] = await Promise.all([
     both(`where ${where}; sort hypes desc; limit 400;`),
     wanted.length ? both(`where id = (${wanted.join(",")}); limit ${wanted.length};`) : Promise.resolve([]),
+    everything ? everyDatedRelease(ids, from, to) : Promise.resolve([]),
   ]);
   const shown = new Set(platforms);
   const seen = new Set<number>();
-  return [...found, ...wished].flatMap((g) => {
+  return [...found, ...wished, ...rest].flatMap((g) => {
     if (seen.has(g.id)) return [];
     seen.add(g.id);
     return upcomingFrom(g, shown, today) ?? [];
   });
+}
+
+/**
+ * Todo lo que sale con día en estas plataformas (sus números de IGDB) entre estas dos fechas (en segundos), lo siga
+ * quien lo siga: se pide fecha a fecha (de 500 en 500, hasta 3000) y se junta por juego. Sin contenido erótico.
+ */
+async function everyDatedRelease(platformIds: number[], from: number, to: number): Promise<IgdbUpcoming[]> {
+  const fields =
+    "date,y,m,date_format.format,release_region.region,platform.abbreviation,platform.name,game.name,game.hypes,game.game_type,game.cover.image_id";
+  const where = `date >= ${from} & date < ${to} & platform = (${platformIds.join(",")}) & date_format = 0 & game.game_type = (2,0,4,8,9,10,11) & game.themes != (42)`;
+  const rows: IgdbReleaseRow[] = [];
+  for (let offset = 0; offset < 3000; offset += 500) {
+    const page = await igdb<IgdbReleaseRow[]>("release_dates", `fields ${fields}; where ${where}; sort date asc; limit 500; offset ${offset};`);
+    rows.push(...page);
+    if (page.length < 500) break;
+  }
+  return gamesFromReleaseRows(rows);
 }

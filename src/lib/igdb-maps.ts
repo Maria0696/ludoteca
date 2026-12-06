@@ -350,3 +350,18 @@ export function upcomingFrom(g: IgdbUpcoming, platforms: Set<string>, today: str
     launches: launches as Record<string, string>,
   };
 }
+
+/** Una fecha de salida de IGDB pedida suelta (a `release_dates`), con su juego. */
+export type IgdbReleaseRow = IgdbReleaseDate & { game?: { id: number; name?: string; hypes?: number; game_type?: number; cover?: { image_id: string } } };
+
+/** Las fechas de salida sueltas, juntas por juego (en el orden en que aparece cada uno): para `upcomingFrom`. */
+export function gamesFromReleaseRows(rows: IgdbReleaseRow[]): IgdbUpcoming[] {
+  const games = new Map<number, IgdbUpcoming>();
+  for (const { game, ...release } of rows) {
+    if (!game?.name) continue;
+    const g = games.get(game.id) ?? { id: game.id, name: game.name, hypes: game.hypes, game_type: game.game_type, cover: game.cover, release_dates: [] };
+    g.release_dates!.push(release);
+    games.set(game.id, g);
+  }
+  return [...games.values()];
+}
