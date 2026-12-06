@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -40,6 +40,13 @@ function roughName(launch: string, today: string) {
   const text = launchLabel(launch, today).when.replace(/^Sale en (el )?/, "");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+type Level = "all" | "top" | "wish";
+const LEVELS: [Level, string, string | undefined][] = [
+  ["all", "Todos", undefined],
+  ["top", "Los más esperados", `Los que sigue mucha gente en IGDB (${HYPED} o más) y tus deseos`],
+  ["wish", "Mis deseos", undefined],
+];
 
 type Load = { kind: "loading" } | { kind: "ready"; games: UpcomingGame[] } | { kind: "error"; message: string };
 
@@ -90,9 +97,11 @@ export function LaunchesView() {
     return all.length ? all : RELEASE_PLATFORM_NAMES.filter((p) => !VR_PLATFORMS.includes(p));
   }, [library.copies, library.wishlist]);
   const [shown, setShown] = useState<string[] | null>(null);
-  const platforms = shown ?? yours.filter((p) => !VR_PLATFORMS.includes(p));
-  const [all, setAll] = useState(false);
-  const [onlyWishes, setOnlyWishes] = useState(false);
+  const platforms = shown ?? yours;
+  // Qué juegos: todos los que salen, los más esperados (y tus deseos) o solo tus deseos.
+  const [level, setLevel] = useState<Level>("top");
+  const all = level === "all";
+  const onlyWishes = level === "wish";
   const [monthIndex, setMonthIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   // Al lado del mes: su agenda, o lo que aún no tiene día.
@@ -283,32 +292,26 @@ export function LaunchesView() {
       </header>
 
       <div className={styles.filters}>
-        <div className={styles.row} role="group" aria-label="Plataformas">
+        <div className={styles.levels} role="group" aria-label="Qué juegos">
+          {LEVELS.map(([l, label, hint]) => (
+            <button key={l} type="button" aria-pressed={level === l} onClick={() => setLevel(l)} title={hint}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className={styles.checks} role="group" aria-label="Plataformas">
           {yours.map((p) => (
-            <button key={p} type="button" className="chip" aria-pressed={platforms.includes(p)} onClick={() => togglePlatform(p)}>
+            <button key={p} type="button" className={styles.check} aria-pressed={platforms.includes(p)} onClick={() => togglePlatform(p)}>
+              <span className={styles.box} aria-hidden>
+                {platforms.includes(p) && <Check />}
+              </span>
               {p}
             </button>
           ))}
         </div>
-        <div className={styles.row}>
-          <div className="segmented" role="group" aria-label="Qué juegos">
-            <button type="button" aria-pressed={!all} onClick={() => setAll(false)} title={`Los que sigue mucha gente en IGDB (${HYPED} o más) y tus deseos`}>
-              Los más esperados
-            </button>
-            <button type="button" aria-pressed={all} onClick={() => setAll(true)}>
-              Todos
-            </button>
-          </div>
-          <button type="button" className="chip" aria-pressed={onlyWishes} onClick={() => setOnlyWishes(!onlyWishes)}>
-            Solo mis deseos
-          </button>
-          {load.kind === "ready" && (
-            <span className={`${styles.count} num`} aria-live="polite">
-              {exact.length} con día · {rough.length} sin día
-              {loadingAll && " · mirando en IGDB todos los demás…"}
-            </span>
-          )}
-        </div>
+        <span className={styles.status} role="status">
+          {loadingAll ? "Mirando en IGDB todos los demás…" : ""}
+        </span>
       </div>
 
       {load.kind === "loading" && (

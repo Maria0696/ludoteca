@@ -19,7 +19,7 @@ export const RELEASE_PLATFORMS: Record<string, number[]> = {
 };
 export const RELEASE_PLATFORM_NAMES = Object.keys(RELEASE_PLATFORMS);
 
-/** Las de realidad virtual: van aparte, así que de entrada no se ven (se encienden con su botón). */
+/** Las de realidad virtual: si aún no tienes juegos en ninguna plataforma, no se proponen. */
 export const VR_PLATFORMS = ["Meta Quest", "PS VR2"];
 
 /** Lo que dura la ventana de lanzamientos: unos seis meses desde hoy. */

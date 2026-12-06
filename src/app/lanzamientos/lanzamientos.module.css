@@ -13,19 +13,91 @@
   font-family: var(--font-term);
   font-size: var(--size-lead);
   line-height: 1.2;
-  max-width: 64ch;
 }
+
+/* Los filtros, en una barra: qué juegos (de tres, pegados) y las plataformas en casillas; las apagadas, tachadas. */
 .filters {
-  display: grid;
-  gap: 10px;
-}
-.row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 12px 22px;
 }
-.count {
+.levels {
+  display: inline-flex;
+  box-shadow: var(--pixel-frame-soft);
+}
+.levels button {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-term);
+  font-size: var(--size-label);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.levels button + button {
+  box-shadow: inset 2px 0 0 var(--frame-soft);
+}
+.levels button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--window);
+  box-shadow: none;
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-term);
+  font-size: var(--size-label);
+  cursor: pointer;
+}
+.box {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  box-shadow: var(--pixel-frame-soft);
+}
+.box svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.check[aria-pressed="true"] .box {
+  background: var(--gold);
+  color: var(--gold-ink);
+  box-shadow: none;
+}
+.check[aria-pressed="false"] {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+@media (hover: hover) and (pointer: fine) {
+  .levels button:not([aria-pressed="true"]):hover {
+    background: var(--hover);
+    color: var(--white);
+  }
+  .check:hover {
+    color: var(--white);
+  }
+}
+/* Solo mientras se trae «Todos». */
+.status {
   color: var(--faint);
   font-family: var(--font-term);
   font-size: var(--size-meta);
@@ -327,6 +399,21 @@ button.cell {
   .side {
     position: static;
     max-width: 480px;
+  }
+}
+@media (max-width: 600px) {
+  .filters {
+    gap: 6px 16px;
+  }
+  .levels {
+    display: flex;
+    width: 100%;
+  }
+  .levels button {
+    flex: 1;
+    height: auto;
+    min-height: 44px;
+    padding: 4px 6px;
   }
 }
 @media (max-width: 899px) {
