@@ -139,7 +139,7 @@ test("al añadir un deseo del catálogo, un deseo por cada plataforma marcada; s
     .toEqual(["Meta Quest 1 20", "PC 1 20", "PS4 1 null", "PS5 1 20"]);
 });
 
-test("a los deseos que les faltan plataformas se les proponen junto al título, y las que no quieras no vuelven a salir", async ({ page }) => {
+test("a los deseos que les faltan plataformas se les proponen en el «⋯» del juego, y las que no quieras no vuelven a salir", async ({ page }) => {
   const hades = createGame({ title: "Hades", igdbId: 113112 });
   await withLibrary(page, [wish({ title: "Hades", platform: "PC", igdbId: 113112 }), wish({ title: "Celeste", platform: "Switch", igdbId: 2 }), wish({ title: "Tunic", platform: "PS5", igdbId: 3 })], {
     games: [hades],
@@ -153,16 +153,20 @@ test("a los deseos que les faltan plataformas se les proponen junto al título, 
   await page.route("**/api/catalogo/lanzamientos", (route) => route.fulfill({ json: { ok: true, launches: {} } }));
   await openApp(page, "/deseos");
   const deseos = page.getByRole("region", { name: "Deseos" });
-  // Junto al título, las que se proponen marcadas; Celeste no echa nada en falta. Ya no hay aviso arriba.
-  const hadesTag = deseos.getByRole("button", { name: "Añadir plataformas a Hades: PS5" });
-  await expect(hadesTag).toHaveText("+ PS5");
-  await expect(deseos.getByRole("button", { name: "Añadir plataformas a Tunic: PC" })).toBeVisible();
-  await expect(deseos.getByRole("button", { name: /^Añadir plataformas a Celeste/ })).toHaveCount(0);
+  // El «⋯» del juego lleva un punto (y lo dice); dentro, «Otras plataformas · 1». Celeste no echa nada en falta.
+  const hadesMenu = deseos.getByRole("button", { name: "Opciones de «Hades» (1 plataforma por añadir)" });
+  await expect(hadesMenu).toBeVisible();
+  await expect(deseos.getByRole("button", { name: "Opciones de «Tunic» (1 plataforma por añadir)" })).toBeVisible();
+  await expect(deseos.getByRole("button", { name: "Opciones de «Celeste»", exact: true })).toBeVisible();
+  await expect(deseos.getByRole("button", { name: /^Otras plataformas de/ }).filter({ visible: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Plataformas que faltan" })).toHaveCount(0);
   expect(asked).toEqual([[2, 3, 113112]]);
 
   // Su cuadro: Xbox y la que ya tienes, sin marcar.
-  await hadesTag.click();
+  await hadesMenu.click();
+  const other = deseos.getByRole("button", { name: "Otras plataformas de «Hades»: PS5" });
+  await expect(other).toHaveText(/^Otras plataformas\s*· 1$/);
+  await other.click();
   const dialog = page.getByRole("dialog", { name: "Otras plataformas de «Hades»" });
   await expect(dialog).toContainText("ya lo deseas en PC");
   const checks = dialog.getByRole("group", { name: "Plataformas para Hades" });
@@ -171,15 +175,17 @@ test("a los deseos que les faltan plataformas se les proponen junto al título, 
   await expect(checks.getByRole("checkbox", { name: "Switch ya lo tienes" })).not.toBeChecked();
   await dialog.getByRole("button", { name: "Añadir 1 plataforma" }).click();
   await expect(page.getByText("Hades: añadido para PS5")).toBeVisible();
-  // Lo que se dejó sin marcar (Xbox y Switch) no vuelve a proponerse: ya no hay etiqueta.
-  await expect(deseos.getByRole("button", { name: /^Añadir plataformas a Hades/ })).toHaveCount(0);
+  // Lo que se dejó sin marcar (Xbox y Switch) no vuelve a proponerse: ni punto ni opción.
+  await expect(deseos.getByRole("button", { name: "Opciones de «Hades»", exact: true })).toBeVisible();
+  await expect(deseos.getByRole("button", { name: /^Otras plataformas de «Hades»/ })).toHaveCount(0);
 
   // Tunic en PC, no: se desmarca y se guarda; tampoco vuelve.
-  await deseos.getByRole("button", { name: "Añadir plataformas a Tunic: PC" }).click();
+  await deseos.getByRole("button", { name: "Opciones de «Tunic» (1 plataforma por añadir)" }).click();
+  await deseos.getByRole("button", { name: "Otras plataformas de «Tunic»: PC" }).click();
   const tunic = page.getByRole("dialog", { name: "Otras plataformas de «Tunic»" });
   await tunic.getByRole("checkbox", { name: "PC" }).uncheck();
   await tunic.getByRole("button", { name: "Guardar" }).click();
-  await expect(deseos.getByRole("button", { name: /^Añadir plataformas a/ })).toHaveCount(0);
+  await expect(deseos.getByRole("button", { name: /por añadir\)$/ })).toHaveCount(0);
   await expect
     .poll(async () => (await storedWishes(page)).map((w) => `${w.title} ${w.platform}`).sort())
     .toEqual(["Celeste Switch", "Hades PC", "Hades PS5", "Tunic PS5"]);
@@ -187,6 +193,6 @@ test("a los deseos que les faltan plataformas se les proponen junto al título, 
   // Al volver, ni pregunta otra vez a IGDB (lo guardado vale una semana) ni sale nada.
   await page.reload();
   await expect(deseos.getByRole("listitem").filter({ hasText: "Tunic" }).first()).toBeVisible();
-  await expect(deseos.getByRole("button", { name: /^Añadir plataformas a/ })).toHaveCount(0);
+  await expect(deseos.getByRole("button", { name: /por añadir\)$/ })).toHaveCount(0);
   expect(asked).toHaveLength(1);
 });
