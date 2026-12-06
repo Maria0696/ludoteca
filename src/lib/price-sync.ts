@@ -264,7 +264,7 @@ export function usePendingEshop(): Set<string> {
   return new Set(JSON.parse(raw) as string[]);
 }
 
-/** El mínimo histórico de IsThereAnyDeal (Steam, Epic y Ubisoft) de cada juego, por su id allí, según lo último mirado. */
+/** El mínimo histórico de IsThereAnyDeal (Steam, Epic, Ubisoft y EA) de cada juego, por su id allí, según lo último mirado. */
 export function useItadLows(): Record<string, StoreLow> {
   const raw = useSyncExternalStore(
     subscribe,

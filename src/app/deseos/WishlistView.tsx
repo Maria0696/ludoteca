@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import { CalendarDays, Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Store, Tag, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -10,13 +10,13 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { daysSinceLaunch, isUpcoming, launchLabel, launchSortKey, launchTile } from "@/lib/launch";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle, todayIso } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
-import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, isPsStore, isPsStorePlatform, priceGauge, psStoreSearchUrl, storeIn, storePrices, untilLabel } from "@/lib/price-watch";
+import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel, visiblePrices } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
-import { storeLink } from "@/lib/store-links";
+import { PLATFORM_STORES, sameStore, storeLink, storeWhere, storesToLook } from "@/lib/store-links";
 import { groupWishes } from "@/lib/wish-groups";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
 import { OfferAlertsBell, OfferAlertsRow } from "./OfferAlertsBell";
-import { AddPlatformDialog, ConvertDialog, PriceDialog, PriceHistoryDialog, WishEditor } from "./WishDialogs";
+import { AddPlatformDialog, ConvertDialog, PriceDialog, PriceHistoryDialog, StoresDialog, WishEditor } from "./WishDialogs";
 import styles from "./wishlist.module.css";
 
 type Sort = "prioridad" | "anadido" | "titulo" | "objetivo" | "descuento";
@@ -40,6 +40,8 @@ const PRIORITY_RANK: Record<Priority, number> = { alta: 0, media: 1, baja: 2 };
 /** Las dos pestañas, si hay deseos que aún no han salido: los que ya se venden y los que no. */
 type Tab = "venta" | "proximamente";
 const TAB_LABEL: Record<Tab, string> = { venta: "A la venta", proximamente: "Próximamente" };
+/** En las casillas para ir a mirar, el nombre corto de las tiendas largas. */
+const SHORT_STORE: Record<string, string> = { "PlayStation Store": "PS Store" };
 
 /** Lo que ha hecho «Buscar en las tiendas», en una frase. */
 function syncSummary(r: SyncResult): string {
@@ -51,19 +53,20 @@ function syncSummary(r: SyncResult): string {
   ].filter(Boolean);
   const done = parts.length ? `${parts.join(" · ")}.` : "Precios al día.";
   const said = r.failed ? `${done} Alguna tienda no ha respondido: se volverá a intentar.` : done;
-  // Sin la clave de IsThereAnyDeal, Epic y Ubisoft no se miran: que se sepa, en vez de callarlo.
-  return r.itadOff ? `${said} Epic y Ubisoft no se han mirado: falta la clave de IsThereAnyDeal (ITAD_API_KEY) en Vercel.` : said;
+  // Sin la clave de IsThereAnyDeal, Epic, Ubisoft y EA no se miran: que se sepa, en vez de callarlo.
+  return r.itadOff ? `${said} Epic, Ubisoft y EA no se han mirado: falta la clave de IsThereAnyDeal (ITAD_API_KEY) en Vercel.` : said;
 }
 
 /**
  * El precio que enseñar de un deseo: el de su oferta de ahora, si la hay (para que el precio y el descuento sean de la
- * misma tienda); si no, el más barato de los vistos el último día (Steam, Epic y Ubisoft se miran a la vez).
+ * misma tienda); si no, el más barato de los vistos el último día (Steam, Epic, Ubisoft y EA se miran a la vez).
  */
 function shownPrice(w: WishItem, now: Date): PriceRecord | undefined {
   const offer = currentOffer(w, now);
   const latest = (list: PriceRecord[]) =>
     list.reduce<PriceRecord | undefined>((best, p) => (!best || p.date > best.date || (p.date === best.date && p.amount < best.amount) ? p : best), undefined);
-  return latest(offer ? w.prices.filter((p) => p.store === offer.store) : w.prices);
+  const prices = visiblePrices(w);
+  return latest(offer ? prices.filter((p) => p.store === offer.store) : prices);
 }
 
 export function WishlistView() {
@@ -74,7 +77,7 @@ export function WishlistView() {
   const [sort, setSort] = useState<Sort>("titulo");
   const [lens, setLens] = useState<Lens>("todos");
   const [sheet, setSheet] = useState(false);
-  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "history" | "convert" | "eshop" | "steam" | "platform"; wish: WishItem } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "edit" | "price" | "history" | "convert" | "eshop" | "steam" | "platform" | "stores"; wish: WishItem } | null>(null);
   const [syncing, setSyncing] = useState(false);
   // En el móvil, el menú de «⋯» abierto, por su id: el de una plataforma (Precio, Editar, Quitar) o el del juego.
   const [more, setMore] = useState<string | null>(null);
@@ -185,26 +188,38 @@ export function WishlistView() {
 
   /**
    * El precio de un deseo, como una tira: una casilla por tienda con su último precio, de la más barata a la más cara (la
-   * más barata, en verde, si lo es de verdad); al lado, el objetivo y hasta cuándo dura la oferta. Sin precio, el objetivo (o, en una fila de
-   * plataforma, «sin precio visto»). Cada casilla lleva a su tienda (ver `storeLink`), si la app la conoce. En los de
-   * PlayStation, si no hay precio de la PlayStation Store (que no se vigila), una casilla de puntos para ir a mirarlo.
+   * más barata, en verde, si lo es de verdad), y en la de una oferta, hasta cuándo dura; al lado, el objetivo. Cada
+   * casilla lleva a su tienda (ver `storeLink`), si la app la conoce. Detrás, una casilla de puntos por cada tienda de su
+   * plataforma que aún no tiene precio (ver `storesToLook`), para ir a mirarlo. Las tiendas ocultas no salen: solo un
+   * aviso de cuántas son, que abre «Tiendas». Sin nada de eso, el objetivo (o, en una fila de plataforma, «sin precio visto»).
    */
   const priceLine = (w: WishItem, always: boolean) => {
     const p = shownPrice(w, now);
-    const ps = isPsStorePlatform(w.platform);
-    const psLink = { href: psStoreSearchUrl(w.title), target: "_blank", rel: "noopener noreferrer" };
-    const psLook = ps && !w.prices.some((r) => isPsStore(r.store)) && (
-      <a {...psLink} className={styles.psLook} aria-label={`Mirar el precio de ${w.title} en la PlayStation Store`}>
-        <span className={styles.cellStore}>PS Store</span>
-        <span className={styles.psLookText}>
-          mirar
-        </span>
+    const stores = storePrices(w, now);
+    const look = storesToLook(w, stores.map((s) => s.store));
+    const lookCells = look.map((store) => (
+      <a
+        key={store}
+        href={storeLink(store, w) ?? undefined}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={styles.look}
+        data-look={store}
+        aria-label={`Mirar el precio de ${w.title} ${storeWhere(store)}`}
+      >
+        <span className={styles.cellStore}>{SHORT_STORE[store] ?? store}</span>
+        <span className={styles.lookText}>mirar</span>
       </a>
+    ));
+    // Una tienda oculta cuenta una vez, aunque se guarde con dos nombres («PS Store» y «PlayStation Store»).
+    const hiddenCount = (w.hiddenStores ?? []).filter((h, i, all) => all.findIndex((x) => sameStore(x, h)) === i).length;
+    const hiddenNote = hiddenCount > 0 && (
+      <button type="button" className={`link-btn ${styles.hiddenNote}`} onClick={() => setDialog({ kind: "stores", wish: w })}>
+        {hiddenCount} {hiddenCount === 1 ? "tienda oculta" : "tiendas ocultas"}
+      </button>
     );
     if (p) {
       const diff = w.targetPrice != null ? p.amount - w.targetPrice : null;
-      const offer = currentOffer(w, now);
-      const stores = storePrices(w, now);
       const best = stores.length > 1 && stores[0].amount < stores[1].amount ? stores[0].store : null;
       const low = historyLow(w, w.itadId ? itadLows[w.itadId] : null);
       const atLow = atHistoryLow(w, low, now);
@@ -222,6 +237,8 @@ export function WishlistView() {
                     {s.percent ? <span className={styles.cellOff}>−{s.percent} %</span> : null}
                   </span>{" "}
                   <span className={`${styles.amount} num`}>{formatMoney(s.amount)}</span>
+                  {/* Hasta cuándo dura la oferta, en su casilla: así se ve de qué tienda es. */}
+                  {s.until && <span className={styles.cellUntil}> {untilLabel(s.until, now)}</span>}
                 </>
               );
               const href = storeLink(s.store, w);
@@ -234,7 +251,7 @@ export function WishlistView() {
                   className={`${styles.cell} ${styles.cellLink}`}
                   data-store={s.store}
                   data-best={s.store === best || undefined}
-                  aria-label={`${s.store}, ${formatMoney(s.amount)}: ver ${w.title} en ${s.store}`}
+                  aria-label={`${s.store}, ${formatMoney(s.amount)}${s.until ? `, oferta ${untilLabel(s.until, now)}` : ""}: ver ${w.title} en ${s.store}`}
                 >
                   {inside}
                 </a>
@@ -245,7 +262,7 @@ export function WishlistView() {
               );
             })}
           </p>
-          {psLook}
+          {lookCells}
           </div>
           {/* La barra del precio: de su mínimo (el histórico de IsThereAnyDeal o, en el eShop, el que ha visto la app) al normal. */}
           {low && gauge && (
@@ -283,12 +300,12 @@ export function WishlistView() {
               </span>
             )}
             {/* La fecha de cada precio no va en la tarjeta: está en su registro, en «Editar». */}
-            {offer?.until && <span>oferta {untilLabel(offer.until, now)}</span>}
+            {hiddenNote}
           </p>
         </div>
       );
     }
-    if (w.targetPrice == null && !always && !psLook) return null;
+    if (w.targetPrice == null && !always && !lookCells.length && !hiddenNote) return null;
     return (
       <div className={styles.priceRow}>
         {w.targetPrice != null && (
@@ -296,7 +313,8 @@ export function WishlistView() {
             <span className={`${styles.verdict} num`}>Objetivo {formatMoney(w.targetPrice)}</span>
           </p>
         )}
-        {psLook || <span className={styles.priceMeta}>sin precio visto</span>}
+        {lookCells.length ? <div className={styles.stripLine}>{lookCells}</div> : <span className={styles.priceMeta}>sin precio visto</span>}
+        {hiddenNote && <p className={styles.priceMeta}>{hiddenNote}</p>}
       </div>
     );
   };
@@ -387,6 +405,13 @@ export function WishlistView() {
         <button type="button" className="btn btn-sm btn-quiet" aria-label={`Precios registrados de ${name}`} onClick={() => setDialog({ kind: "history", wish: w })}>
           <History aria-hidden />
           Precios registrados
+        </button>
+      )}
+      {/* Las tiendas que salen en su tira: apagar las que no quieras, en este juego y plataforma. */}
+      {(w.prices.length > 0 || PLATFORM_STORES[w.platform?.trim() ?? ""]) && (
+        <button type="button" className="btn btn-sm btn-quiet" aria-label={`Tiendas de ${name}`} onClick={() => setDialog({ kind: "stores", wish: w })}>
+          <Store aria-hidden />
+          Tiendas
         </button>
       )}
       <button type="button" className="btn btn-sm btn-quiet" aria-label={`Editar ${name}`} onClick={() => setDialog({ kind: "edit", wish: w })}>
@@ -510,10 +535,10 @@ export function WishlistView() {
         {library.wishlist.length > 0 && (
           <p className={styles.priceStatus} aria-live="polite">
             {syncing ? (
-              "Mirando los precios en el eShop, Steam, Epic y Ubisoft…"
+              "Mirando los precios en el eShop, Steam, Epic, Ubisoft y EA…"
             ) : (
               <>
-                Precios del eShop, Steam, Epic y Ubisoft:{" "}
+                Precios del eShop, Steam, Epic, Ubisoft y EA:{" "}
                 <span className={styles.nowrap}>
                   {checkedLabel(lastCheck, now)}
                   <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={searchStores}>
@@ -714,6 +739,7 @@ export function WishlistView() {
       )}
       {dialog?.kind === "convert" && <ConvertDialog wish={dialog.wish} onClose={() => setDialog(null)} />}
       {dialog?.kind === "platform" && <AddPlatformDialog wishId={dialog.wish.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "stores" && <StoresDialog wishId={dialog.wish.id} onClose={() => setDialog(null)} />}
 
       <Dialog
         open={sheet}

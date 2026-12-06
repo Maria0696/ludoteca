@@ -237,7 +237,8 @@ test("en los deseos de PlayStation, la PS Store se abre desde la tira: su casill
   await expect(deseos.getByRole("link", { name: /Stardew Valley en (la )?PlayStation Store/ })).toHaveCount(1);
   // Ni en PC ni en Switch.
   await expect(deseos.getByRole("link", { name: /PlayStation Store/ })).toHaveCount(3);
-  await expect(deseos.getByRole("link", { name: /Hades II/ })).toHaveCount(0);
+  // En Switch, sus tiendas (para ir a mirar, que no tiene precio), sin PlayStation Store.
+  await expect(deseos.getByRole("link", { name: /^Mirar el precio de Hades II/ })).toHaveText([/Nintendo eShop/, /Game/, /CEX/]);
 });
 
 test("cada casilla de precio lleva a su tienda: a la ficha si se sabe (Steam, eShop); si no, a buscar el título; las que no conoce, a ningún sitio", async ({ page }) => {

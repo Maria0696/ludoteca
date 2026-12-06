@@ -16,6 +16,8 @@ const SEARCHES: { names: RegExp; search: Search }[] = [
   { names: /^(playstation|psn?)( store)?$/, search: (q) => `https://store.playstation.com/es-es/search/${q}` },
   { names: /^epic( games)?( store)?$/, search: (q) => `https://store.epicgames.com/es-ES/browse?q=${q}&sortBy=relevancy&sortDir=DESC` },
   { names: /^ubisoft( store| connect)?$/, search: (q) => `https://store.ubisoft.com/es/search?q=${q}` },
+  // La web de EA no deja comprobar su búsqueda (corta a los navegadores automáticos): lleva a su catálogo.
+  { names: /^ea( app| store)?$/, search: (q) => `https://www.ea.com/es/games/library?q=${q}` },
   { names: /^game$/, search: (q) => `https://www.game.es/buscar/${q}` },
   { names: /^instant ?gaming$/, search: (q) => `https://www.instant-gaming.com/es/busquedas/?query=${q}` },
   { names: /^cex$/, search: (q) => `https://es.webuy.com/search?stext=${q}` },
@@ -56,4 +58,44 @@ export function storeLink(store: string | null | undefined, wish: Pick<WishItem,
   }
   const found = SEARCHES.find((s) => s.names.test(name));
   return found ? found.search(encodeURIComponent(wish.title.trim())) : null;
+}
+
+/**
+ * Las tiendas de cada plataforma que salen siempre en la tira de un deseo, aunque aún no haya precio (entonces, una
+ * casilla para ir a mirarlo). Epic Games, Ubisoft y EA no van aquí: salen solo si venden el juego (IsThereAnyDeal les
+ * pone precio). Las plataformas sin lista, ninguna.
+ */
+export const PLATFORM_STORES: Record<string, string[]> = {
+  PC: ["Steam", "Instant Gaming"],
+  Switch: ["Nintendo eShop", "Game", "CEX"],
+  "Switch 2": ["Nintendo eShop", "Game", "CEX"],
+  PS5: ["PlayStation Store", "Game", "CEX"],
+  PS4: ["PlayStation Store", "Game", "CEX"],
+  "PS VR2": ["PlayStation Store"],
+  "Meta Quest": ["Meta Store"],
+  "Xbox Series": ["Xbox Store", "Game", "CEX"],
+  "Xbox One": ["Xbox Store", "Game", "CEX"],
+};
+
+/** Si dos nombres son la misma tienda («PS Store» y «PlayStation Store», «eShop» y «Nintendo eShop»). */
+export function sameStore(a: string, b: string): boolean {
+  const x = plain(a);
+  const y = plain(b);
+  if (x === y) return true;
+  const found = SEARCHES.find((s) => s.names.test(x));
+  return found != null && found.names.test(y);
+}
+
+/** Las tiendas de la plataforma de un deseo que aún no tienen precio (ni están ocultas): las que se pueden ir a mirar. */
+export function storesToLook(wish: Pick<WishItem, "platform" | "hiddenStores">, priced: string[]): string[] {
+  const hidden = wish.hiddenStores ?? [];
+  return (PLATFORM_STORES[wish.platform?.trim() ?? ""] ?? []).filter((s) => !priced.some((p) => sameStore(p, s)) && !hidden.some((h) => sameStore(h, s)));
+}
+
+/** «en el eShop», «en la PlayStation Store», «en Steam». */
+export function storeWhere(store: string): string {
+  const name = plain(store);
+  if (/^(nintendo )?eshop$/.test(name)) return "en el eShop";
+  if (/^(playstation|psn?)( store)?$/.test(name)) return "en la PlayStation Store";
+  return `en ${store}`;
 }

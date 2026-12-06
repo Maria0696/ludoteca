@@ -676,7 +676,7 @@ test("en el móvil, la cabecera de Deseos es el título y «+ Deseo»; los preci
   await loadDemo(page);
   await page.goto("/deseos");
   // Arriba, nada de la línea de los precios ni de su botón: el título y «+ Deseo», en la misma fila.
-  await expect(page.getByText(/^Precios del eShop, Steam, Epic y Ubisoft/)).toBeHidden();
+  await expect(page.getByText(/^Precios del eShop, Steam, Epic, Ubisoft y EA/)).toBeHidden();
   await expect(page.getByRole("button", { name: "Mirar ahora" })).toBeHidden();
   // El título, en una línea; debajo, el recuento y «+ Deseo», centrados en la misma fila.
   const heading = page.getByRole("heading", { name: "Lista de deseos", level: 1 });

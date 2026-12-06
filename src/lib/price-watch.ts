@@ -2,7 +2,7 @@ import { type PriceRecord, type WishItem, normalizeTitle } from "./model";
 
 /*
  * Precios de la lista de deseos que la app mira sola: el eShop de Nintendo España, la tienda de Steam y, a través de
- * IsThereAnyDeal, Epic Games y Ubisoft. Aquí, la parte sin red: con qué producto enlazar un deseo, qué precios apuntar
+ * IsThereAnyDeal, Epic Games, Ubisoft y EA (y cuándo acaban las ofertas de Steam, que Steam no lo dice). Aquí, la parte sin red: con qué producto enlazar un deseo, qué precios apuntar
  * en su historial, si está en oferta y qué avisos salen en Inicio. Las consultas a las tiendas están en store-prices.ts
  * (servidor).
  */
@@ -12,12 +12,24 @@ export const STEAM = "Steam";
 /** Con los mismos nombres que las tiendas de las copias de PC (PC_STORES, en filters.ts). */
 export const EPIC = "Epic Games";
 export const UBISOFT = "Ubisoft";
+export const EA = "EA";
 /** Las tiendas que se miran en IsThereAnyDeal, por su número allí. */
-export const ITAD_SHOPS: Record<number, string> = { 16: EPIC, 62: UBISOFT };
+export const ITAD_SHOPS: Record<number, string> = { 16: EPIC, 62: UBISOFT, 52: EA };
 /** Las tiendas vigiladas de las que IsThereAnyDeal sabe el mínimo histórico (el eShop no lo sigue), por su número allí. */
 export const LOW_SHOPS: Record<number, string> = { 61: STEAM, ...ITAD_SHOPS };
+/**
+ * Los precios que se piden a IsThereAnyDeal: los de sus tiendas y también el de Steam, que trae hasta cuándo dura la
+ * oferta (la tienda de Steam no lo dice). El de Steam solo pone la fecha; el precio sigue siendo el de Steam.
+ */
+export const ITAD_PRICE_SHOPS: Record<number, string> = { 61: STEAM, ...ITAD_SHOPS };
 /** Las tiendas que vigila la app: solo sus precios cuentan para el mínimo. */
-const WATCHED = [ESHOP, STEAM, EPIC, UBISOFT];
+const WATCHED = [ESHOP, STEAM, EPIC, UBISOFT, EA];
+
+/** Si una tienda está entre las ocultas de un deseo (sin mayúsculas ni espacios de más). */
+export const isHiddenStore = (wish: Pick<WishItem, "hiddenStores">, store: string | null | undefined) =>
+  store != null && (wish.hiddenStores ?? []).some((h) => h.trim().toLowerCase() === store.trim().toLowerCase());
+/** Los precios de un deseo sin los de las tiendas que ha ocultado: lo único que se enseña y se compara. */
+export const visiblePrices = (wish: WishItem): PriceRecord[] => (wish.hiddenStores?.length ? wish.prices.filter((p) => !isHiddenStore(wish, p.store)) : wish.prices);
 
 /** El precio más bajo de un juego en las tiendas vigiladas, en cuál y cuándo (AAAA-MM-DD). */
 export type StoreLow = { amount: number; store: string; date: string };
@@ -49,11 +61,14 @@ export type StoreLinks = { eshopNsuid?: string | null; steamAppId?: number | nul
 export function quotesFor(link: StoreLinks, prices: StorePrices): { store: string; quote: Quote }[] {
   const eshop = link.eshopNsuid ? prices.eshop?.[link.eshopNsuid] : undefined;
   const steam = link.steamAppId ? prices.steam?.[String(link.steamAppId)] : undefined;
-  const itad = link.itadId ? prices.itad?.[link.itadId] : undefined;
+  const { [STEAM]: steamItad, ...itad } = (link.itadId ? prices.itad?.[link.itadId] : undefined) ?? {};
+  // De Steam manda su propia tienda; IsThereAnyDeal solo pone hasta cuándo, si dice el mismo precio. Sin la de Steam
+  // (un deseo que no se ha enlazado allí), su precio, el de IsThereAnyDeal.
+  const steamQuote = steam ? { ...steam, until: steam.until ?? (steamItad && steamItad.amount === steam.amount ? steamItad.until : null) } : steamItad;
   return [
     ...(eshop ? [{ store: ESHOP, quote: eshop }] : []),
-    ...(steam ? [{ store: STEAM, quote: steam }] : []),
-    ...Object.entries(itad ?? {}).map(([store, quote]) => ({ store, quote })),
+    ...(steamQuote ? [{ store: STEAM, quote: steamQuote }] : []),
+    ...Object.entries(itad).map(([store, quote]) => ({ store, quote })),
   ];
 }
 
@@ -99,7 +114,7 @@ function uniqueSameTitle<T extends { title: string }, K>(title: string, candidat
 /** El último precio apuntado de una tienda (por fecha; con la misma fecha, el que se apuntó después). */
 function lastOf(wish: WishItem, store: string): PriceRecord | undefined {
   let last: PriceRecord | undefined;
-  for (const p of wish.prices) if (p.store === store && (!last || p.date >= last.date)) last = p;
+  for (const p of visiblePrices(wish)) if (p.store === store && (!last || p.date >= last.date)) last = p;
   return last;
 }
 
@@ -109,6 +124,8 @@ function lastOf(wish: WishItem, store: string): PriceRecord | undefined {
  */
 export function newPriceRecords(wish: WishItem, quotes: { store: string; quote: Quote }[], today: string, id: () => string): PriceRecord[] {
   return quotes.flatMap(({ store, quote }) => {
+    // Las tiendas que ha ocultado no se apuntan: así no vuelven a salir.
+    if (isHiddenStore(wish, store)) return [];
     const last = lastOf(wish, store);
     const same = last && last.amount === quote.amount && (last.regular ?? null) === quote.regular && (last.until ?? null) === quote.until;
     return same ? [] : [{ id: id(), amount: quote.amount, regular: quote.regular, until: quote.until, store, date: today }];
@@ -127,7 +144,9 @@ function livePercent(p: PriceRecord, now: Date): number | null {
  * lleva más de un día mirando: con un solo día, el mínimo es el precio de hoy y no dice nada.
  */
 export function historyLow(wish: WishItem, itadLow?: StoreLow | null): HistoryLow | null {
-  const seen = wish.prices.filter((p) => p.store && WATCHED.includes(p.store));
+  // Si el mínimo de IsThereAnyDeal es de una tienda oculta, no cuenta: se queda lo visto por la app.
+  if (isHiddenStore(wish, itadLow?.store)) itadLow = null;
+  const seen = visiblePrices(wish).filter((p) => p.store && WATCHED.includes(p.store));
   const own = seen.reduce<PriceRecord | undefined>((b, p) => (!b || p.amount < b.amount || (p.amount === b.amount && p.date < b.date) ? p : b), undefined);
   if (itadLow) {
     // Si la app vio algo más barato (IsThereAnyDeal pudo perderse un día), manda lo visto.
@@ -148,7 +167,7 @@ export function atHistoryLow(wish: WishItem, low: HistoryLow | null, now: Date):
   if (!offer || !low) return false;
   if (low.source === "itad") return offer.amount <= low.amount;
   const since = lastOf(wish, offer.store)!.date;
-  const before = wish.prices.filter((p) => p.store && WATCHED.includes(p.store) && p.date < since);
+  const before = visiblePrices(wish).filter((p) => p.store && WATCHED.includes(p.store) && p.date < since);
   return before.length > 0 && before.every((p) => offer.amount <= p.amount);
 }
 
@@ -166,13 +185,17 @@ export function priceGauge(wish: WishItem, low: HistoryLow | null, now: Date): {
   return { amount, regular, position: Math.min(1, Math.max(0, (amount - low.amount) / (regular - low.amount))) };
 }
 
-/** El último precio de cada tienda de un deseo, de la más barata a la más cara (empate: por nombre), para compararlas. */
-export function storePrices(wish: WishItem, now: Date): { store: string; amount: number; percent: number | null; date: string }[] {
-  const stores = [...new Set(wish.prices.map((p) => p.store).filter((s): s is string => !!s))];
+/**
+ * El último precio de cada tienda de un deseo (sin las ocultas), de la más barata a la más cara (empate: por nombre),
+ * para compararlas; con su descuento y hasta cuándo dura, si es una oferta vigente.
+ */
+export function storePrices(wish: WishItem, now: Date): { store: string; amount: number; percent: number | null; until: string | null; date: string }[] {
+  const stores = [...new Set(visiblePrices(wish).map((p) => p.store).filter((s): s is string => !!s))];
   return stores
     .map((store) => {
       const p = lastOf(wish, store)!;
-      return { store, amount: p.amount, percent: livePercent(p, now), date: p.date };
+      const percent = livePercent(p, now);
+      return { store, amount: p.amount, percent, until: percent != null ? (p.until ?? null) : null, date: p.date };
     })
     .sort((a, b) => a.amount - b.amount || a.store.localeCompare(b.store, "es"));
 }
@@ -184,7 +207,7 @@ export function storePrices(wish: WishItem, now: Date): { store: string; amount:
  */
 export function currentOffer(wish: WishItem, now: Date): Offer | null {
   let best: Offer | null = null;
-  for (const store of [ESHOP, STEAM, EPIC, UBISOFT]) {
+  for (const store of WATCHED) {
     const p = lastOf(wish, store);
     const percent = p ? livePercent(p, now) : null;
     if (!p || percent == null) continue;

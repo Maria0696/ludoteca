@@ -1,6 +1,6 @@
 import { madridToday } from "./launch";
 import type { PricePoint } from "./price-history";
-import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_SHOPS, LOW_SHOPS, type Quote, type SteamCandidate, type StoreLow } from "./price-watch";
+import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_PRICE_SHOPS, LOW_SHOPS, type Quote, type SteamCandidate, type StoreLow } from "./price-watch";
 
 /*
  * Consultas a las tiendas, desde el servidor (el navegador no puede preguntarles directamente). Todo en euros y en
@@ -116,15 +116,15 @@ type ItadAmount = { amount?: number; currency?: string };
 type ItadDeal = { shop?: { id?: number }; price?: ItadAmount; regular?: ItadAmount; expiry?: string | null };
 
 /**
- * Precios de IsThereAnyDeal por juego (su id allí) y tienda, solo de Epic Games y Ubisoft y en euros. Si una tienda
- * aparece varias veces, el precio más barato. Los juegos que no están en ninguna de las dos no vuelven.
+ * Precios de IsThereAnyDeal por juego (su id allí) y tienda, solo de Steam, Epic Games, Ubisoft y EA y en euros. Si una
+ * tienda aparece varias veces, el precio más barato. Los juegos que no están en ninguna no vuelven.
  */
 export function parseItadPrices(json: unknown): Record<string, Record<string, Quote>> {
   const out: Record<string, Record<string, Quote>> = {};
   for (const game of Array.isArray(json) ? (json as { id?: string; deals?: ItadDeal[] }[]) : []) {
     if (typeof game?.id !== "string") continue;
     for (const deal of game.deals ?? []) {
-      const store = deal.shop?.id != null ? ITAD_SHOPS[deal.shop.id] : undefined;
+      const store = deal.shop?.id != null ? ITAD_PRICE_SHOPS[deal.shop.id] : undefined;
       const amount = deal.price?.amount;
       const regular = deal.regular?.amount;
       if (!store || deal.price?.currency !== "EUR" || deal.regular?.currency !== "EUR" || typeof amount !== "number" || typeof regular !== "number") continue;
@@ -228,7 +228,7 @@ export const itadKey = () => process.env.ITAD_API_KEY || null;
 /** Precios de ahora en Epic Games y Ubisoft (España, en euros) por juego de IsThereAnyDeal. */
 export async function fetchItadPrices(ids: string[], key: string): Promise<Record<string, Record<string, Quote>>> {
   const out: Record<string, Record<string, Quote>> = {};
-  const shops = Object.keys(ITAD_SHOPS).join(",");
+  const shops = Object.keys(ITAD_PRICE_SHOPS).join(",");
   for (const part of batches([...new Set(ids)], ITAD_BATCH)) {
     Object.assign(out, parseItadPrices(await getJson(`${ITAD}/games/prices/v3?country=ES&shops=${shops}`, { body: part, headers: { "ITAD-API-Key": key } })));
   }
