@@ -386,11 +386,6 @@ button.cell {
   padding: 6px 0 16px;
 }
 
-.choices {
-  display: grid;
-  gap: 8px;
-}
-
 @media (max-width: 1100px) {
   .mix {
     grid-template-columns: minmax(0, 1fr);

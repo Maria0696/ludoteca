@@ -13,11 +13,11 @@ import { findSameTitle } from "@/lib/filters";
 import { refreshLaunch } from "@/lib/launch-sync";
 import { DateInput } from "@/components/ui/DateInput";
 import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib/format";
-import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, todayIso } from "@/lib/model";
+import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, normalizeTitle, todayIso } from "@/lib/model";
 import { EA, EPIC, ESHOP, STEAM, UBISOFT, storePrices } from "@/lib/price-watch";
 import { PLATFORM_STORES, sameStore, storeFormat } from "@/lib/store-links";
 import { useLibrary } from "@/lib/store";
-import { groupWishes, isWishedPlatform, platformWish, wishedPlatforms } from "@/lib/wish-groups";
+import { groupWishes, isWishedPlatform, ownedGame, platformChoices, platformList, platformWish, wishedPlatforms } from "@/lib/wish-groups";
 import { PriceChart } from "./PriceChart";
 import styles from "./wishlist.module.css";
 
@@ -26,6 +26,10 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
   const { library, actions } = useLibrary();
   const [title, setTitle] = useState(wish?.title ?? "");
   const [picked, setPicked] = useState<CatalogGame | null>(null);
+  // Al añadir uno del catálogo: una casilla por plataforma en la que salió, y un deseo por cada marcada.
+  const [choices, setChoices] = useState<{ platform: string; checked: boolean }[]>([]);
+  const [other, setOther] = useState("");
+  const [otherError, setOtherError] = useState<string | null>(null);
   const [platform, setPlatform] = useState(wish?.platform ?? "");
   const [priority, setPriority] = useState<Priority>(wish?.priority ?? "media");
   const [target, setTarget] = useState(wish?.targetPrice != null ? String(wish.targetPrice).replace(".", ",") : "");
@@ -42,11 +46,29 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
   const targetError = Number.isNaN(targetValue) || (targetValue != null && targetValue < 0) ? "Escribe un importe, por ejemplo 19,99." : null;
   const owned = findSameTitle(library, title);
   const alreadyWished = !wish && library.wishlist.find((w) => w.title.trim().toLowerCase() === title.trim().toLowerCase());
+  const multi = !wish && choices.length > 0;
+  const chosen = choices.filter((c) => c.checked).map((c) => c.platform);
+  const platformsError = multi && !chosen.length ? "Marca al menos una plataforma." : null;
+  // Las de la misma ficha ya deseadas (por su número de IGDB o por el título) y en las que ya lo tienes.
+  const wishedOf = (g: CatalogGame) =>
+    library.wishlist.filter((w) => (w.igdbId != null && w.igdbId === g.igdbId) || normalizeTitle(w.title) === normalizeTitle(g.title)).flatMap((w) => (w.platform ? [w.platform] : []));
+  const ownedIn = picked && !wish ? (ownedGame(library, [picked.igdbId], picked.title)?.platforms ?? []) : [];
+  const isOwnedIn = (p: string) => ownedIn.some((o) => o.toLowerCase() === p.toLowerCase());
+
+  function addOther() {
+    const p = other.trim();
+    if (!p) return setOtherError("Elige una plataforma.");
+    if (choices.some((c) => c.platform.toLowerCase() === p.toLowerCase())) return setOtherError(`${p} ya está en la lista.`);
+    if (picked && wishedOf(picked).some((w) => w.toLowerCase() === p.toLowerCase())) return setOtherError(`Ya lo deseas en ${p}.`);
+    setChoices((list) => [...list, { platform: p, checked: true }]);
+    setOther("");
+    setOtherError(null);
+  }
 
   function save(e: React.FormEvent) {
     e.preventDefault();
     setSubmitted(true);
-    if (titleError || targetError || launchError) return;
+    if (titleError || targetError || launchError || platformsError) return;
     const data = {
       title: title.trim(),
       platform: platform.trim() || null,
@@ -58,7 +80,10 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
       ...(linked ? (picked ? { launch: null } : {}) : { launch: launchParsed.ok ? launchParsed.iso : null }),
     };
     if (wish) actions.updateWish(wish.id, data);
-    else {
+    else if (multi) {
+      for (const p of chosen) actions.addWish({ ...data, platform: p });
+      toast(`«${data.title}» añadido a tu lista de deseos en ${platformList(chosen)}`);
+    } else {
       actions.addWish(data);
       toast(`«${data.title}» añadido a tu lista de deseos`);
     }
@@ -92,22 +117,85 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
             onChange={(v) => {
               setTitle(v);
               setPicked(null);
+              setChoices([]);
             }}
             onPick={(g) => {
               setTitle(g.title);
               setPicked(g);
+              if (!wish) {
+                const owned = ownedGame(library, [g.igdbId], g.title)?.platforms ?? [];
+                setChoices(platformChoices(g.platforms, owned, wishedOf(g)));
+              }
             }}
             invalid={submitted && !!titleError}
           />
           {submitted && titleError && <p className="error">{titleError}</p>}
-          {owned && <p className="hint">Ya tienes «{owned.title}» en tu biblioteca; puedes desearlo igualmente para otra plataforma.</p>}
-          {alreadyWished && <p className="hint">Ya está en tu lista de deseos.</p>}
+          {/* Con las casillas, lo que ya tienes va marcado en ellas, y lo que ya deseas no sale: se dice una vez. */}
+          {multi ? (
+            picked &&
+            wishedOf(picked).length > 0 && <p className="hint">Ya lo deseas en {platformList(wishedOf(picked))}; aquí, las demás.</p>
+          ) : (
+            <>
+              {owned && <p className="hint">Ya tienes «{owned.title}» en tu biblioteca; puedes desearlo igualmente para otra plataforma.</p>}
+              {alreadyWished && <p className="hint">Ya está en tu lista de deseos.</p>}
+            </>
+          )}
         </div>
+        {multi && (
+          <fieldset className={`field ${styles.platformSet}`} aria-describedby="wish-platforms-hint">
+            <legend className="label">Plataformas</legend>
+            <p className="hint" id="wish-platforms-hint">
+              En las que ha salido. Se añade un deseo por cada una marcada; luego puedes quitar las que sobren.
+            </p>
+            <div className={styles.platformChecks}>
+              {choices.map((c) => (
+                <label key={c.platform} className="check">
+                  <input
+                    type="checkbox"
+                    checked={c.checked}
+                    onChange={() => setChoices((list) => list.map((x) => (x.platform === c.platform ? { ...x, checked: !x.checked } : x)))}
+                  />
+                  <span>{c.platform}</span>
+                  {isOwnedIn(c.platform) && <small className={styles.storeKind}>ya lo tienes</small>}
+                </label>
+              ))}
+            </div>
+            {submitted && platformsError && <p className="error">{platformsError}</p>}
+            <div className={styles.otherPlatform}>
+              <label htmlFor="wish-platform-other" className="sr-only">
+                Otra plataforma
+              </label>
+              <PlatformField
+                id="wish-platform-other"
+                value={other}
+                onChange={(v) => {
+                  setOther(v);
+                  setOtherError(null);
+                }}
+                emptyLabel="Otra plataforma"
+                allowEmpty
+                disabledOptions={choices.map((c) => c.platform)}
+                invalid={!!otherError}
+                describedBy={otherError ? "wish-platform-other-error" : undefined}
+              />
+              <button type="button" className="btn" onClick={addOther}>
+                Añadir
+              </button>
+            </div>
+            {otherError && (
+              <p className="error" id="wish-platform-other-error">
+                {otherError}
+              </p>
+            )}
+          </fieldset>
+        )}
         <div className={styles.cols}>
-          <div className="field">
-            <label htmlFor="wish-platform">Plataforma deseada</label>
-            <PlatformField id="wish-platform" value={platform} onChange={setPlatform} allowEmpty emptyLabel="Cualquiera" />
-          </div>
+          {!multi && (
+            <div className="field">
+              <label htmlFor="wish-platform">Plataforma deseada</label>
+              <PlatformField id="wish-platform" value={platform} onChange={setPlatform} allowEmpty emptyLabel="Cualquiera" />
+            </div>
+          )}
           <div className="field">
             <label htmlFor="wish-target">Precio objetivo (€)</label>
             <input
