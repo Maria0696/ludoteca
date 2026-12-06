@@ -1,6 +1,7 @@
 "use client";
 
-import { Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import { CalendarDays, Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Tag, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Cover } from "@/components/ui/Cover";
@@ -495,6 +496,10 @@ export function WishlistView() {
               <OfferAlertsBell />
             </span>
           )}
+          {/* En el móvil no hay Lanzamientos en la barra de abajo: se llega desde aquí. */}
+          <Link href="/lanzamientos" className={`btn btn-quiet btn-icon ${styles.toLaunches}`} aria-label="Próximos lanzamientos" title="Próximos lanzamientos">
+            <CalendarDays aria-hidden />
+          </Link>
           <button type="button" className="btn btn-ink" aria-label="Añadir deseo" onClick={() => setDialog({ kind: "new" })}>
             <Plus aria-hidden />
             <span className={styles.addLong}>Añadir deseo</span>

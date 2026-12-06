@@ -57,7 +57,7 @@ test("la barra superior cabe en cualquier ancho de ordenador sin aplastar sus bo
   await loadDemo(page);
   await page.goto("/deseos");
   const header = page.locator("header").first();
-  for (let width = 900; width <= 1440; width += 20) {
+  for (let width = 900; width <= 1760; width += 20) {
     await page.setViewportSize({ width, height: 800 });
     const m = await header.evaluate((el) => ({
       page: document.documentElement.scrollWidth - window.innerWidth,

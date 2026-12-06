@@ -1,4 +1,4 @@
-import { BarChart3, CirclePlay, Heart, House, Library, ListOrdered, Trophy } from "lucide-react";
+import { BarChart3, CalendarDays, CirclePlay, Heart, House, Library, ListOrdered, Trophy } from "lucide-react";
 
 export const NAV = [
   { href: "/", label: "Inicio", short: "Inicio", icon: House },
@@ -6,15 +6,16 @@ export const NAV = [
   { href: "/logros", label: "Logros", short: "Logros", icon: Trophy },
   { href: "/sagas", label: "Sagas", short: "Sagas", icon: ListOrdered },
   { href: "/deseos", label: "Deseos", short: "Deseos", icon: Heart },
+  { href: "/lanzamientos", label: "Lanzamientos", short: "Lanzamientos", icon: CalendarDays },
   { href: "/que-juego", label: "¿A qué juego?", short: "Jugar", icon: CirclePlay },
   { href: "/estadisticas", label: "Estadísticas", short: "Resumen", icon: BarChart3 },
 ] as const;
 
 /**
- * En el móvil, la barra de abajo se queda con cinco: a Sagas se llega desde la Biblioteca, y a Logros desde el
- * Resumen y desde la ficha de cada juego.
+ * En el móvil, la barra de abajo se queda con cinco: a Sagas se llega desde la Biblioteca, a Logros desde el
+ * Resumen y desde la ficha de cada juego, y a Lanzamientos desde Deseos.
  */
-export const BOTTOM_NAV = NAV.filter((item) => item.href !== "/sagas" && item.href !== "/logros");
+export const BOTTOM_NAV = NAV.filter((item) => !["/sagas", "/logros", "/lanzamientos"].includes(item.href));
 
 export function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";

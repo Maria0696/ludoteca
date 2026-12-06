@@ -2,6 +2,7 @@ import "server-only";
 import type { CatalogGame } from "./catalog";
 import type { LaunchInfo } from "./launch";
 import type { GameType } from "./model";
+import { RELEASE_PLATFORMS, RELEASE_WINDOW_DAYS, type UpcomingGame } from "./releases";
 import {
   GENRES_ES,
   type IgdbCollection,
@@ -11,11 +12,13 @@ import {
   SIMPLE_SERIES_FIELDS,
   TYPE_FIELDS,
   type IgdbLaunchGame,
+  type IgdbUpcoming,
   type IgdbVersionParent,
   LAUNCH_FIELDS,
   LAUNCH_FIELDS_OLD,
   baseGameOf,
   launchesFrom,
+  upcomingFrom,
   gameTypeOf,
   guessMoods,
   mapModes,
@@ -284,4 +287,32 @@ export async function steamIdsByIgdbIds(igdbIds: number[]): Promise<Record<numbe
     if (Number.isInteger(appId) && appId > 0 && !(game in out)) out[game] = appId;
   }
   return out;
+}
+
+/**
+ * Lo que sale en los próximos seis meses en estas plataformas (con los nombres de la Ludoteca), según IGDB: lo que
+ * sigue algo de gente antes de salir (sin contenido erótico), y además estos juegos (tus deseos), los siga quien los
+ * siga. De cada uno, cuándo sale en cada una de esas plataformas, si aún no ha salido en ella.
+ */
+export async function upcomingGames(platforms: string[], wishIds: number[], today: string): Promise<UpcomingGame[]> {
+  const ids = [...new Set(platforms.flatMap((p) => RELEASE_PLATFORMS[p] ?? []))];
+  if (!ids.length) return [];
+  const from = Math.floor(Date.parse(`${today}T00:00:00Z`) / 1000);
+  const to = from + RELEASE_WINDOW_DAYS * 86_400;
+  // Juegos, expansiones, rehechos, remasterizados, versiones ampliadas y ports; sin DLC sueltos, lotes ni episodios.
+  const where = `release_dates.date >= ${from} & release_dates.date < ${to} & release_dates.platform = (${ids.join(",")}) & hypes >= 5 & game_type = (2,0,4,8,9,10,11) & themes != (42)`;
+  const ask = (fields: string, query: string) => igdb<IgdbUpcoming[]>("games", `fields name,hypes,game_type,cover.image_id,${fields}; ${query}`);
+  const both = (query: string) => ask(LAUNCH_FIELDS_OLD, query).catch(() => ask(LAUNCH_FIELDS, query));
+  const wanted = [...new Set(wishIds)].slice(0, 200);
+  const [found, wished] = await Promise.all([
+    both(`where ${where}; sort hypes desc; limit 400;`),
+    wanted.length ? both(`where id = (${wanted.join(",")}); limit ${wanted.length};`) : Promise.resolve([]),
+  ]);
+  const shown = new Set(platforms);
+  const seen = new Set<number>();
+  return [...found, ...wished].flatMap((g) => {
+    if (seen.has(g.id)) return [];
+    seen.add(g.id);
+    return upcomingFrom(g, shown, today) ?? [];
+  });
 }
