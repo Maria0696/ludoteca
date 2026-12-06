@@ -33,7 +33,14 @@ const EVERY_MS = 6 * 60 * 60 * 1000;
 
 type UpdateWish = (id: string, patch: Partial<WishItem>) => void;
 type Links = Map<string, { eshop: string | null; steam: number | null; itad: string | null }>;
-export type SyncResult = { linkedEshop: number; linkedSteam: number; pending: number; updated: number; failed: boolean; itadOff?: boolean };
+/**
+ * Lo que ha hecho una pasada. `failed`: las tiendas que no han respondido («el eShop», «Steam», «IsThereAnyDeal»), sin
+ * repetir. `pendingTitles`: los deseos que quedan por elegir en el eShop, por su título.
+ */
+export type SyncResult = { linkedEshop: number; linkedSteam: number; pending: number; pendingTitles: string[]; updated: number; failed: string[]; itadOff?: boolean };
+
+/** Cómo se nombra cada tienda que puede fallar, en el aviso. */
+const STORE_NAME: Record<string, string> = { eshop: "el eShop", steam: "Steam", itad: "IsThereAnyDeal" };
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -58,14 +65,14 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
 }
 
 /** Pide los precios de ahora de estos deseos y apunta los que hayan cambiado. */
-async function refreshPrices(wishes: WishItem[], links: Links, updateWish: UpdateWish): Promise<{ updated: number; failed: boolean; itadOff?: boolean }> {
+async function refreshPrices(wishes: WishItem[], links: Links, updateWish: UpdateWish): Promise<{ updated: number; failed: string[]; itadOff?: boolean }> {
   const linked = wishes.filter((w) => links.get(w.id)?.eshop || links.get(w.id)?.steam || links.get(w.id)?.itad);
   const eshop = [...new Set(linked.flatMap((w) => links.get(w.id)?.eshop ?? []))];
   const steam = [...new Set(linked.flatMap((w) => links.get(w.id)?.steam ?? []))];
   const itad = [...new Set(linked.flatMap((w) => links.get(w.id)?.itad ?? []))];
-  if (!eshop.length && !steam.length && !itad.length) return { updated: 0, failed: false };
+  if (!eshop.length && !steam.length && !itad.length) return { updated: 0, failed: [] };
   const res = await call<StorePrices & { ok: boolean; failed?: string[]; itadOff?: boolean; lows?: Record<string, StoreLow> }>("/api/precios", { eshop, steam, itad });
-  if (!res.ok) return { updated: 0, failed: true };
+  if (!res.ok) return { updated: 0, failed: ["las tiendas"] };
   if (res.lows && Object.keys(res.lows).length) {
     writeJson(LOWS_KEY, { ...readJson<Record<string, StoreLow>>(LOWS_KEY, {}), ...res.lows });
     window.dispatchEvent(new Event(CHANGE_EVENT));
@@ -80,7 +87,7 @@ async function refreshPrices(wishes: WishItem[], links: Links, updateWish: Updat
       updated++;
     }
   }
-  return { updated, failed: Boolean(res.failed?.length), itadOff: Boolean(res.itadOff) };
+  return { updated, failed: (res.failed ?? []).map((s) => STORE_NAME[s] ?? s), itadOff: Boolean(res.itadOff) };
 }
 
 async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean): Promise<SyncResult> {
@@ -91,7 +98,10 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
   const links: Links = new Map(own.map((w) => [w.id, { eshop: w.eshopNsuid ?? null, steam: w.steamAppId ?? null, itad: w.itadId ?? null }]));
   // Cada deseo se intenta enlazar una vez al día (salvo al pulsar «Buscar en las tiendas»).
   const due = (kind: string, w: WishItem) => force || tried[`${kind}:${w.id}`] !== today;
-  const result: SyncResult = { linkedEshop: 0, linkedSteam: 0, pending: 0, updated: 0, failed: false };
+  const result: SyncResult = { linkedEshop: 0, linkedSteam: 0, pending: 0, pendingTitles: [], updated: 0, failed: [] };
+  const fail = (store: string) => {
+    if (!result.failed.includes(store)) result.failed.push(store);
+  };
 
   const steamTodo = own.filter((w) => w.platform === "PC" && w.igdbId != null && w.steamAppId == null && due("steam", w));
   if (steamTodo.length) {
@@ -109,7 +119,7 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
         }
       }
     } catch {
-      result.failed = true;
+      fail("Steam");
     }
   }
 
@@ -118,7 +128,7 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
     try {
       const res = await call<{ ok: boolean; candidates?: SteamCandidate[] }>(`/api/precios/steam/buscar?q=${encodeURIComponent(w.title)}`);
       if (!res.ok) {
-        result.failed = true;
+        fail("Steam");
         continue;
       }
       const pick = pickSteam(w.title, res.candidates ?? []);
@@ -129,7 +139,7 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
       }
       tried[`steamtitulo:${w.id}`] = today;
     } catch {
-      result.failed = true;
+      fail("Steam");
     }
   }
 
@@ -152,9 +162,9 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
           tried[`itad:${w.id}`] = today;
         }
       } else if (res.reason === "no-configurado") result.itadOff = true;
-      else result.failed = true;
+      else fail("IsThereAnyDeal");
     } catch {
-      result.failed = true;
+      fail("IsThereAnyDeal");
     }
   }
 
@@ -162,7 +172,7 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
     try {
       const res = await call<{ ok: boolean; candidates?: EshopCandidate[] }>(`/api/precios/eshop?q=${encodeURIComponent(w.title)}&plataforma=${encodeURIComponent(w.platform!)}`);
       if (!res.ok) {
-        result.failed = true;
+        fail("el eShop");
         continue;
       }
       const pick = pickEshop(w.title, res.candidates ?? []);
@@ -175,22 +185,23 @@ async function run(wishlist: WishItem[], updateWish: UpdateWish, force: boolean)
       else pending.delete(w.id);
       tried[`eshop:${w.id}`] = today;
     } catch {
-      result.failed = true;
+      fail("el eShop");
     }
   }
 
   try {
     const prices = await refreshPrices(own, links, updateWish);
     result.updated = prices.updated;
-    result.failed ||= prices.failed;
+    prices.failed.forEach(fail);
     result.itadOff ||= prices.itadOff;
   } catch {
-    result.failed = true;
+    fail("las tiendas");
   }
 
   const ids = new Set(own.map((w) => w.id));
   const stillPending = [...pending].filter((id) => ids.has(id) && !links.get(id)?.eshop);
   result.pending = stillPending.length;
+  result.pendingTitles = stillPending.map((id) => own.find((w) => w.id === id)!.title);
   writeJson(TRIED_KEY, Object.fromEntries(Object.entries(tried).filter(([key]) => ids.has(key.split(":")[1]))));
   writeJson(PENDING_KEY, stillPending);
   writeJson(LAST_KEY, new Date().toISOString());
