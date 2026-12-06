@@ -1064,9 +1064,8 @@
   }
 }
 
-/* «2 tiendas ocultas», junto al objetivo: abre «Tiendas». */
-.hiddenNote {
-  font-size: var(--size-note);
+/* «Tiendas · 2 ocultas», en el «⋯»: la cuenta, más apagada. */
+.hiddenCount {
   color: var(--faint);
 }
 /* «Tiendas»: una casilla por tienda; la apagada, tachada. */

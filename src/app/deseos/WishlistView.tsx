@@ -45,6 +45,12 @@ const TAB_LABEL: Record<Tab, string> = { venta: "A la venta", proximamente: "Pr�
 /** En las casillas para ir a mirar, el nombre corto de las tiendas largas. */
 const SHORT_STORE: Record<string, string> = { "PlayStation Store": "PS Store" };
 
+/** «2 ocultas»: las tiendas apagadas de un deseo, cada una una vez aunque se guarde con dos nombres («PS Store» y «PlayStation Store»). */
+function hiddenLabel(w: WishItem): string | null {
+  const n = (w.hiddenStores ?? []).filter((h, i, all) => all.findIndex((x) => sameStore(x, h)) === i).length;
+  return n ? `${n} ${n === 1 ? "oculta" : "ocultas"}` : null;
+}
+
 /** Lo que ha hecho «Buscar en las tiendas», en una frase. */
 function syncSummary(r: SyncResult): string {
   const parts = [
@@ -228,13 +234,6 @@ export function WishlistView() {
         <span className={styles.lookText}>mirar</span>
       </a>
     ));
-    // Una tienda oculta cuenta una vez, aunque se guarde con dos nombres («PS Store» y «PlayStation Store»).
-    const hiddenCount = (w.hiddenStores ?? []).filter((h, i, all) => all.findIndex((x) => sameStore(x, h)) === i).length;
-    const hiddenNote = hiddenCount > 0 && (
-      <button type="button" className={`link-btn ${styles.hiddenNote}`} onClick={() => setDialog({ kind: "stores", wish: w })}>
-        {hiddenCount} {hiddenCount === 1 ? "tienda oculta" : "tiendas ocultas"}
-      </button>
-    );
     if (p) {
       const diff = w.targetPrice != null ? p.amount - w.targetPrice : null;
       const best = stores.length > 1 && stores[0].amount < stores[1].amount ? stores[0].store : null;
@@ -317,12 +316,11 @@ export function WishlistView() {
               </span>
             )}
             {/* La fecha de cada precio no va en la tarjeta: está en su registro, en «Editar». */}
-            {hiddenNote}
           </p>
         </div>
       );
     }
-    if (w.targetPrice == null && !always && !lookCells.length && !hiddenNote) return null;
+    if (w.targetPrice == null && !always && !lookCells.length) return null;
     return (
       <div className={styles.priceRow}>
         {w.targetPrice != null && (
@@ -331,7 +329,6 @@ export function WishlistView() {
           </p>
         )}
         {lookCells.length ? <div className={styles.stripLine}>{lookCells}</div> : <span className={styles.priceMeta}>sin precio visto</span>}
-        {hiddenNote && <p className={styles.priceMeta}>{hiddenNote}</p>}
       </div>
     );
   };
@@ -426,9 +423,16 @@ export function WishlistView() {
       )}
       {/* Las tiendas que salen en su tira: apagar las que no quieras, en este juego y plataforma. */}
       {(w.prices.length > 0 || PLATFORM_STORES[w.platform?.trim() ?? ""]) && (
-        <button type="button" className="btn btn-sm btn-quiet" aria-label={`Tiendas de ${name}`} onClick={() => setDialog({ kind: "stores", wish: w })}>
+        <button
+          type="button"
+          className="btn btn-sm btn-quiet"
+          aria-label={`Tiendas de ${name}${hiddenLabel(w) ? ` (${hiddenLabel(w)})` : ""}`}
+          onClick={() => setDialog({ kind: "stores", wish: w })}
+        >
           <Store aria-hidden />
           Tiendas
+          {/* Las ocultas no se ven en la tira: solo aquí se dice cuántas hay. */}
+          {hiddenLabel(w) && <span className={styles.hiddenCount}>· {hiddenLabel(w)}</span>}
         </button>
       )}
       <button type="button" className="btn btn-sm btn-quiet" aria-label={`Editar ${name}`} onClick={() => setDialog({ kind: "edit", wish: w })}>

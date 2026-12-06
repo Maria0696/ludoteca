@@ -321,7 +321,7 @@ test("las tiendas de cada plataforma: las que no tienen precio, para ir a mirar;
   expect(visiblePrices(seen).map((p) => p.store)).toEqual(["Steam", "Steam"]);
 });
 
-test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tira, y un aviso dice cuántas hay ocultas", async ({ page }) => {
+test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tira, y el «⋯» dice cuántas hay ocultas", async ({ page }) => {
   const today = new Date().toISOString().slice(0, 10);
   await withWishes(page, [
     wish({ title: "Absolum", platform: "PC", prices: [price("Steam", 24.99, today), price("Epic Games", 19.99, today)] }),
@@ -349,14 +349,17 @@ test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tir
 
   await expect(pc.locator("[data-store]")).toHaveText([/^Steam/]);
   await expect(pc.locator("[data-look]")).toHaveCount(0);
-  const note = pc.getByRole("button", { name: "2 tiendas ocultas" });
-  await expect(note).toBeVisible();
-  // El aviso abre «Tiendas», y se pueden volver a encender.
-  await note.click();
+  // En la fila no se dice nada; en el «⋯», «Tiendas · 2 ocultas», y desde ahí se vuelven a encender.
+  await expect(pc.getByText(/oculta/).filter({ visible: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Más acciones de Absolum (PC)" }).first().click();
+  const stores = page.getByRole("button", { name: "Tiendas de Absolum (PC) (2 ocultas)" }).filter({ visible: true });
+  await expect(stores).toHaveText(/^Tiendas\s*· 2 ocultas$/);
+  await stores.click();
   await dialog.getByRole("checkbox", { name: /Epic Games/ }).check();
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await expect(pc.locator("[data-store]")).toHaveText([/^Epic Games/, /^Steam/]);
-  await expect(pc.getByRole("button", { name: "1 tienda oculta" })).toBeVisible();
+  await page.getByRole("button", { name: "Más acciones de Absolum (PC)" }).first().click();
+  await expect(page.getByRole("button", { name: "Tiendas de Absolum (PC) (1 oculta)" }).filter({ visible: true })).toHaveText(/^Tiendas\s*· 1 oculta$/);
   // La otra plataforma, sin tocar.
   await expect(rows.filter({ hasText: /^Switch 2/ }).locator("[data-store]")).toHaveText([/^Nintendo eShop/]);
 });
