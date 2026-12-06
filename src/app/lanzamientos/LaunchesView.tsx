@@ -346,7 +346,7 @@ export function LaunchesView() {
                   <>
                     {roughGroups.size ? (
                       [...roughGroups].map(([name, list]) => (
-                        <details key={name} className={styles.rough} open={list.some((r) => r.wish) || undefined}>
+                        <details key={name} className={styles.rough} open>
                           <summary>
                             <span>
                               {name} · <span className="num">{list.length}</span>

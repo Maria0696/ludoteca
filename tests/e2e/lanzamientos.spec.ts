@@ -238,7 +238,7 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
   await expect(calendar.getByRole("heading", { name: "enero 2027" })).toBeVisible();
   await expect(day("7 de enero")).toContainText("Armatus");
 
-  // Sin día, en su pestaña al lado del mes: el año 2026 y el segundo trimestre de 2027 (con tu deseo, abierto y en oro).
+  // Sin día, en su pestaña al lado del mes: el año 2026 y el segundo trimestre de 2027 (abiertos; tu deseo, en oro).
   const tabs = calendar.getByRole("tablist", { name: "Qué ver" });
   const withDay = tabs.getByRole("tab", { name: /^Con día/ });
   const noDay = tabs.getByRole("tab", { name: "Sin día (2)" });
@@ -246,7 +246,10 @@ test("Lanzamientos: el mes de mapa, la agenda del mes, tus deseos en oro, lo que
   await noDay.click();
   const rough = calendar.getByRole("tabpanel", { name: "Sin día (2)" });
   await expect(rough.locator("summary")).toHaveText(["2026 · 1", "Segundo trimestre de 2027 · 1"]);
-  await expect(rough.locator("details").nth(1)).toHaveAttribute("open", "");
+  await expect(rough.locator("details[open]")).toHaveCount(2);
+  // Se pliegan a mano.
+  await rough.locator("summary").first().click();
+  await expect(rough.locator("details").first()).not.toHaveAttribute("open");
   await expect(rough.getByRole("link", { name: "En deseos" })).toBeVisible();
   await expect(rough.getByRole("button", { name: "Añadir God of War Laufey a deseos" })).toHaveCount(0);
   // Con las flechas, de una pestaña a otra; y tocar un día del mes vuelve a la agenda, en ese día.
