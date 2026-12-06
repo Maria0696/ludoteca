@@ -333,6 +333,8 @@ async function fakeStores(
     lows?: Record<string, unknown>;
     /** Como si faltara la clave de IsThereAnyDeal en el servidor. */
     itadOff?: boolean;
+    /** Las tiendas que el servidor dice que no han respondido («eshop», «steam», «itad»). */
+    failed?: string[];
   } = {},
 ) {
   const asked = { eshop: [] as string[], steam: [] as number[], steamSearch: [] as string[], itad: [] as string[], itadLookup: [] as unknown[] };
@@ -352,7 +354,7 @@ async function fakeStores(
     asked.eshop.push(...body.eshop);
     asked.steam.push(...body.steam);
     asked.itad.push(...body.itad);
-    return route.fulfill({ json: { ok: true, eshop, steam: extra.steam ?? {}, itad: extra.itad ?? {}, lows: extra.lows ?? {}, failed: [], itadOff: Boolean(extra.itadOff) } });
+    return route.fulfill({ json: { ok: true, eshop, steam: extra.steam ?? {}, itad: extra.itad ?? {}, lows: extra.lows ?? {}, failed: extra.failed ?? [], itadOff: Boolean(extra.itadOff) } });
   });
   return asked;
 }
@@ -478,6 +480,23 @@ test("si el eShop tiene varias opciones, el deseo queda por elegir y se elige vi
   expect(asked.eshop).toContain("70010000096822");
 });
 
+test("al mirar, el aviso dice qué deseos quedan por elegir en el eShop y qué tienda no ha respondido", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T10:00:00"));
+  await withWishes(page, [wish({ title: "Haunted Paws", platform: "Switch 2" }), wish({ title: "Hades", platform: "PC", steamAppId: 1145360 })]);
+  await fakeStores(
+    page,
+    [
+      { nsuid: "70010000000002", title: "Haunted Paws Deluxe", platform: "Switch 2", amount: 19.99 },
+      { nsuid: "70010000000003", title: "Haunted Paws Bundle", platform: "Switch 2", amount: 29.99 },
+    ],
+    {},
+    { failed: ["steam"] },
+  );
+  await openApp(page, "/deseos");
+  await page.getByRole("button", { name: "Mirar ahora" }).click();
+  await expect(page.getByText("Por elegir en el eShop (en su «⋯»): «Haunted Paws». Steam no ha respondido: se volverá a intentar.")).toBeVisible();
+});
+
 test("«Mirar ahora» enlaza también los de PC con Steam, mira sus precios y dice cuándo se miraron", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-27T10:00:00"));
   await withWishes(page, [wish({ title: "Hades", platform: "PC", igdbId: 113112 })]);
@@ -528,7 +547,7 @@ test("sin la clave de IsThereAnyDeal, al mirar los precios avisa de que Epic, Ub
   await page.getByRole("button", { name: "Mirar ahora" }).click();
   await expect(page.getByText("Epic, Ubisoft y EA no se han mirado: falta la clave de IsThereAnyDeal")).toBeVisible();
   // Steam sí se ha mirado, y nada más falla.
-  await expect(page.getByText("Alguna tienda no ha respondido")).toHaveCount(0);
+  await expect(page.getByText(/no ha respondido/)).toHaveCount(0);
   expect((await storedWishes(page))[0].itadId ?? null).toBeNull();
 });
 

@@ -29,7 +29,9 @@ export async function POST(request: Request) {
     if (!ids.length) return {};
     try {
       return await fetcher();
-    } catch {
+    } catch (e) {
+      // En los registros de Vercel, para saber por qué: si no, el aviso solo dice cuál.
+      console.error(`precios: ${store} no ha respondido.`, (e as Error).message);
       failed.push(store);
       return {};
     }

@@ -50,10 +50,13 @@ function syncSummary(r: SyncResult): string {
     r.linkedEshop && `${r.linkedEshop} ${r.linkedEshop === 1 ? "deseo enlazado" : "deseos enlazados"} con el eShop`,
     r.linkedSteam && `${r.linkedSteam} con Steam`,
     r.updated && `${r.updated} ${r.updated === 1 ? "precio nuevo" : "precios nuevos"}`,
-    r.pending && `${r.pending} por elegir en el eShop`,
   ].filter(Boolean);
+  const list = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} y ${items.at(-1)}` : items[0]);
   const done = parts.length ? `${parts.join(" · ")}.` : "Precios al día.";
-  const said = r.failed ? `${done} Alguna tienda no ha respondido: se volverá a intentar.` : done;
+  // Cuáles quedan por elegir, para encontrarlos: el botón está en el «⋯» de cada uno.
+  const pending = r.pendingTitles.length ? ` Por elegir en el eShop (en su «⋯»): ${list(r.pendingTitles.map((t) => `«${t}»`))}.` : "";
+  const failed = r.failed.length ? ` ${list(r.failed).replace(/^./, (c) => c.toUpperCase())} no ${r.failed.length > 1 ? "han" : "ha"} respondido: se volverá a intentar.` : "";
+  const said = `${done}${pending}${failed}`;
   // Sin la clave de IsThereAnyDeal, Epic, Ubisoft y EA no se miran: que se sepa, en vez de callarlo.
   return r.itadOff ? `${said} Epic, Ubisoft y EA no se han mirado: falta la clave de IsThereAnyDeal (ITAD_API_KEY) en Vercel.` : said;
 }
