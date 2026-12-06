@@ -13,12 +13,12 @@ import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceChec
 import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel, visiblePrices } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { PLATFORM_STORES, sameStore, storeLink, storeWhere, storesToLook } from "@/lib/store-links";
-import { groupWishes } from "@/lib/wish-groups";
+import { groupWishes, platformList } from "@/lib/wish-groups";
 import { findSameTitle } from "@/lib/filters";
 import { EshopChooser, SteamChooser } from "@/components/ui/StoreChooser";
 import { OfferAlertsBell, OfferAlertsRow } from "./OfferAlertsBell";
 import { AddPlatformDialog, ConvertDialog, PriceDialog, PriceHistoryDialog, StoresDialog, WishEditor } from "./WishDialogs";
-import { CompletePlatforms } from "./CompletePlatforms";
+import { MissingDialog, missingLabel, useMissingPlatforms } from "./CompletePlatforms";
 import styles from "./wishlist.module.css";
 
 type Sort = "prioridad" | "anadido" | "titulo" | "objetivo" | "descuento";
@@ -92,6 +92,9 @@ export function WishlistView() {
   const [syncing, setSyncing] = useState(false);
   // En el móvil, el menú de «⋯» abierto, por su id: el de una plataforma (Precio, Editar, Quitar) o el del juego.
   const [more, setMore] = useState<string | null>(null);
+  // Las plataformas en las que salió cada juego y aún no deseas: una etiqueta junto a su título, que abre su cuadro.
+  const missing = useMissingPlatforms();
+  const [missingOf, setMissingOf] = useState<number | null>(null);
   // El menú de «⋯» se cierra con Escape (y vuelve a «⋯») o tocando fuera de él.
   useEffect(() => {
     if (!more) return;
@@ -582,7 +585,6 @@ export function WishlistView() {
         </div>
       ) : (
         <>
-          <CompletePlatforms />
           <div className={styles.toolbar}>
             <label className={styles.search}>
               <Search aria-hidden />
@@ -668,6 +670,8 @@ export function WishlistView() {
                 const since = group.flatMap((w) => daysSinceLaunch(w.launch, today) ?? []);
                 const fresh = since.length ? Math.min(...since) : null;
                 const owned = ownedOf(group, title);
+                const igdbId = group.find((w) => w.igdbId != null)?.igdbId ?? null;
+                const proposed = igdbId != null ? missingLabel(missing.byIgdb.get(igdbId)) : null;
                 const ownedIn = owned?.platforms.length
                   ? owned.platforms.length > 1
                     ? `${owned.platforms.slice(0, -1).join(", ")} y ${owned.platforms.at(-1)}`
@@ -717,6 +721,17 @@ export function WishlistView() {
                             {ownedIn ? `Lo tienes en ${ownedIn}` : "Lo tienes en tu biblioteca"}
                             <span aria-hidden>↗</span>
                           </Link>
+                        )}
+                        {/* Le faltan plataformas en las que ha salido (según IGDB): «+ PS5, PS4», para añadirlas. */}
+                        {proposed && (
+                          <button
+                            type="button"
+                            className={styles.missing}
+                            aria-label={`Añadir plataformas a ${title}: ${platformList(proposed)}`}
+                            onClick={() => setMissingOf(igdbId!)}
+                          >
+                            + {proposed.join(", ")}
+                          </button>
                         )}
                         {shared && (
                           <span className={styles.priority}>
@@ -775,6 +790,16 @@ export function WishlistView() {
       {dialog?.kind === "convert" && <ConvertDialog wish={dialog.wish} onClose={() => setDialog(null)} />}
       {dialog?.kind === "platform" && <AddPlatformDialog wishId={dialog.wish.id} onClose={() => setDialog(null)} />}
       {dialog?.kind === "stores" && <StoresDialog wishId={dialog.wish.id} onClose={() => setDialog(null)} />}
+      {missingOf != null && missing.byIgdb.get(missingOf) && (
+        <MissingDialog
+          missing={missing.byIgdb.get(missingOf)!}
+          onClose={() => setMissingOf(null)}
+          onSave={(add) => {
+            missing.save(missing.byIgdb.get(missingOf)!, add);
+            setMissingOf(null);
+          }}
+        />
+      )}
 
       <Dialog
         open={sheet}
