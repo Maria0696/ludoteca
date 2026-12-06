@@ -176,7 +176,21 @@
   color: var(--gold);
 }
 .titleLine .moreBtn {
+  position: relative;
   color: var(--muted);
+}
+/* En el «⋯» del juego, un punto de oro si ha salido en plataformas que aún no deseas; dentro, cuántas. */
+.moreDot {
+  /* Pegado a la esquina de los tres puntos, mida lo que mida el botón (en el móvil es más grande). */
+  position: absolute;
+  top: calc(50% - 12px);
+  left: calc(50% + 6px);
+  width: 8px;
+  height: 8px;
+  background: var(--gold);
+}
+.missingCount {
+  color: var(--gold);
 }
 /*
  * El menú del «⋯» del juego («+ Otra plataforma»). En el ordenador flota bajo «⋯», sin estirar la tarjeta: absoluto
@@ -1106,9 +1120,7 @@
 }
 
 /* «Lo tienes en Switch ↗», pegado al título (lo de la derecha, a la derecha): en cian, como lo que ya es tuyo. */
-.title:has(+ .owned),
-.title:has(+ .missing),
-.owned:has(+ .missing) {
+.title:has(+ .owned) {
   margin-right: 0;
 }
 .owned {
@@ -1127,28 +1139,6 @@
 }
 .owned:hover {
   background: #3ff2ff1f;
-}
-/* «+ PS5, PS4»: plataformas en las que ha salido y aún no deseas. Discontinua y en oro, como lo que se puede añadir. */
-.missing {
-  margin-right: auto;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  outline: 2px dashed var(--gold);
-  outline-offset: -2px;
-  color: var(--gold);
-  font-family: var(--font-term);
-  font-size: var(--size-meta);
-  line-height: 1.4;
-  cursor: pointer;
-}
-.missing:hover {
-  background: #ffd76a1a;
-}
-.missing:focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 2px;
 }
 .owned:focus-visible {
   outline: 3px solid var(--gold);

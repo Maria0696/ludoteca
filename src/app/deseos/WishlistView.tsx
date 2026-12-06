@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Ellipsis, History, ListChecks, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Store, Tag, Trash2 } from "lucide-react";
+import { CalendarDays, Ellipsis, History, ListChecks, ListPlus, PackageCheck, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Store, Tag, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -722,17 +722,6 @@ export function WishlistView() {
                             <span aria-hidden>↗</span>
                           </Link>
                         )}
-                        {/* Le faltan plataformas en las que ha salido (según IGDB): «+ PS5, PS4», para añadirlas. */}
-                        {proposed && (
-                          <button
-                            type="button"
-                            className={styles.missing}
-                            aria-label={`Añadir plataformas a ${title}: ${platformList(proposed)}`}
-                            onClick={() => setMissingOf(igdbId!)}
-                          >
-                            + {proposed.join(", ")}
-                          </button>
-                        )}
                         {shared && (
                           <span className={styles.priority}>
                             prioridad{" "}
@@ -745,16 +734,30 @@ export function WishlistView() {
                         <button
                           type="button"
                           className={`btn btn-sm btn-quiet btn-icon ${styles.moreBtn}`}
-                          aria-label={`Opciones de «${title}»`}
+                          aria-label={`Opciones de «${title}»${proposed ? ` (${proposed.length} ${proposed.length === 1 ? "plataforma" : "plataformas"} por añadir)` : ""}`}
                           aria-expanded={more === gameMenu}
                           aria-controls={gameMenu}
                           onClick={() => setMore((open) => (open === gameMenu ? null : gameMenu))}
                         >
                           <Ellipsis aria-hidden />
+                          {/* Ha salido en otras plataformas que aún no deseas: un punto de oro, y dentro, «Otras plataformas». */}
+                          {proposed && <span className={styles.moreDot} aria-hidden />}
                         </button>
                       </div>
                       {/* El menú del «⋯» del juego: en el ordenador flota bajo «⋯»; en el móvil, bajo el título, empuja lo de debajo. */}
                       <div id={gameMenu} className={more === gameMenu ? `${styles.addRow} ${styles.secondaryOpen}` : styles.addRow} onClick={closeOnChoice}>
+                        {proposed && (
+                          <button
+                            type="button"
+                            className={`btn btn-sm btn-quiet ${styles.addPlatform}`}
+                            aria-label={`Otras plataformas de «${title}»: ${platformList(proposed)}`}
+                            onClick={() => setMissingOf(igdbId!)}
+                          >
+                            <ListPlus aria-hidden />
+                            Otras plataformas
+                            <span className={styles.missingCount}>· {proposed.length}</span>
+                          </button>
+                        )}
                         {platformButton(group[0], title)}
                       </div>
                       {several ? (
