@@ -1,5 +1,5 @@
 import "server-only";
-import type { CatalogGame } from "./catalog";
+import type { CatalogGame, GameSheet } from "./catalog";
 import type { LaunchInfo } from "./launch";
 import type { GameType } from "./model";
 import { RELEASE_PLATFORMS, RELEASE_WINDOW_DAYS, type UpcomingGame } from "./releases";
@@ -153,6 +153,31 @@ export async function fetchCatalogGames(query: (fields: string) => string, optio
       ageRating: pegiRating(g.age_ratings),
     };
   });
+}
+
+type IgdbExtras = { url?: string; videos?: { video_id?: string; name?: string }[]; screenshots?: { image_id: string }[] };
+
+/**
+ * La ficha de un juego para Lanzamientos: lo del catálogo, más hasta seis capturas, el tráiler (el que se llame así o,
+ * si no, el primer vídeo) y su página en IGDB. Si IGDB no tiene ese juego, null.
+ */
+export async function gameSheet(id: number): Promise<GameSheet | null> {
+  const [games, extras] = await Promise.all([
+    fetchCatalogGames((fields) => `fields ${fields}; where id = ${id}; limit 1;`),
+    igdb<IgdbExtras[]>("games", `fields url,videos.video_id,videos.name,screenshots.image_id; where id = ${id}; limit 1;`).catch(() => []),
+  ]);
+  const game = games[0];
+  if (!game) return null;
+  const extra = extras[0] ?? {};
+  const videos = (extra.videos ?? []).filter((v) => v.video_id);
+  const trailer = videos.find((v) => /trailer|tráiler/i.test(v.name ?? "")) ?? videos[0];
+  const image = (size: string, imageId: string) => `https://images.igdb.com/igdb/image/upload/${size}/${imageId}.jpg`;
+  return {
+    ...game,
+    screenshots: (extra.screenshots ?? []).slice(0, 6).map((s) => ({ small: image("t_screenshot_med", s.image_id), big: image("t_1080p", s.image_id) })),
+    trailerUrl: trailer ? `https://www.youtube.com/watch?v=${encodeURIComponent(trailer.video_id!)}` : null,
+    igdbUrl: extra.url?.startsWith("https://www.igdb.com/") ? extra.url : null,
+  };
 }
 
 /** Las plataformas de IGDB con los nombres de la Ludoteca, sin repetir. */

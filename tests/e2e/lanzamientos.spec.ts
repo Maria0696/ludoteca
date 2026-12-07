@@ -303,6 +303,103 @@ test("Lanzamientos: si IGDB no responde, lo dice", async ({ page }) => {
   await expect(page.getByText("No se pudo consultar el catálogo.")).toBeVisible();
 });
 
+const sheet = {
+  igdbId: 1,
+  title: "Attack on Titan 3",
+  year: null,
+  coverUrl: null,
+  backdropUrl: "https://images.igdb.com/igdb/image/upload/t_1080p/arte.jpg",
+  genres: ["Acción", "Hack and slash"],
+  platforms: ["PC", "PS5", "Switch 2"],
+  modes: ["solo", "coop_online"],
+  moods: [],
+  lengthHours: null,
+  criticRating: null,
+  summary: "The final chapter of the trilogy.",
+  developer: "Studio Ferro",
+  franchise: null,
+  saga: null,
+  gameType: "juego",
+  baseGame: null,
+  releaseDate: "2026-12-07",
+  ageRating: "PEGI 18",
+  screenshots: [1, 2, 3].map((n) => ({
+    small: `https://images.igdb.com/igdb/image/upload/t_screenshot_med/c${n}.jpg`,
+    big: `https://images.igdb.com/igdb/image/upload/t_1080p/c${n}.jpg`,
+  })),
+  trailerUrl: "https://www.youtube.com/watch?v=abc123",
+  igdbUrl: "https://www.igdb.com/games/attack-on-titan-3",
+};
+
+test("Lanzamientos: al tocar un juego se abre su ficha de IGDB, y desde ella se añade a deseos", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
+  await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: upcoming } }));
+  await page.route(/images\.igdb\.com/,(route) => route.fulfill({ status: 404, body: "" }));
+  const asked: string[] = [];
+  let release!: () => void;
+  const answered = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/catalogo/ficha?*", async (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("id")!);
+    await answered;
+    return route.fulfill({ json: { ok: true, game: sheet } });
+  });
+  await withLibrary(page, [], ["PC", "PS5", "Switch 2"]);
+  await page.goto("/lanzamientos");
+
+  // Sale dos días (PC y PS5 el 7, Switch 2 el 10): la ficha es la misma.
+  await page.locator('[data-day="2026-12-07"]').getByRole("button", { name: "Attack on Titan 3", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Attack on Titan 3" });
+  await expect(dialog).toBeVisible();
+  // Lo que ya se sabe, al momento; lo de IGDB, al llegar.
+  const dates = dialog.getByRole("list", { name: "Cuándo sale" }).getByRole("listitem");
+  await expect(dates).toHaveText(["PS5 · 7 dic 2026", "Switch 2 · 10 dic 2026", "PC · 7 dic 2026"]);
+  await expect(dialog.getByRole("status")).toHaveText("Mirando la ficha en IGDB…");
+  release();
+  await expect(dialog.getByText("Studio Ferro")).toBeVisible();
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await expect(dialog.getByRole("list", { name: "Géneros" }).getByRole("listitem")).toHaveText(["Acción", "Hack and slash"]);
+  await expect(dialog.getByText("Un jugador, Cooperativo en línea")).toBeVisible();
+  await expect(dialog.getByText("PEGI 18")).toBeVisible();
+  await expect(dialog.getByText("lo siguen 17 personas")).toBeVisible();
+  await expect(dialog.getByText("The final chapter of the trilogy.")).toBeVisible();
+  await expect(dialog.getByText("Resumen de IGDB, en inglés.")).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Capturas" }).getByRole("link")).toHaveCount(3);
+  await expect(dialog.getByRole("link", { name: "Captura 2 de 3, en grande" })).toHaveAttribute("href", sheet.screenshots[1].big);
+  await expect(dialog.getByRole("link", { name: "Tráiler" })).toHaveAttribute("href", sheet.trailerUrl);
+  await expect(dialog.getByRole("link", { name: "IGDB" })).toHaveAttribute("href", sheet.igdbUrl);
+  await expect(dialog.getByRole("link", { name: "Tráiler" })).toHaveAttribute("target", "_blank");
+
+  // «+ Deseo» desde la ficha: lo añade en tus plataformas, y la ficha lo dice.
+  await dialog.getByRole("button", { name: "Deseo" }).click();
+  await expect(page.getByText("«Attack on Titan 3» añadido a tu lista de deseos en PS5, Switch 2 y PC")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "En deseos" })).toBeVisible();
+  await expect.poll(async () => (await savedWishes(page)).map((w) => w.platform).sort()).toEqual(["PC", "PS5", "Switch 2"]);
+
+  // Se cierra con Escape; volver a abrirla no la pide otra vez. La carátula también la abre.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.locator('[data-day="2026-12-10"] button[tabindex="-1"]').click();
+  await expect(dialog.getByText("Studio Ferro")).toBeVisible();
+  expect(asked).toEqual(["1"]);
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("Lanzamientos: si la ficha no llega, se ve lo que ya se sabe y el aviso", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
+  await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: upcoming } }));
+  await page.route("**/api/catalogo/ficha?*", (route) =>
+    route.fulfill({ status: 502, json: { ok: false, reason: "error", message: "No se pudo consultar el catálogo." } }),
+  );
+  await withLibrary(page, [], ["PS5"]);
+  await page.goto("/lanzamientos");
+  await page.getByRole("button", { name: "Silver Palace", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Silver Palace" });
+  await expect(dialog.getByText("No se pudo consultar el catálogo.")).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Cuándo sale" })).toHaveText("PS5 · 14 dic 2026");
+  await expect(dialog.getByRole("button", { name: "Deseo" })).toBeVisible();
+});
+
 test("Lanzamientos, en el menú de arriba", async ({ page }) => {
   await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: [] } }));
   await withLibrary(page, [], ["PC"]);
