@@ -43,6 +43,8 @@ export interface GameSheet extends CatalogGame {
   /** El tráiler en YouTube, si IGDB lo tiene. */
   trailerUrl: string | null;
   igdbUrl: string | null;
+  /** La descripción en español de su página de Steam, si está allí: mejor que el resumen de IGDB, en inglés. */
+  steamSummary: string | null;
 }
 
 /** Respuesta de /api/catalogo/ficha. */

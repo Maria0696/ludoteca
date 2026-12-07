@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { gamesFromReleaseRows, upcomingFrom } from "../../src/lib/igdb-maps";
 import { type WishItem, createCopy, createGame } from "../../src/lib/model";
+import { parseSteamSummary } from "../../src/lib/store-prices";
 import { type UpcomingGame, byDay, monthCells, monthsOf, releasesOf, wishFor, yourPlatforms } from "../../src/lib/releases";
 
 /* Lanzamientos: lo que sale en los próximos meses en tus plataformas, con el mes de mapa y la agenda al lado. */
@@ -329,7 +330,37 @@ const sheet = {
   })),
   trailerUrl: "https://www.youtube.com/watch?v=abc123",
   igdbUrl: "https://www.igdb.com/games/attack-on-titan-3",
+  steamSummary: null,
 };
+
+test("la descripción de Steam, en texto: sin etiquetas ni entidades; si no la hay, null", () => {
+  const json = {
+    "2916700": { success: true, data: { short_description: "Vive la historia&nbsp;de principio a fin.<br>La acción del &quot;EMT&quot; &amp; m&#225;s, <b>mejor</b>." } },
+    "10": { success: false },
+    "20": { success: true, data: { short_description: "  " } },
+  };
+  expect(parseSteamSummary(json, 2916700)).toBe('Vive la historia de principio a fin. La acción del "EMT" & más, mejor.');
+  expect(parseSteamSummary(json, 10)).toBeNull();
+  expect(parseSteamSummary(json, 20)).toBeNull();
+  expect(parseSteamSummary(json, 30)).toBeNull();
+  expect(parseSteamSummary(null, 30)).toBeNull();
+});
+
+test("Lanzamientos: si el juego está en Steam, la ficha trae su descripción en español en vez del resumen en inglés", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
+  await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: upcoming } }));
+  await page.route(/images\.igdb\.com/,(route) => route.fulfill({ status: 404, body: "" }));
+  const spanish = "Vive la historia de principio a fin en la obra cumbre de los juegos de Attack on Titan.";
+  await page.route("**/api/catalogo/ficha?*", (route) => route.fulfill({ json: { ok: true, game: { ...sheet, steamSummary: spanish } } }));
+  await withLibrary(page, [], ["PC"]);
+  await page.goto("/lanzamientos");
+  await page.getByRole("button", { name: "Attack on Titan 3", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Attack on Titan 3" });
+  await expect(dialog.getByText(spanish)).toBeVisible();
+  await expect(dialog.getByText("Descripción de Steam.")).toBeVisible();
+  await expect(dialog.getByText("The final chapter of the trilogy.")).toHaveCount(0);
+  await expect(dialog.getByText("Resumen de IGDB, en inglés.")).toHaveCount(0);
+});
 
 test("Lanzamientos: al tocar un juego se abre su ficha de IGDB, y desde ella se añade a deseos", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));

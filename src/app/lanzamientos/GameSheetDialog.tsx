@@ -148,11 +148,19 @@ export function GameSheetDialog({
               ))}
             </dl>
           )}
-          {game.summary && (
+          {/* En español, de su página de Steam si está allí; si no, el resumen de IGDB, en inglés. */}
+          {game.steamSummary ? (
             <div className={styles.cardSummary}>
-              <p lang="en">{game.summary}</p>
-              <p className={styles.cardNote}>Resumen de IGDB, en inglés.</p>
+              <p>{game.steamSummary}</p>
+              <p className={styles.cardNote}>Descripción de Steam.</p>
             </div>
+          ) : (
+            game.summary && (
+              <div className={styles.cardSummary}>
+                <p lang="en">{game.summary}</p>
+                <p className={styles.cardNote}>Resumen de IGDB, en inglés.</p>
+              </div>
+            )
           )}
           {game.screenshots.length > 0 && (
             <ul className={styles.cardShots} aria-label="Capturas">
