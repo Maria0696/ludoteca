@@ -641,8 +641,10 @@
     gap: 0 14px;
     align-items: center;
   }
-  .cover {
+  .coverBox {
     grid-area: cover;
+  }
+  .cover {
     width: 56px;
   }
   .body {
@@ -1119,28 +1121,44 @@
   font-size: var(--size-note);
 }
 
-/* «Lo tienes en Switch ↗», pegado al título (lo de la derecha, a la derecha): en cian, como lo que ya es tuyo. */
-.title:has(+ .owned) {
-  margin-right: 0;
+/* «✓ Switch»: ya lo tienes en otra plataforma. Una franja cian al pie de la carátula, que lleva a su ficha. */
+.coverBox {
+  position: relative;
+  align-self: start;
 }
-.owned {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: auto;
-  padding: 0 8px;
-  box-shadow: inset 0 0 0 2px var(--st-completado);
-  color: var(--st-completado);
+.ownedBadge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  justify-items: center;
+  padding: 2px 1px;
+  background: var(--st-completado);
+  color: #001b1e;
   font-family: var(--font-term);
-  font-size: var(--size-meta);
-  line-height: 1.4;
+  font-size: 15px;
+  line-height: 1;
   text-decoration: none;
+}
+/* La ✓, en una pestañita sobre la franja: así cada plataforma tiene todo el ancho. */
+.ownedCheck {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  padding: 1px 4px 0;
+  background: var(--st-completado);
+  font-size: 13px;
+}
+.ownedPlatform {
+  max-width: 100%;
+  overflow: hidden;
   white-space: nowrap;
 }
-.owned:hover {
-  background: #3ff2ff1f;
+.ownedBadge:hover {
+  background: #8ff7ff;
 }
-.owned:focus-visible {
+.ownedBadge:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
 }

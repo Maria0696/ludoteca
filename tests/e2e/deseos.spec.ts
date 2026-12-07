@@ -364,7 +364,7 @@ test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tir
   await expect(rows.filter({ hasText: /^Switch 2/ }).locator("[data-store]")).toHaveText([/^Nintendo eShop/]);
 });
 
-test("si ya tienes el juego en otra plataforma, la tarjeta lo dice junto al título y lleva a su ficha", async ({ page }) => {
+test("si ya tienes el juego en otra plataforma, su carátula lo dice (una franja con ✓ y sus plataformas) y lleva a su ficha", async ({ page }) => {
   // Por IGDB, aunque el título se escriba distinto; y, sin IGDB, por el título.
   const hades = { ...createGame({ title: "Hades" }), igdbId: 113112 };
   const celeste = createGame({ title: "Celeste" });
@@ -381,6 +381,8 @@ test("si ya tienes el juego en otra plataforma, la tarjeta lo dice junto al tít
   await openApp(page, "/deseos");
   const tag = cards(page).filter({ hasText: "Hades (2018)" }).getByRole("link", { name: "Lo tienes en PS4 y Switch" });
   await expect(tag).toHaveAttribute("href", `/juego/${hades.id}`);
+  // Una plataforma por línea (la carátula es estrecha).
+  await expect(tag.locator("span")).toHaveText(["✓", "PS4", "Switch"]);
   await expect(cards(page).filter({ hasText: "Celeste" }).getByRole("link", { name: "Lo tienes en PC" })).toBeVisible();
   // El que no tienes, sin etiqueta.
   await expect(cards(page).filter({ hasText: "Tunic" }).getByRole("link", { name: /^Lo tienes/ })).toHaveCount(0);

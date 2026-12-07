@@ -708,20 +708,34 @@ export function WishlistView() {
                 });
                 return (
                   <li key={group[0].id} className={styles.item}>
-                    <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
+                    <div className={styles.coverBox}>
+                      <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
+                      {/* Ya lo tienes en otra plataforma: una franja cian en la carátula, que lleva a su ficha. */}
+                      {owned && (
+                        <Link
+                          href={`/juego/${owned.game.id}`}
+                          className={styles.ownedBadge}
+                          aria-label={ownedIn ? `Lo tienes en ${ownedIn}` : "Lo tienes en tu biblioteca"}
+                          title={ownedIn ? `Lo tienes en ${ownedIn}` : "Lo tienes en tu biblioteca"}
+                        >
+                          <span className={styles.ownedCheck} aria-hidden>
+                            ✓
+                          </span>
+                          {/* Una plataforma por línea, sin partir: la carátula es estrecha. */}
+                          {(owned.platforms.length ? owned.platforms : ["tuyo"]).map((p) => (
+                            <span key={p} className={styles.ownedPlatform}>
+                              {p}
+                            </span>
+                          ))}
+                        </Link>
+                      )}
+                    </div>
                     <div className={styles.body}>
                       <div className={styles.titleLine}>
                         <strong className={styles.title}>
                           {title}
                           {fresh != null && <span className={styles.outBadge}>{fresh === 0 ? "¡Sale hoy!" : "¡Ya ha salido!"}</span>}
                         </strong>
-                        {/* Ya lo tienes en otra plataforma: lo dice y lleva a su ficha. */}
-                        {owned && (
-                          <Link href={`/juego/${owned.game.id}`} className={styles.owned}>
-                            {ownedIn ? `Lo tienes en ${ownedIn}` : "Lo tienes en tu biblioteca"}
-                            <span aria-hidden>↗</span>
-                          </Link>
-                        )}
                         {shared && (
                           <span className={styles.priority}>
                             prioridad{" "}
