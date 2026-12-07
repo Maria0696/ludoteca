@@ -393,7 +393,7 @@ test("Lanzamientos: al tocar un juego se abre su ficha de IGDB, y desde ella se 
   await expect(dialog.getByText("PEGI 18")).toBeVisible();
   await expect(dialog.getByText("lo siguen 17 personas")).toBeVisible();
   await expect(dialog.getByText("The final chapter of the trilogy.")).toBeVisible();
-  await expect(dialog.getByText("Resumen de IGDB, en inglés.")).toBeVisible();
+  await expect(dialog.getByText("Resumen de IGDB, en inglés.")).toHaveCount(0);
   await expect(dialog.getByRole("list", { name: "Capturas" }).getByRole("link")).toHaveCount(3);
   await expect(dialog.getByRole("link", { name: "Captura 2 de 3, en grande" })).toHaveAttribute("href", sheet.screenshots[1].big);
   await expect(dialog.getByRole("link", { name: "Tráiler" })).toHaveAttribute("href", sheet.trailerUrl);
