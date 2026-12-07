@@ -150,10 +150,7 @@ export function GameSheetDialog({
           )}
           {/* En español, de su página de Steam si está allí; si no, el resumen de IGDB, en inglés. */}
           {game.steamSummary ? (
-            <div className={styles.cardSummary}>
-              <p>{game.steamSummary}</p>
-              <p className={styles.cardNote}>Descripción de Steam.</p>
-            </div>
+            <p>{game.steamSummary}</p>
           ) : (
             game.summary && (
               <div className={styles.cardSummary}>
