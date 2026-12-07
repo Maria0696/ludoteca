@@ -6,7 +6,7 @@ import { ESHOP_SYSTEMS, type EshopCandidate, ITAD_PRICE_SHOPS, LOW_SHOPS, type Q
  * Consultas a las tiendas, desde el servidor (el navegador no puede preguntarles directamente). Todo en euros y en
  * España:
  * - eShop de Nintendo: el catálogo de Nintendo Europa y su precio por código (no son oficiales: los usa la comunidad).
- * - Steam: el precio de cada juego en su tienda.
+ * - Steam: el precio de cada juego en su tienda (y su descripción en español, para la ficha de Lanzamientos).
  * - Epic Games y Ubisoft, que no dejan preguntar sus precios: a través de IsThereAnyDeal (api.isthereanydeal.com), con
  *   la clave ITAD_API_KEY. Sus condiciones permiten el uso personal y piden no cambiar los precios.
  * Solo IsThereAnyDeal necesita clave.
@@ -214,6 +214,27 @@ export async function fetchSteamPrices(appIds: number[]): Promise<Record<string,
     Object.assign(out, parseSteamPrices(await getJson(`${STEAM_PRICE}?appids=${part.join(",")}&cc=es&filters=price_overview`)));
   }
   return out;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
+
+/** La descripción corta de un juego en Steam, en texto (sin etiquetas ni entidades de HTML); si no la tiene, null. */
+export function parseSteamSummary(json: unknown, appId: number): string | null {
+  const entry = (json as Record<string, { success?: boolean; data?: { short_description?: string } }> | null)?.[String(appId)];
+  const html = entry?.success ? entry.data?.short_description : undefined;
+  if (!html) return null;
+  const text = html
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#\d+|[a-z]+);/gi, (all, name: string) => (name.startsWith("#") ? String.fromCodePoint(Number(name.slice(1))) : (ENTITIES[name.toLowerCase()] ?? all)))
+    .replace(/\s+/g, " ")
+    .trim();
+  return text ? text.slice(0, 2000) : null;
+}
+
+/** La descripción corta en español de un juego de Steam, por su número. */
+export async function fetchSteamSummary(appId: number): Promise<string | null> {
+  return parseSteamSummary(await getJson(`${STEAM_PRICE}?appids=${appId}&l=spanish&cc=es&filters=basic`), appId);
 }
 
 const ITAD = "https://api.isthereanydeal.com";

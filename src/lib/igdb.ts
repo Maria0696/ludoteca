@@ -3,6 +3,7 @@ import type { CatalogGame, GameSheet } from "./catalog";
 import type { LaunchInfo } from "./launch";
 import type { GameType } from "./model";
 import { RELEASE_PLATFORMS, RELEASE_WINDOW_DAYS, type UpcomingGame } from "./releases";
+import { fetchSteamSummary } from "./store-prices";
 import {
   GENRES_ES,
   type IgdbCollection,
@@ -155,28 +156,44 @@ export async function fetchCatalogGames(query: (fields: string) => string, optio
   });
 }
 
-type IgdbExtras = { url?: string; videos?: { video_id?: string; name?: string }[]; screenshots?: { image_id: string }[] };
+type IgdbExtras = {
+  url?: string;
+  videos?: { video_id?: string; name?: string }[];
+  screenshots?: { image_id: string }[];
+  external_games?: { uid?: string; external_game_source?: number }[];
+};
+
+/** Su número de Steam (la tienda 1 de IGDB), si lo tiene. */
+const steamIdOf = (extra: IgdbExtras) => {
+  const appId = Number(extra.external_games?.find((e) => e.external_game_source === 1)?.uid);
+  return Number.isInteger(appId) && appId > 0 ? appId : null;
+};
 
 /**
  * La ficha de un juego para Lanzamientos: lo del catálogo, más hasta seis capturas, el tráiler (el que se llame así o,
- * si no, el primer vídeo) y su página en IGDB. Si IGDB no tiene ese juego, null.
+ * si no, el primer vídeo), su página en IGDB y, si está en Steam, su descripción en español de allí. Si IGDB no tiene
+ * ese juego, null.
  */
 export async function gameSheet(id: number): Promise<GameSheet | null> {
   const [games, extras] = await Promise.all([
     fetchCatalogGames((fields) => `fields ${fields}; where id = ${id}; limit 1;`),
-    igdb<IgdbExtras[]>("games", `fields url,videos.video_id,videos.name,screenshots.image_id; where id = ${id}; limit 1;`).catch(() => []),
+    igdb<IgdbExtras[]>("games", `fields url,videos.video_id,videos.name,screenshots.image_id,external_games.uid,external_games.external_game_source; where id = ${id}; limit 1;`).catch(() => []),
   ]);
   const game = games[0];
   if (!game) return null;
   const extra = extras[0] ?? {};
   const videos = (extra.videos ?? []).filter((v) => v.video_id);
   const trailer = videos.find((v) => /trailer|tráiler/i.test(v.name ?? "")) ?? videos[0];
+  const appId = steamIdOf(extra);
+  // Sin Steam, o si no responde, se queda el resumen de IGDB.
+  const steamSummary = appId ? await fetchSteamSummary(appId).catch(() => null) : null;
   const image = (size: string, imageId: string) => `https://images.igdb.com/igdb/image/upload/${size}/${imageId}.jpg`;
   return {
     ...game,
     screenshots: (extra.screenshots ?? []).slice(0, 6).map((s) => ({ small: image("t_screenshot_med", s.image_id), big: image("t_1080p", s.image_id) })),
     trailerUrl: trailer ? `https://www.youtube.com/watch?v=${encodeURIComponent(trailer.video_id!)}` : null,
     igdbUrl: extra.url?.startsWith("https://www.igdb.com/") ? extra.url : null,
+    steamSummary,
   };
 }
 
