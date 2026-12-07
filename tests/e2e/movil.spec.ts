@@ -379,13 +379,36 @@ test("en el móvil, la barra del cambio en grupo queda encima de la barra inferi
   await expectCarcasaText(bar);
 });
 
-test("en el móvil, Sagas se abre desde la Biblioteca y la barra de abajo sigue con cinco", async ({ page }) => {
+test("en el móvil, Sagas se abre desde la Biblioteca y la barra de abajo tiene seis", async ({ page }) => {
   await loadDemo(page);
   const bottom = page.getByRole("navigation", { name: "Principal" }).last();
-  await expect(bottom.getByRole("link")).toHaveCount(5);
+  await expect(bottom.getByRole("link")).toHaveCount(6);
   await page.getByRole("link", { name: "Sagas" }).click();
   await expect(page).toHaveURL(/\/sagas$/);
   await expect(page.getByRole("heading", { level: 1, name: "Sagas" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("en el móvil, Lanzamientos está en la barra de abajo como «Estrenos», y caben los seis sin tocarse", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await loadDemo(page);
+  const bottom = page.getByRole("navigation", { name: "Principal" }).last();
+  await expect(bottom.getByRole("link").filter({ hasText: "Lanzamientos" })).toHaveCount(0);
+  await bottom.getByRole("link", { name: "Estrenos" }).click();
+  await expect(page).toHaveURL(/\/lanzamientos$/);
+  await expect(bottom.getByRole("link", { name: "Estrenos" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "Lanzamientos" })).toBeVisible();
+  // Cada etiqueta cabe en su hueco, sin pisar la de al lado.
+  const fits = await bottom.getByRole("link").evaluateAll((links) =>
+    links.map((a) => {
+      const range = document.createRange();
+      range.selectNodeContents(a.lastChild!);
+      return range.getBoundingClientRect().width <= a.getBoundingClientRect().width;
+    }),
+  );
+  expect(fits).toEqual([true, true, true, true, true, true]);
+  const last = (await bottom.getByRole("link").last().boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(360);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 

@@ -12,10 +12,12 @@ export const NAV = [
 ] as const;
 
 /**
- * En el móvil, la barra de abajo se queda con cinco: a Sagas se llega desde la Biblioteca, a Logros desde el
- * Resumen y desde la ficha de cada juego, y a Lanzamientos desde Deseos.
+ * En el móvil, la barra de abajo se queda con seis: a Sagas se llega desde la Biblioteca y a Logros desde el Resumen y
+ * desde la ficha de cada juego. Lanzamientos, como «Estrenos», que cabe mejor.
  */
-export const BOTTOM_NAV = NAV.filter((item) => !["/sagas", "/logros", "/lanzamientos"].includes(item.href));
+export const BOTTOM_NAV = NAV.filter((item) => !["/sagas", "/logros"].includes(item.href)).map((item) =>
+  item.href === "/lanzamientos" ? { ...item, short: "Estrenos" } : item,
+);
 
 export function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";

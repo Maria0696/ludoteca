@@ -303,7 +303,7 @@ test("Lanzamientos: si IGDB no responde, lo dice", async ({ page }) => {
   await expect(page.getByText("No se pudo consultar el catálogo.")).toBeVisible();
 });
 
-test("Lanzamientos, en el menú de arriba y no en la barra del móvil", async ({ page }) => {
+test("Lanzamientos, en el menú de arriba", async ({ page }) => {
   await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: [] } }));
   await withLibrary(page, [], ["PC"]);
   await page.goto("/deseos");
