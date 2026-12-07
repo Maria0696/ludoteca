@@ -153,7 +153,7 @@ test("a los deseos que les faltan plataformas se les proponen en el «⋯» del 
   await page.route("**/api/catalogo/lanzamientos", (route) => route.fulfill({ json: { ok: true, launches: {} } }));
   await openApp(page, "/deseos");
   const deseos = page.getByRole("region", { name: "Deseos" });
-  // El «⋯» del juego lleva un punto (y lo dice); dentro, «Otras plataformas · 1». Celeste no echa nada en falta.
+  // El «⋯» del juego lo dice a quien no ve la pantalla; dentro, «Otras plataformas · 1». Celeste no echa nada en falta.
   const hadesMenu = deseos.getByRole("button", { name: "Opciones de «Hades» (1 plataforma por añadir)" });
   await expect(hadesMenu).toBeVisible();
   await expect(deseos.getByRole("button", { name: "Opciones de «Tunic» (1 plataforma por añadir)" })).toBeVisible();

@@ -467,8 +467,9 @@ export function WishlistView() {
   const moreButton = (w: WishItem, name: string, className: string) => (
     <button
       type="button"
-      className={`btn btn-sm btn-quiet btn-icon ${className}`}
-      aria-label={`Más acciones de ${name}`}
+      // Con tiendas ocultas, los tres puntos en oro: dentro, «Tiendas · 1 oculta».
+      className={`btn btn-sm btn-quiet btn-icon ${className}${hiddenLabel(w) ? ` ${styles.moreHidden}` : ""}`}
+      aria-label={`Más acciones de ${name}${hiddenLabel(w) ? ` (tiendas: ${hiddenLabel(w)})` : ""}`}
       aria-expanded={more === `acciones-${w.id}`}
       aria-controls={`acciones-${w.id}`}
       onClick={() => setMore((open) => (open === `acciones-${w.id}` ? null : `acciones-${w.id}`))}
@@ -754,8 +755,6 @@ export function WishlistView() {
                           onClick={() => setMore((open) => (open === gameMenu ? null : gameMenu))}
                         >
                           <Ellipsis aria-hidden />
-                          {/* Ha salido en otras plataformas que aún no deseas: un punto de oro, y dentro, «Otras plataformas». */}
-                          {proposed && <span className={styles.moreDot} aria-hidden />}
                         </button>
                       </div>
                       {/* El menú del «⋯» del juego: en el ordenador flota bajo «⋯»; en el móvil, bajo el título, empuja lo de debajo. */}

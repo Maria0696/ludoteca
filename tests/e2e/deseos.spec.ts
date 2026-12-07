@@ -351,6 +351,10 @@ test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tir
   await expect(pc.locator("[data-look]")).toHaveCount(0);
   // En la fila no se dice nada; en el «⋯», «Tiendas · 2 ocultas», y desde ahí se vuelven a encender.
   await expect(pc.getByText(/oculta/).filter({ visible: true })).toHaveCount(0);
+  // Los tres puntos de su «⋯», en oro (y lo dicen).
+  const pcMore = page.getByRole("button", { name: "Más acciones de Absolum (PC) (tiendas: 2 ocultas)" }).filter({ visible: true });
+  await expect(pcMore).toHaveCSS("color", "rgb(255, 215, 106)");
+  await expect(page.getByRole("button", { name: "Más acciones de Absolum (Switch 2)", exact: true }).filter({ visible: true })).not.toHaveCSS("color", "rgb(255, 215, 106)");
   await page.getByRole("button", { name: "Más acciones de Absolum (PC)" }).first().click();
   const stores = page.getByRole("button", { name: "Tiendas de Absolum (PC) (2 ocultas)" }).filter({ visible: true });
   await expect(stores).toHaveText(/^Tiendas\s*· 2 ocultas$/);

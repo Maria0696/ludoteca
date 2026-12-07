@@ -179,15 +179,12 @@
   position: relative;
   color: var(--muted);
 }
-/* En el «⋯» del juego, un punto de oro si ha salido en plataformas que aún no deseas; dentro, cuántas. */
-.moreDot {
-  /* Pegado a la esquina de los tres puntos, mida lo que mida el botón (en el móvil es más grande). */
-  position: absolute;
-  top: calc(50% - 12px);
-  left: calc(50% + 6px);
-  width: 8px;
-  height: 8px;
-  background: var(--gold);
+/* En el «⋯» del juego, cuántas plataformas más se proponen. */
+/* El «⋯» de una plataforma con tiendas ocultas: los tres puntos, en oro. */
+/* (Doble, para ganar a los colores de los «⋯» que van más abajo.) */
+.platformRow .moreHidden.moreHidden,
+.platformRow .moreHidden.moreHidden:hover {
+  color: var(--gold);
 }
 .missingCount {
   color: var(--gold);
