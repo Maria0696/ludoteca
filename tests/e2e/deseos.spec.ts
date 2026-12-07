@@ -351,6 +351,10 @@ test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tir
   await expect(pc.locator("[data-look]")).toHaveCount(0);
   // En la fila no se dice nada; en el «⋯», «Tiendas · 2 ocultas», y desde ahí se vuelven a encender.
   await expect(pc.getByText(/oculta/).filter({ visible: true })).toHaveCount(0);
+  // Los tres puntos de su «⋯», en oro (y lo dicen).
+  const pcMore = page.getByRole("button", { name: "Más acciones de Absolum (PC) (tiendas: 2 ocultas)" }).filter({ visible: true });
+  await expect(pcMore).toHaveCSS("color", "rgb(255, 215, 106)");
+  await expect(page.getByRole("button", { name: "Más acciones de Absolum (Switch 2)", exact: true }).filter({ visible: true })).not.toHaveCSS("color", "rgb(255, 215, 106)");
   await page.getByRole("button", { name: "Más acciones de Absolum (PC)" }).first().click();
   const stores = page.getByRole("button", { name: "Tiendas de Absolum (PC) (2 ocultas)" }).filter({ visible: true });
   await expect(stores).toHaveText(/^Tiendas\s*· 2 ocultas$/);
@@ -364,7 +368,7 @@ test("en «Tiendas» se apagan las tiendas de un deseo: dejan de salir en su tir
   await expect(rows.filter({ hasText: /^Switch 2/ }).locator("[data-store]")).toHaveText([/^Nintendo eShop/]);
 });
 
-test("si ya tienes el juego en otra plataforma, la tarjeta lo dice junto al título y lleva a su ficha", async ({ page }) => {
+test("si ya tienes el juego en otra plataforma, su carátula lo dice (una franja con ✓ y sus plataformas) y lleva a su ficha", async ({ page }) => {
   // Por IGDB, aunque el título se escriba distinto; y, sin IGDB, por el título.
   const hades = { ...createGame({ title: "Hades" }), igdbId: 113112 };
   const celeste = createGame({ title: "Celeste" });
@@ -381,6 +385,8 @@ test("si ya tienes el juego en otra plataforma, la tarjeta lo dice junto al tít
   await openApp(page, "/deseos");
   const tag = cards(page).filter({ hasText: "Hades (2018)" }).getByRole("link", { name: "Lo tienes en PS4 y Switch" });
   await expect(tag).toHaveAttribute("href", `/juego/${hades.id}`);
+  // Una plataforma por línea (la carátula es estrecha).
+  await expect(tag.locator("span")).toHaveText(["✓", "PS4", "Switch"]);
   await expect(cards(page).filter({ hasText: "Celeste" }).getByRole("link", { name: "Lo tienes en PC" })).toBeVisible();
   // El que no tienes, sin etiqueta.
   await expect(cards(page).filter({ hasText: "Tunic" }).getByRole("link", { name: /^Lo tienes/ })).toHaveCount(0);
