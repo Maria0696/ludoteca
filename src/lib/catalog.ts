@@ -36,6 +36,20 @@ export interface CatalogGame {
   versionOf?: number | null;
 }
 
+/** La ficha de un juego para Lanzamientos: lo del catálogo, más sus capturas, su tráiler y su página en IGDB. */
+export interface GameSheet extends CatalogGame {
+  /** Capturas en tamaño mediano; cada una, con su versión grande para abrirla aparte. */
+  screenshots: { small: string; big: string }[];
+  /** El tráiler en YouTube, si IGDB lo tiene. */
+  trailerUrl: string | null;
+  igdbUrl: string | null;
+}
+
+/** Respuesta de /api/catalogo/ficha. */
+export type GameSheetResponse =
+  | { ok: true; game: GameSheet }
+  | { ok: false; reason: "no-autorizado" | "no-configurado" | "no-encontrado" | "error"; message: string };
+
 export type CatalogResponse =
   | { ok: true; results: CatalogGame[] }
   | { ok: false; reason: "no-configurado" | "no-autorizado" | "error"; message: string };

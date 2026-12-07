@@ -71,6 +71,9 @@ test("sin sesión, la API del catálogo responde 401", async ({ request }) => {
   const proximos = await request.post("/api/catalogo/proximos", { data: { platforms: ["PC"], wishIds: [] } });
   expect(proximos.status()).toBe(401);
   expect(await proximos.json()).toMatchObject({ ok: false, reason: "no-autorizado" });
+  const ficha = await request.get("/api/catalogo/ficha?id=1");
+  expect(ficha.status()).toBe(401);
+  expect(await ficha.json()).toMatchObject({ ok: false, reason: "no-autorizado" });
 });
 
 test("sin sesión, las rutas de Steam responden 401", async ({ request }) => {

@@ -24,6 +24,7 @@ import {
 } from "@/lib/releases";
 import { useLibrary } from "@/lib/store";
 import { ownedGame, platformChoices, platformList } from "@/lib/wish-groups";
+import { GameSheetDialog } from "./GameSheetDialog";
 import styles from "./lanzamientos.module.css";
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -33,6 +34,7 @@ const WEEKDAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const weekday = (day: string) => WEEKDAYS[(new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7];
 const monthName = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 const dayName = (day: string) => `${Number(day.slice(8, 10))} de ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+const keyOf = (r: Release) => `${r.game.igdbId}-${r.launch}`;
 const games = (n: number) => `${n} ${n === 1 ? "juego" : "juegos"}`;
 
 /** El grupo de una salida sin día: «Cuarto trimestre de 2026», «Marzo de 2027», «2027». */
@@ -107,6 +109,8 @@ export function LaunchesView() {
   // Al lado del mes: su agenda, o lo que aún no tiene día.
   const [tab, setTab] = useState<"dia" | "sin">("dia");
   const listRef = useRef<HTMLDivElement>(null);
+  // El juego cuya ficha está abierta.
+  const [sheetKey, setSheetKey] = useState<string | null>(null);
 
   // Tus deseos enlazados con IGDB que aún no han salido (o sin fecha): salen aunque los siga poca gente.
   const wishIds = useMemo(
@@ -124,6 +128,7 @@ export function LaunchesView() {
     () => (load.kind === "ready" ? releasesOf(load.games, { platforms, all, onlyWishes, wishlist: library.wishlist, today }) : []),
     [load, platforms, all, onlyWishes, library.wishlist, today],
   );
+  const sheetRelease = sheetKey ? (releases.find((r) => keyOf(r) === sheetKey) ?? null) : null;
   const exact = releases.filter((r) => isDay(r.launch));
   const rough = releases.filter((r) => !isDay(r.launch));
   const months = monthsOf(releases, today);
@@ -181,15 +186,20 @@ export function LaunchesView() {
   };
 
   const row = (r: Release) => (
-    <div key={`${r.game.igdbId}-${r.launch}`} className={styles.game} data-wish={r.wish ? "" : undefined}>
-      {r.game.coverUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- carátulas externas sin pasar por la optimización de imágenes
-        <img className={styles.thumb} src={r.game.coverUrl} alt="" loading="lazy" decoding="async" />
-      ) : (
-        <span className={styles.thumb} aria-hidden />
-      )}
+    <div key={keyOf(r)} className={styles.game} data-wish={r.wish ? "" : undefined}>
+      {/* La carátula abre también la ficha, para el ratón y el dedo; con el teclado, el nombre. */}
+      <button type="button" className={styles.thumbBtn} tabIndex={-1} aria-hidden onClick={() => setSheetKey(keyOf(r))}>
+        {r.game.coverUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- carátulas externas sin pasar por la optimización de imágenes
+          <img className={styles.thumb} src={r.game.coverUrl} alt="" loading="lazy" decoding="async" />
+        ) : (
+          <span className={styles.thumb} />
+        )}
+      </button>
       <div className={styles.gameText}>
-        <span className={styles.title}>{r.game.title}</span>
+        <button type="button" className={styles.title} aria-haspopup="dialog" onClick={() => setSheetKey(keyOf(r))}>
+          {r.game.title}
+        </button>
         <span className={styles.meta}>
           {r.platforms.map((p) => (
             <span key={p} className={styles.platform}>
@@ -390,6 +400,7 @@ export function LaunchesView() {
         </>
       )}
 
+      <GameSheetDialog release={sheetRelease} today={today} onClose={() => setSheetKey(null)} onAdd={addWish} />
     </div>
   );
 }
