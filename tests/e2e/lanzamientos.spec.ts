@@ -346,7 +346,7 @@ test("la descripción de Steam, en texto: sin etiquetas ni entidades; si no la h
   expect(parseSteamSummary(null, 30)).toBeNull();
 });
 
-test("Lanzamientos: si el juego está en Steam, la ficha trae su descripción en español en vez del resumen en inglés", async ({ page }) => {
+test("Lanzamientos: si el juego está en Steam, la ficha trae su descripción en español (sin nota) en vez del resumen en inglés", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
   await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: upcoming } }));
   await page.route(/images\.igdb\.com/,(route) => route.fulfill({ status: 404, body: "" }));
@@ -357,7 +357,7 @@ test("Lanzamientos: si el juego está en Steam, la ficha trae su descripción en
   await page.getByRole("button", { name: "Attack on Titan 3", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Attack on Titan 3" });
   await expect(dialog.getByText(spanish)).toBeVisible();
-  await expect(dialog.getByText("Descripción de Steam.")).toBeVisible();
+  await expect(dialog.getByText("Descripción de Steam.")).toHaveCount(0);
   await expect(dialog.getByText("The final chapter of the trilogy.")).toHaveCount(0);
   await expect(dialog.getByText("Resumen de IGDB, en inglés.")).toHaveCount(0);
 });
@@ -393,7 +393,7 @@ test("Lanzamientos: al tocar un juego se abre su ficha de IGDB, y desde ella se 
   await expect(dialog.getByText("PEGI 18")).toBeVisible();
   await expect(dialog.getByText("lo siguen 17 personas")).toBeVisible();
   await expect(dialog.getByText("The final chapter of the trilogy.")).toBeVisible();
-  await expect(dialog.getByText("Resumen de IGDB, en inglés.")).toBeVisible();
+  await expect(dialog.getByText("Resumen de IGDB, en inglés.")).toHaveCount(0);
   await expect(dialog.getByRole("list", { name: "Capturas" }).getByRole("link")).toHaveCount(3);
   await expect(dialog.getByRole("link", { name: "Captura 2 de 3, en grande" })).toHaveAttribute("href", sheet.screenshots[1].big);
   await expect(dialog.getByRole("link", { name: "Tráiler" })).toHaveAttribute("href", sheet.trailerUrl);

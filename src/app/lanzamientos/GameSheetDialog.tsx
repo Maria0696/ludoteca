@@ -149,19 +149,7 @@ export function GameSheetDialog({
             </dl>
           )}
           {/* En español, de su página de Steam si está allí; si no, el resumen de IGDB, en inglés. */}
-          {game.steamSummary ? (
-            <div className={styles.cardSummary}>
-              <p>{game.steamSummary}</p>
-              <p className={styles.cardNote}>Descripción de Steam.</p>
-            </div>
-          ) : (
-            game.summary && (
-              <div className={styles.cardSummary}>
-                <p lang="en">{game.summary}</p>
-                <p className={styles.cardNote}>Resumen de IGDB, en inglés.</p>
-              </div>
-            )
-          )}
+          {game.steamSummary ? <p>{game.steamSummary}</p> : game.summary && <p lang="en">{game.summary}</p>}
           {game.screenshots.length > 0 && (
             <ul className={styles.cardShots} aria-label="Capturas">
               {game.screenshots.map((s, i) => (

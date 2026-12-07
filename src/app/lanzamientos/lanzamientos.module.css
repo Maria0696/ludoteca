@@ -446,14 +446,6 @@ button.cell {
 .cardFacts dd {
   margin: 0;
 }
-.cardSummary {
-  display: grid;
-  gap: 4px;
-}
-.cardNote {
-  color: var(--faint);
-  font-size: var(--size-note);
-}
 /* Las capturas, en una tira que se desliza de lado; cada una se abre en grande aparte. */
 .cardShots {
   display: flex;
