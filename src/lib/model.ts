@@ -244,6 +244,9 @@ export const wishSchema = z.object({
    * él, no se sabe (y el deseo va con los que ya están a la venta).
    */
   launch: z.string().regex(LAUNCH_PATTERN).nullish(),
+  /** Si IGDB la movió (se retrasa o se adelanta): la fecha de antes y el día del cambio. Ver recentShift en launch.ts. */
+  launchBefore: z.string().regex(LAUNCH_PATTERN).nullish(),
+  launchChangedOn: isoDate.nullish(),
   createdAt: z.string(),
   updatedAt: z.string(),
   demo: z.boolean().optional(),

@@ -25,6 +25,45 @@ export function launchEnd(launch: string): string | null {
   return `${year}-${String(month).padStart(2, "0")}-${String(lastDayOf(year, month)).padStart(2, "0")}`;
 }
 
+/** El primer día en que puede salir: el día mismo, o el principio de su mes, trimestre o año; sin fecha, ninguno. */
+export function launchStart(launch: string): string | null {
+  if (launch === "pendiente") return null;
+  if (DAY.test(launch)) return launch;
+  const quarter = /-T([1-4])$/.exec(launch);
+  const month = quarter ? (Number(quarter[1]) - 1) * 3 + 1 : launch.length === 7 ? Number(launch.slice(5, 7)) : 1;
+  return `${launch.slice(0, 4)}-${String(month).padStart(2, "0")}-01`;
+}
+
+/**
+ * Cómo se ha movido una fecha de salida: «late» si ahora sale después de lo que se esperaba (empieza cuando ya habría
+ * acabado), «early» si antes. Concretarla dentro del mismo plazo («2027» → «12 mar 2027»), o sin fecha antes o ahora, no
+ * cuenta: null.
+ */
+export function launchShift(before: string | null | undefined, after: string | null | undefined): "late" | "early" | null {
+  if (!before || !after) return null;
+  const [oldStart, oldEnd, newStart, newEnd] = [launchStart(before), launchEnd(before), launchStart(after), launchEnd(after)];
+  if (!oldStart || !oldEnd || !newStart || !newEnd) return null;
+  if (newStart > oldEnd) return "late";
+  if (newEnd < oldStart) return "early";
+  return null;
+}
+
+/** Lo que se cambia en un deseo al ponerle la fecha nueva de IGDB: si se ha movido, también la de antes y el día. */
+export function launchPatch(wish: Pick<WishItem, "launch">, launch: string | null, today: string): Partial<WishItem> {
+  return launchShift(wish.launch, launch) ? { launch, launchBefore: wish.launch, launchChangedOn: today } : { launch };
+}
+
+/** Cuántos días se dice «se retrasa» o «se adelanta» desde que cambió la fecha. */
+export const SHIFT_DAYS = 30;
+
+/** Si su fecha se ha movido hace poco (y aún no ha salido): hacia dónde y cuál era. */
+export function recentShift(wish: Pick<WishItem, "launch" | "launchBefore" | "launchChangedOn">, today: string): { kind: "late" | "early"; before: string } | null {
+  const { launch, launchBefore: before, launchChangedOn: on } = wish;
+  if (!launch || !before || !on || daysBetween(on, today) > SHIFT_DAYS || !isUpcoming(launch, today)) return null;
+  const kind = launchShift(before, launch);
+  return kind ? { kind, before } : null;
+}
+
 /** Si aún no ha salido: el día es de mañana en adelante, o su mes, trimestre o año no ha terminado; sin fecha, tampoco. */
 export function isUpcoming(launch: string | null | undefined, today: string): boolean {
   if (!launch) return false;
@@ -40,6 +79,9 @@ export const launchSortKey = (launch: string | null | undefined) => (launch ? (l
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
+
+/** Cuándo sale, en corto: «12 mar 2027», «marzo de 2027», «cuarto trimestre de 2026», «2027». */
+export const launchShort = (launch: string, today: string) => launchLabel(launch, today).when.replace(/^Sale (en )?(el )?/, "");
 
 /**
  * Cuándo sale, en una frase («Sale el 12 mar 2027», «Sale en marzo de 2027»…), y lo que se dice junto a su hoja de

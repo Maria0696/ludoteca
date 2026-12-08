@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { GameSheetDialog } from "@/components/game/GameSheetDialog";
-import { isUpcoming, launchLabel, launchSortKey } from "@/lib/launch";
+import { ShiftBefore, ShiftChip } from "@/components/game/LaunchShift";
+import { isUpcoming, launchLabel, launchSortKey, recentShift } from "@/lib/launch";
 import { todayIso } from "@/lib/model";
 import {
   type Release,
@@ -185,45 +186,65 @@ export function LaunchesView() {
     toast(`«${r.game.title}» añadido a tu lista de deseos en ${platformList(add)}`);
   };
 
-  const row = (r: Release) => (
-    <div key={keyOf(r)} className={styles.game} data-wish={r.wish ? "" : undefined}>
-      {/* La carátula abre también la ficha, para el ratón y el dedo; con el teclado, el nombre. */}
-      <button type="button" className={styles.thumbBtn} tabIndex={-1} aria-hidden onClick={() => setSheetKey(keyOf(r))}>
-        {r.game.coverUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- carátulas externas sin pasar por la optimización de imágenes
-          <img className={styles.thumb} src={r.game.coverUrl} alt="" loading="lazy" decoding="async" />
-        ) : (
-          <span className={styles.thumb} />
-        )}
-      </button>
-      <div className={styles.gameText}>
-        <button type="button" className={styles.title} aria-haspopup="dialog" onClick={() => setSheetKey(keyOf(r))}>
-          {r.game.title}
-        </button>
-        <span className={styles.meta}>
-          {r.platforms.map((p) => (
-            <span key={p} className={styles.platform}>
-              {p}
-            </span>
-          ))}
-          {r.wish ? (
-            <Link href="/deseos" className={styles.wishTag}>
-              En deseos
-            </Link>
+  /** Si un deseo de este juego, en una de estas plataformas, ha cambiado de fecha hace poco: hacia dónde y cuál era. */
+  const shiftOf = (r: Release) => {
+    if (!r.wish) return null;
+    for (const w of library.wishlist) {
+      if (w.igdbId !== r.game.igdbId || !w.platform || !r.platforms.includes(w.platform)) continue;
+      const shift = recentShift(w, today);
+      if (shift) return shift;
+    }
+    return null;
+  };
+
+  const row = (r: Release) => {
+    const shift = shiftOf(r);
+    return (
+      <div key={keyOf(r)} className={styles.game} data-wish={r.wish ? "" : undefined}>
+        {/* La carátula abre también la ficha, para el ratón y el dedo; con el teclado, el nombre. */}
+        <button type="button" className={styles.thumbBtn} tabIndex={-1} aria-hidden onClick={() => setSheetKey(keyOf(r))}>
+          {r.game.coverUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- carátulas externas sin pasar por la optimización de imágenes
+            <img className={styles.thumb} src={r.game.coverUrl} alt="" loading="lazy" decoding="async" />
           ) : (
-            r.game.hypes >= VERY_HYPED && <span className={styles.hot}>muy esperado</span>
+            <span className={styles.thumb} />
           )}
-          {r.game.expansion && <span className={styles.platform}>expansión</span>}
-        </span>
-      </div>
-      {!r.wish && (
-        <button type="button" className={`btn btn-sm ${styles.add}`} onClick={() => addWish(r)} aria-label={`Añadir ${r.game.title} a deseos`}>
-          <Plus aria-hidden />
-          Deseo
         </button>
-      )}
-    </div>
-  );
+        <div className={styles.gameText}>
+          <button type="button" className={styles.title} aria-haspopup="dialog" onClick={() => setSheetKey(keyOf(r))}>
+            {r.game.title}
+          </button>
+          <span className={styles.meta}>
+            {r.platforms.map((p) => (
+              <span key={p} className={styles.platform}>
+                {p}
+              </span>
+            ))}
+            {shift && (
+              <>
+                <ShiftChip kind={shift.kind} />
+                <ShiftBefore kind={shift.kind} before={shift.before} today={today} />
+              </>
+            )}
+            {r.wish ? (
+              <Link href="/deseos" className={styles.wishTag}>
+                En deseos
+              </Link>
+            ) : (
+              r.game.hypes >= VERY_HYPED && <span className={styles.hot}>muy esperado</span>
+            )}
+            {r.game.expansion && <span className={styles.platform}>expansión</span>}
+          </span>
+        </div>
+        {!r.wish && (
+          <button type="button" className={`btn btn-sm ${styles.add}`} onClick={() => addWish(r)} aria-label={`Añadir ${r.game.title} a deseos`}>
+            <Plus aria-hidden />
+            Deseo
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const calendar = month && (
     <div className={styles.side}>

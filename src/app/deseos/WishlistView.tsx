@@ -5,10 +5,11 @@ import Link from "next/link";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { GameSheetDialog, type SheetGame } from "@/components/game/GameSheetDialog";
+import { ShiftBefore, ShiftChip } from "@/components/game/LaunchShift";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
-import { daysSinceLaunch, isUpcoming, launchLabel, launchSortKey, launchTile } from "@/lib/launch";
+import { daysSinceLaunch, isUpcoming, launchLabel, launchSortKey, launchTile, recentShift } from "@/lib/launch";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle, todayIso } from "@/lib/model";
 import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
 import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel, visiblePrices } from "@/lib/price-watch";
@@ -357,6 +358,7 @@ export function WishlistView() {
   const launchBlock = (w: WishItem, launch: string) => {
     const { when, count, exact, soon } = launchLabel(launch, today);
     const tile = launchTile(launch);
+    const shift = recentShift(w, today);
     const stores = storePrices(w, now);
     const cheapest = stores[0]?.amount ?? shownPrice(w, now)?.amount ?? null;
     const where = stores.filter((s) => s.amount === cheapest).map((s) => (s.store === ESHOP ? "el eShop" : s.store));
@@ -371,7 +373,14 @@ export function WishlistView() {
         <p className={styles.launchText}>
           <span className={styles.launchCount} data-exact={exact || undefined} data-soon={soon || undefined}>
             {count}
+            {shift && (
+              <>
+                {" "}
+                <ShiftChip kind={shift.kind} />
+              </>
+            )}
           </span>
+          {shift && <ShiftBefore kind={shift.kind} before={shift.before} today={today} />}
           <span className={styles.launchBuy}>
             {cheapest != null ? (
               <>
