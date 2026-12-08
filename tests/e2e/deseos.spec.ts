@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type Copy, type Game, type WishItem, createCopy, createGame } from "../../src/lib/model";
 import { historyLow, newPriceRecords, storePrices, visiblePrices } from "../../src/lib/price-watch";
-import { priceStoreOptions, sameStore, storeWhere, storesToLook } from "../../src/lib/store-links";
+import { sameStore, storeWhere, storesToLook } from "../../src/lib/store-links";
 import { isWishedPlatform, platformWish, wishedPlatforms } from "../../src/lib/wish-groups";
 import { openApp } from "./helpers";
 
@@ -461,13 +461,7 @@ test("al tocar un deseo se abre su ficha de IGDB: cuándo sale en tus plataforma
   expect(asked).toEqual(["42", "41"]);
 });
 
-test("al apuntar un precio, la tienda se elige de una lista (las de su plataforma, las habituales y las ya usadas) o se escribe con «Otra…»", async ({ page }) => {
-  // Sin repetir la misma tienda con otro nombre; sin plataforma conocida, las habituales.
-  expect(priceStoreOptions("Switch", ["eShop", "Tienda de la esquina", null, " ", "amazon"])).toEqual([
-    "Nintendo eShop", "Game", "CEX", "Amazon", "El Corte Inglés", "Fnac", "MediaMarkt", "Carrefour", "Xtralife", "Tienda de la esquina",
-  ]);
-  expect(priceStoreOptions(null, [])).toEqual(["Amazon", "El Corte Inglés", "Fnac", "MediaMarkt", "Carrefour", "Xtralife"]);
-
+test("al apuntar un precio, la tienda se elige de una lista fija (sin las ya usadas) o se escribe con «Otra…»", async ({ page }) => {
   await withWishes(page, [
     wish({ title: "Captain Toad: Treasure Tracker", platform: "Switch" }),
     wish({ title: "Okami HD", platform: "PS4", prices: [{ id: "p", amount: 9.99, regular: null, until: null, store: "Tienda de la esquina", date: "2026-11-20" }] }),
@@ -481,7 +475,7 @@ test("al apuntar un precio, la tienda se elige de una lista (las de su plataform
   let dialog = await open();
   const store = dialog.getByLabel("Tienda");
   await expect(store.getByRole("option")).toHaveText([
-    "Sin indicar", "Nintendo eShop", "Game", "CEX", "Amazon", "El Corte Inglés", "Fnac", "MediaMarkt", "Carrefour", "Xtralife", "Tienda de la esquina", "Otra…",
+    "Sin indicar", "Game", "CEX", "Nintendo eShop", "PlayStation Store", "Steam", "Epic Games", "EA", "Ubisoft", "Meta Store", "Instant Gaming", "Otra…",
   ]);
   await expect(store).toHaveValue("");
   await expect(dialog.getByLabel("Nombre de la tienda")).toHaveCount(0);
