@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { type Copy, type Game, type WishItem, createCopy, createGame } from "../../src/lib/model";
 import { historyLow, newPriceRecords, storePrices, visiblePrices } from "../../src/lib/price-watch";
-import { sameStore, storeWhere, storesToLook } from "../../src/lib/store-links";
+import { priceStoreOptions, sameStore, storeWhere, storesToLook } from "../../src/lib/store-links";
 import { isWishedPlatform, platformWish, wishedPlatforms } from "../../src/lib/wish-groups";
 import { openApp } from "./helpers";
 
@@ -459,4 +459,58 @@ test("al tocar un deseo se abre su ficha de IGDB: cuándo sale en tus plataforma
   await dialog.getByRole("button", { name: "Cerrar" }).click();
   await expect(dialog).toBeHidden();
   expect(asked).toEqual(["42", "41"]);
+});
+
+test("al apuntar un precio, la tienda se elige de una lista (las de su plataforma, las habituales y las ya usadas) o se escribe con «Otra…»", async ({ page }) => {
+  // Sin repetir la misma tienda con otro nombre; sin plataforma conocida, las habituales.
+  expect(priceStoreOptions("Switch", ["eShop", "Tienda de la esquina", null, " ", "amazon"])).toEqual([
+    "Nintendo eShop", "Game", "CEX", "Amazon", "El Corte Inglés", "Fnac", "MediaMarkt", "Carrefour", "Xtralife", "Tienda de la esquina",
+  ]);
+  expect(priceStoreOptions(null, [])).toEqual(["Amazon", "El Corte Inglés", "Fnac", "MediaMarkt", "Carrefour", "Xtralife"]);
+
+  await withWishes(page, [
+    wish({ title: "Captain Toad: Treasure Tracker", platform: "Switch" }),
+    wish({ title: "Okami HD", platform: "PS4", prices: [{ id: "p", amount: 9.99, regular: null, until: null, store: "Tienda de la esquina", date: "2026-11-20" }] }),
+  ]);
+  await openApp(page, "/deseos");
+  const open = async () => {
+    await page.getByRole("button", { name: "Más acciones de Captain Toad: Treasure Tracker" }).filter({ visible: true }).click();
+    await page.getByRole("button", { name: "Precio", exact: true }).filter({ visible: true }).click();
+    return page.getByRole("dialog", { name: "Precio de «Captain Toad: Treasure Tracker»" });
+  };
+  let dialog = await open();
+  const store = dialog.getByLabel("Tienda");
+  await expect(store.getByRole("option")).toHaveText([
+    "Sin indicar", "Nintendo eShop", "Game", "CEX", "Amazon", "El Corte Inglés", "Fnac", "MediaMarkt", "Carrefour", "Xtralife", "Tienda de la esquina", "Otra…",
+  ]);
+  await expect(store).toHaveValue("");
+  await expect(dialog.getByLabel("Nombre de la tienda")).toHaveCount(0);
+  await dialog.getByLabel("Precio (€)").fill("24,99");
+  await store.selectOption("Game");
+  await dialog.getByRole("button", { name: "Registrar precio" }).click();
+  await expect(dialog).toBeHidden();
+
+  // «Otra…»: aparece un campo para escribirla.
+  dialog = await open();
+  await dialog.getByLabel("Precio (€)").fill("19,50");
+  await dialog.getByLabel("Tienda").selectOption("Otra…");
+  await expect(dialog.getByLabel("Nombre de la tienda")).toBeFocused();
+  await dialog.getByLabel("Nombre de la tienda").fill("  Wallapop ");
+  await dialog.getByRole("button", { name: "Registrar precio" }).click();
+  await expect(dialog).toBeHidden();
+
+  const saved = await page.evaluate(
+    () =>
+      new Promise<{ title: string; prices: { store: string | null; amount: number }[] }[]>((resolve) => {
+        const req = indexedDB.open("ludoteca", 1);
+        req.onsuccess = () => {
+          const get = req.result.transaction("library", "readonly").objectStore("library").get("data");
+          get.onsuccess = () => resolve(get.result.wishlist);
+        };
+      }),
+  );
+  expect(saved.find((w) => w.title.startsWith("Captain"))!.prices.map((p) => [p.store, p.amount])).toEqual([
+    ["Game", 24.99],
+    ["Wallapop", 19.5],
+  ]);
 });

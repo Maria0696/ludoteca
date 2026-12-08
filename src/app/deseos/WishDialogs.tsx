@@ -15,7 +15,7 @@ import { DateInput } from "@/components/ui/DateInput";
 import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib/format";
 import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, normalizeTitle, todayIso } from "@/lib/model";
 import { EA, EPIC, ESHOP, STEAM, UBISOFT, storePrices } from "@/lib/price-watch";
-import { PLATFORM_STORES, sameStore, storeFormat } from "@/lib/store-links";
+import { PLATFORM_STORES, priceStoreOptions, sameStore, storeFormat } from "@/lib/store-links";
 import { useLibrary } from "@/lib/store";
 import { groupWishes, isWishedPlatform, ownedGame, platformChoices, platformList, platformWish, wishedPlatforms } from "@/lib/wish-groups";
 import { PriceChart } from "./PriceChart";
@@ -314,10 +314,16 @@ export function PriceHistoryDialog({ wish, onClose }: { wish: WishItem; onClose:
 }
 
 /** Registrar un precio visto a mano, con su fecha. */
+const OTHER_STORE = "__otra__";
+
 export function PriceDialog({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
-  const { actions } = useLibrary();
+  const { library, actions } = useLibrary();
   const [amount, setAmount] = useState("");
-  const [store, setStore] = useState("");
+  // La tienda, de la lista; con «Otra…», la que se escriba.
+  const [choice, setChoice] = useState("");
+  const [other, setOther] = useState("");
+  const stores = useMemo(() => priceStoreOptions(wish.platform, library.wishlist.flatMap((w) => w.prices.map((p) => p.store))), [wish.platform, library.wishlist]);
+  const store = choice === OTHER_STORE ? other : choice;
   const [date, setDate] = useState(isoToDmy(todayIso()));
   const [submitted, setSubmitted] = useState(false);
   const value = parseDecimal(amount);
@@ -387,8 +393,22 @@ export function PriceDialog({ wish, onClose }: { wish: WishItem; onClose: () => 
         </div>
         <div className="field">
           <label htmlFor="price-store">Tienda</label>
-          <input id="price-store" className="input" value={store} onChange={(e) => setStore(e.target.value)} />
+          <select id="price-store" className="select" value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">Sin indicar</option>
+            {stores.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+            <option value={OTHER_STORE}>Otra…</option>
+          </select>
         </div>
+        {choice === OTHER_STORE && (
+          <div className="field">
+            <label htmlFor="price-store-other">Nombre de la tienda</label>
+            <input id="price-store-other" className="input" value={other} maxLength={60} autoFocus onChange={(e) => setOther(e.target.value)} />
+          </div>
+        )}
         <p className={styles.note}>
           Los precios del eShop, Steam, Epic, Ubisoft y EA se miran solos. Aquí puedes apuntar los de otras tiendas, como PlayStation Store o una tienda física.
         </p>
