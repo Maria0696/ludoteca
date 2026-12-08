@@ -77,8 +77,8 @@ export const PLATFORM_STORES: Record<string, string[]> = {
   "Xbox One": ["Xbox Store", "Game", "CEX"],
 };
 
-/** Las tiendas para elegir al apuntar un precio a mano, siempre estas y en este orden; las demás, con «Otra…». */
-export const PRICE_STORES = ["Game", "CEX", "Nintendo eShop", "PlayStation Store", "Steam", "Epic Games", "EA", "Ubisoft", "Meta Store", "Instant Gaming"];
+/** Las tiendas para elegir al apuntar un precio a mano, siempre estas y por orden alfabético; las demás, con «Otra…». */
+export const PRICE_STORES = ["CEX", "EA", "Epic Games", "Game", "Instant Gaming", "Meta Store", "Nintendo eShop", "PlayStation Store", "Steam", "Ubisoft"];
 
 /** Si dos nombres son la misma tienda («PS Store» y «PlayStation Store», «eShop» y «Nintendo eShop»). */
 export function sameStore(a: string, b: string): boolean {
