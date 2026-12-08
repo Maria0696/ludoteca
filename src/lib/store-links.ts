@@ -77,21 +77,8 @@ export const PLATFORM_STORES: Record<string, string[]> = {
   "Xbox One": ["Xbox Store", "Game", "CEX"],
 };
 
-/** Tiendas de juegos habituales en España, para apuntar un precio a mano. */
-export const COMMON_STORES = ["Amazon", "El Corte Inglés", "Fnac", "MediaMarkt", "Carrefour", "Xtralife"];
-
-/**
- * Las tiendas para elegir al apuntar un precio a mano: las de la plataforma, las habituales y las que ya se han usado
- * (sin repetir la misma tienda con otro nombre).
- */
-export function priceStoreOptions(platform: string | null | undefined, used: (string | null | undefined)[]): string[] {
-  const out: string[] = [];
-  for (const store of [...(PLATFORM_STORES[platform?.trim() ?? ""] ?? []), ...COMMON_STORES, ...used]) {
-    const name = store?.trim();
-    if (name && !out.some((s) => sameStore(s, name))) out.push(name);
-  }
-  return out;
-}
+/** Las tiendas para elegir al apuntar un precio a mano, siempre estas y en este orden; las demás, con «Otra…». */
+export const PRICE_STORES = ["Game", "CEX", "Nintendo eShop", "PlayStation Store", "Steam", "Epic Games", "EA", "Ubisoft", "Meta Store", "Instant Gaming"];
 
 /** Si dos nombres son la misma tienda («PS Store» y «PlayStation Store», «eShop» y «Nintendo eShop»). */
 export function sameStore(a: string, b: string): boolean {
