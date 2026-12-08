@@ -96,3 +96,11 @@ export type SeriesGamesResponse =
 export type VersionChoicesResponse =
   | { ok: true; games: CatalogGame[] }
   | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };
+
+/** Una colección de IGDB (un recopilatorio) y los juegos que trae, por fecha. */
+export type GameCollection = { collection: CatalogGame; games: CatalogGame[] };
+
+/** Respuesta de /api/catalogo/colecciones: las colecciones en que viene un juego. */
+export type CollectionsResponse =
+  | { ok: true; collections: GameCollection[] }
+  | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };

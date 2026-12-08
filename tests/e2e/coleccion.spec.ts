@@ -1,0 +1,165 @@
+import { type Page, expect, test } from "@playwright/test";
+import type { CatalogGame, GameCollection } from "../../src/lib/catalog";
+import type { SagaExtra } from "../../src/lib/model";
+import { openApp, seedDemo } from "./helpers";
+
+/* «Lo tengo en una colección»: los juegos de un recopilatorio que tienes pasan a ser tuyos en la saga. */
+
+const stamp = "2026-12-08T10:00:00.000Z";
+const cat = (igdbId: number, title: string, releaseDate: string): CatalogGame => ({
+  igdbId,
+  title,
+  year: Number(releaseDate.slice(0, 4)),
+  coverUrl: null,
+  backdropUrl: null,
+  genres: [],
+  platforms: ["PS4", "PS5", "PC"],
+  modes: [],
+  moods: [],
+  lengthHours: null,
+  criticRating: null,
+  summary: null,
+  developer: null,
+  franchise: null,
+  saga: "Kingdom Hearts",
+  gameType: null,
+  baseGame: null,
+  releaseDate,
+  ageRating: null,
+});
+const extra = (igdbId: number, title: string, releaseDate: string, versionOf: number | null = null): SagaExtra => ({
+  id: crypto.randomUUID(),
+  saga: "Kingdom Hearts",
+  title,
+  igdbId,
+  coverUrl: null,
+  releaseDate,
+  sagaOrder: null,
+  versionOf,
+  gameType: versionOf ? "expanded" : "main",
+  createdAt: stamp,
+  updatedAt: stamp,
+});
+
+const khfm = cat(212758, "Kingdom Hearts Final Mix", "2013-03-14");
+const com = cat(214986, "Kingdom Hearts Re:Chain of Memories", "2013-03-14");
+const kh2fm = cat(221998, "Kingdom Hearts II Final Mix", "2014-10-02");
+const remix = cat(27979, "Kingdom Hearts HD 1.5 + 2.5 ReMIX", "2017-03-09");
+const hd15 = cat(7356, "Kingdom Hearts HD 1.5 Remix", "2013-03-14");
+const COLLECTIONS: Record<string, GameCollection[]> = {
+  "212758": [
+    { collection: remix, games: [khfm, com, kh2fm] },
+    { collection: hd15, games: [khfm, com] },
+  ],
+};
+
+/** Dream Drop Distance (Hades de la demostración) en la saga de Kingdom Hearts; Re:Chain of Memories (Celeste), fuera de ella. */
+async function withKingdomHearts(page: Page) {
+  await page.route("**/api/catalogo/colecciones**", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id")!;
+    return route.fulfill({ json: { ok: true, collections: COLLECTIONS[id] ?? [] } });
+  });
+  await page.route("**/api/catalogo/versiones", (route) => route.fulfill({ json: { ok: true, originals: {} } }));
+  await page.route("**/api/catalogo/series", (route) => route.fulfill({ json: { ok: true, sagas: {} } }));
+  await seedDemo(page);
+  const patches = {
+    Hades: { title: "Kingdom Hearts 3D: Dream Drop Distance", igdbId: 1226, releaseDate: "2012-03-29", gameType: "main", versionOf: 0, saga: "Kingdom Hearts", sagaOrder: null },
+    Celeste: { title: com.title, igdbId: com.igdbId, releaseDate: com.releaseDate, saga: null },
+  };
+  const extras = [
+    extra(20283, "Kingdom Hearts", "2002-03-28"),
+    extra(212758, "Kingdom Hearts Final Mix", "2013-03-14", 20283),
+    extra(20284, "Kingdom Hearts II", "2005-12-22"),
+    extra(221998, "Kingdom Hearts II Final Mix", "2014-10-02", 20284),
+  ];
+  await page.evaluate(
+    ({ patches, extras }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          const cursor = tx.objectStore("library").openCursor();
+          cursor.onsuccess = () => {
+            const c = cursor.result;
+            if (!c) return;
+            const value = c.value as { games?: Record<string, unknown>[]; extras?: unknown[] };
+            for (const g of value.games ?? []) Object.assign(g, (patches as Record<string, object>)[g.title as string] ?? {});
+            value.extras = [...(value.extras ?? []), ...extras];
+            c.update(value);
+            c.continue();
+          };
+        };
+      }),
+    { patches, extras },
+  );
+  await openApp(page, "/sagas?saga=Kingdom Hearts");
+}
+
+const versionsOf = (page: Page, title: string) => page.getByRole("group", { name: `Versiones de «${title}»` });
+
+test("desde el ⋯ de un juego que no tienes, «Lo tengo en una colección» marca los juegos que trae", async ({ page }) => {
+  await withKingdomHearts(page);
+  await expect(versionsOf(page, "Kingdom Hearts")).toContainText("Kingdom Hearts Final Mix. No lo tienes");
+
+  await page.getByRole("button", { name: "Opciones de «Kingdom Hearts Final Mix»" }).click();
+  await page.getByRole("button", { name: "«Kingdom Hearts Final Mix»: lo tengo en una colección" }).click();
+  const dialog = page.getByRole("dialog", { name: "Lo tengo en una colección" });
+  await expect(dialog).toContainText("«Kingdom Hearts Final Mix» viene en estas colecciones. ¿En cuál lo tienes?");
+  // La más reciente, ya elegida.
+  await expect(dialog.getByRole("radio", { name: /HD 1\.5 \+ 2\.5 ReMIX/ })).toBeChecked();
+
+  const games = dialog.getByRole("group", { name: "Juegos que trae" });
+  await expect(games.getByRole("checkbox", { name: /^Kingdom Hearts Final Mix/ })).toBeChecked();
+  await expect(games.getByRole("checkbox", { name: /^Kingdom Hearts Final Mix/ })).toBeDisabled();
+  await expect(games.getByRole("checkbox", { name: /Re:Chain of Memories.*ya lo tienes/ })).toBeDisabled();
+  await expect(games.getByRole("checkbox", { name: /^Kingdom Hearts II Final Mix/ })).toBeChecked();
+
+  // Sin plataforma no se marca.
+  await dialog.getByRole("button", { name: "Marcar 2 juegos" }).click();
+  await expect(dialog.getByText("Elige la plataforma de tu colección.")).toBeVisible();
+  await dialog.getByLabel("Plataforma").selectOption("PS4");
+  await dialog.getByRole("radio", { name: "Digital" }).click();
+  await dialog.getByRole("button", { name: "Marcar 2 juegos" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("2 juegos añadidos a tu biblioteca")).toBeVisible();
+
+  // En la saga ya son tuyos, cada uno en su parada.
+  await expect(versionsOf(page, "Kingdom Hearts")).toContainText("Pendiente");
+  await expect(versionsOf(page, "Kingdom Hearts")).not.toContainText("Kingdom Hearts Final Mix. No lo tienes");
+  await expect(versionsOf(page, "Kingdom Hearts II")).toContainText("Pendiente");
+
+  // Y en la biblioteca, con su copia en la colección.
+  await openApp(page, "/biblioteca?agrupar=ninguno");
+  await page.getByRole("link", { name: /^Kingdom Hearts II Final Mix/ }).first().click();
+  const inventory = page.getByRole("region", { name: "Inventario" });
+  await expect(inventory).toContainText("PS4");
+  await expect(inventory).toContainText("Digital");
+  await expect(inventory.getByRole("combobox", { name: "Cómo lo conseguiste" })).toHaveValue("pack");
+  await expect(inventory).toContainText("Kingdom Hearts HD 1.5 + 2.5 ReMIX");
+});
+
+test("se puede elegir otra colección y quitar juegos; «Deshacer» lo deja como estaba", async ({ page }) => {
+  await withKingdomHearts(page);
+  await page.getByRole("button", { name: "Opciones de «Kingdom Hearts II Final Mix»" }).click();
+  // Este no viene en ninguna colección que conozca IGDB: no se ofrece.
+  await expect(page.getByRole("button", { name: /lo tengo en una colección/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Opciones de «Kingdom Hearts Final Mix»" }).click();
+  await page.getByRole("button", { name: "«Kingdom Hearts Final Mix»: lo tengo en una colección" }).click();
+  const dialog = page.getByRole("dialog", { name: "Lo tengo en una colección" });
+  await dialog.getByRole("radio", { name: /HD 1\.5 Remix/ }).check();
+  const games = dialog.getByRole("group", { name: "Juegos que trae" });
+  await expect(games.getByRole("checkbox")).toHaveCount(2);
+  await dialog.getByLabel("Plataforma").selectOption("PS4");
+  await dialog.getByRole("button", { name: "Marcar 1 juego" }).click();
+  await expect(page.getByText("«Kingdom Hearts Final Mix» añadido a tu biblioteca")).toBeVisible();
+  await expect(versionsOf(page, "Kingdom Hearts")).not.toContainText("Kingdom Hearts Final Mix. No lo tienes");
+
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(versionsOf(page, "Kingdom Hearts")).toContainText("Kingdom Hearts Final Mix. No lo tienes");
+  await openApp(page, "/biblioteca?agrupar=ninguno");
+  await expect(page.getByRole("link", { name: /^Kingdom Hearts Final Mix/ })).toHaveCount(0);
+});

@@ -1,5 +1,5 @@
 import "server-only";
-import type { CatalogGame, GameSheet } from "./catalog";
+import type { CatalogGame, GameCollection, GameSheet } from "./catalog";
 import type { LaunchInfo } from "./launch";
 import type { GameType } from "./model";
 import { RELEASE_PLATFORMS, RELEASE_WINDOW_DAYS, type UpcomingGame } from "./releases";
@@ -398,4 +398,37 @@ export async function gameVersions(id: number): Promise<CatalogGame[]> {
   const ids = [...new Set([root, id, ...linked(rootLinks[0]), ...linked(own), ...editions.map((g) => g.id)])].slice(0, 60);
   const games = await fetchCatalogGames((fields) => `fields ${fields}; where id = (${ids.join(",")}); limit ${ids.length};`);
   return games.sort((a, b) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999") || a.title.localeCompare(b.title, "es"));
+}
+
+const byRelease = (a: CatalogGame, b: CatalogGame) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999") || a.title.localeCompare(b.title, "es");
+
+/**
+ * Las colecciones de IGDB (recopilatorios) en que viene un juego, cada una con los juegos que trae. Si trae otra
+ * colección (un «todo en uno»), cuentan los juegos de esa. Para «Lo tengo en una colección», en Sagas.
+ */
+export async function collectionsWith(id: number): Promise<GameCollection[]> {
+  type Bundled = { id: number; bundles?: number[]; game_type?: number };
+  const [own] = await igdb<Bundled[]>("games", `fields bundles; where id = ${id}; limit 1;`);
+  const bundleIds = (own?.bundles ?? []).slice(0, 10);
+  if (!bundleIds.length) return [];
+  const inside = await igdb<Bundled[]>("games", `fields bundles,game_type; where bundles = (${bundleIds.join(",")}); limit 200;`);
+  // Lo que trae una colección que viene dentro de otra (el tipo 3 de IGDB es «colección»).
+  const nestedIds = inside.filter((g) => g.game_type === 3).map((g) => g.id);
+  const nested = nestedIds.length ? await igdb<Bundled[]>("games", `fields bundles; where bundles = (${nestedIds.join(",")}); limit 200;`) : [];
+  const contentsOf = (bundle: number): number[] =>
+    inside
+      .filter((g) => g.bundles?.includes(bundle))
+      .flatMap((g) => (g.game_type === 3 ? nested.filter((n) => n.bundles?.includes(g.id)).map((n) => n.id) : [g.id]));
+  const contents = new Map(bundleIds.map((b) => [b, [...new Set(contentsOf(b))]]));
+  const ids = [...new Set([...bundleIds, ...[...contents.values()].flat()])].slice(0, 100);
+  const games = await fetchCatalogGames((fields) => `fields ${fields}; where id = (${ids.join(",")}); limit ${ids.length};`);
+  const byId = new Map(games.map((g) => [g.igdbId, g]));
+  // La más reciente primero: suele ser la que se vende hoy.
+  return bundleIds
+    .flatMap((b) => {
+      const collection = byId.get(b);
+      const list = (contents.get(b) ?? []).flatMap((g) => byId.get(g) ?? []).sort(byRelease);
+      return collection && list.some((g) => g.igdbId === id) ? [{ collection, games: list }] : [];
+    })
+    .sort((a, b) => (b.collection.releaseDate ?? "").localeCompare(a.collection.releaseDate ?? ""));
 }

@@ -9,7 +9,7 @@ import { ChangeVersionDialog } from "@/components/game/ChangeVersionDialog";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { StatusMark } from "@/components/ui/StatusMark";
-import type { CatalogGame, SeriesGamesResponse, SeriesResponse } from "@/lib/catalog";
+import type { CatalogGame, GameCollection, SeriesGamesResponse, SeriesResponse } from "@/lib/catalog";
 import { useLocalChoice } from "@/lib/local-choice";
 import { GAME_TYPE_LABEL, gameTypeLabel } from "@/lib/game-type";
 import { GAME_TYPES, type Game, type GameType, type SagaExtra, type SagaRole } from "@/lib/model";
@@ -43,6 +43,7 @@ import {
 import { useLibrary } from "@/lib/store";
 import { foldVersions, suggestJoins } from "@/lib/versions";
 import { IgdbSearch } from "./IgdbSearch";
+import { InCollectionButton, InCollectionDialog } from "./InCollectionDialog";
 import { JoinVersions, type VersionChange } from "./JoinVersions";
 import { useSagaCleanup } from "./useSagaCleanup";
 import { useVersionLinks } from "./useVersionLinks";
@@ -769,6 +770,8 @@ function StoryMap({
   const [options, setOptions] = useState<string | null>(null);
   // «Es la que tengo»: tu juego de esa parada pasa a ser esta versión (ver ChangeVersionDialog).
   const [mine, setMine] = useState<{ game: Game; extra: SagaExtra } | null>(null);
+  // «Lo tengo en una colección»: el juego que no tienes y las colecciones en que viene.
+  const [inCollection, setInCollection] = useState<{ igdbId: number; title: string; collections: GameCollection[] } | null>(null);
   // A qué parada se puede unir una como versión: las que tienen número de IGDB.
   const leads = storyGroups(story, order).flatMap((g) => {
     const lead = infoOf(g.lead);
@@ -860,6 +863,16 @@ function StoryMap({
               <Check aria-hidden />
               Es la que tengo
             </button>
+          )}
+          {s.kind === "falta" && s.extra.igdbId != null && (
+            <InCollectionButton
+              igdbId={s.extra.igdbId}
+              title={title}
+              onOpen={(collections) => {
+                setInCollection({ igdbId: s.extra.igdbId!, title, collections });
+                setOptions(null);
+              }}
+            />
           )}
           {canWish && (
             <button
@@ -1164,6 +1177,7 @@ function StoryMap({
           </div>
         </div>
       )}
+      {inCollection && <InCollectionDialog {...inCollection} onClose={() => setInCollection(null)} />}
       {mine && (
         <ChangeVersionDialog
           game={mine.game}
