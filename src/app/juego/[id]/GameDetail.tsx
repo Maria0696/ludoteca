@@ -25,6 +25,7 @@ import { CoverDialog } from "./CoverDialog";
 import { Inventory } from "./Inventory";
 import { MorePanel, PlayOptions, Quests, Records, TechSheet } from "./panels";
 import { TROPHY_STAGE, keeperLine, reachedStages, stagesFor } from "./progress";
+import { useSteamSynopsis } from "./useSteamSynopsis";
 
 /** El nombre va en una sola línea: si no cabe, la letra se reduce hasta que quepa. */
 function GameTitle({ title }: { title: string }) {
@@ -95,6 +96,9 @@ export function GameDetail({ id }: { id: string }) {
     if (won >= 0 && won !== TROPHY_STAGE && game) toast(`¡Nivel superado: ${stagesFor(game)[won]}!`);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo avisa cuando cambian los niveles conseguidos
   }, [id, reachedKey]);
+
+  // La sinopsis en español, de Steam, si la de ahora es la de IGDB en inglés.
+  useSteamSynopsis(game, (patch) => actions.updateGame(id, patch));
 
   if (!game) {
     return (
