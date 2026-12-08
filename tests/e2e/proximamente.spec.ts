@@ -1,7 +1,21 @@
 import { type Page, expect, test } from "@playwright/test";
 import { formatMoney } from "../../src/lib/format";
 import { launchOfRelease, launchesFrom } from "../../src/lib/igdb-maps";
-import { daysSinceLaunch, isUpcoming, launchEnd, launchFor, launchLabel, launchSortKey, launchTile, madridToday } from "../../src/lib/launch";
+import {
+  daysSinceLaunch,
+  isUpcoming,
+  launchEnd,
+  launchFor,
+  launchLabel,
+  launchPatch,
+  launchShift,
+  launchShort,
+  launchSortKey,
+  launchStart,
+  launchTile,
+  madridToday,
+  recentShift,
+} from "../../src/lib/launch";
 import { launchNotification, planLaunches } from "../../src/lib/launch-push";
 import { launchesToCheck } from "../../src/lib/launch-sync";
 import { type WishItem, createGame, emptyLibrary, wishSchema } from "../../src/lib/model";
@@ -136,6 +150,57 @@ test("la fecha se guarda en el navegador y en la nube, y solo con el formato de 
   for (const bad of ["2027-13", "2027-T5", "27", "mañana", "2027-03-32"]) expect(wishSchema.safeParse(wish({ launch: bad })).success, bad).toBe(false);
 });
 
+test("se retrasa o se adelanta: solo si sale fuera del plazo de antes; concretarla no cuenta", () => {
+  expect(launchStart("2027-03-12")).toBe("2027-03-12");
+  expect(launchStart("2027-03")).toBe("2027-03-01");
+  expect(launchStart("2027-T2")).toBe("2027-04-01");
+  expect(launchStart("2027")).toBe("2027-01-01");
+  expect(launchStart("pendiente")).toBeNull();
+
+  expect(launchShift("2026-12-10", "2027-03-12")).toBe("late");
+  expect(launchShift("2027-03-12", "2026-12-10")).toBe("early");
+  expect(launchShift("2026", "2027-T1")).toBe("late");
+  expect(launchShift("2027-T2", "2027-03")).toBe("early");
+  // Concretarla dentro del mismo plazo, o con «pendiente» o sin fecha antes o ahora: nada.
+  for (const [before, after] of [
+    ["2027", "2027-03-12"],
+    ["2027-T1", "2027-03"],
+    ["2027-03-12", "2027-03"],
+    ["2027-03-12", "2027-03-12"],
+    ["pendiente", "2027-03-12"],
+    ["2027-03-12", "pendiente"],
+    [null, "2027-03-12"],
+    ["2027-03-12", null],
+  ] as const)
+    expect(launchShift(before, after), `${before} → ${after}`).toBeNull();
+
+  const today = "2026-12-04";
+  expect(launchPatch({ launch: "2026-12-10" }, "2027-03-12", today)).toEqual({ launch: "2027-03-12", launchBefore: "2026-12-10", launchChangedOn: today });
+  expect(launchPatch({ launch: "2027" }, "2027-03-12", today)).toEqual({ launch: "2027-03-12" });
+  expect(launchPatch({ launch: null }, "2027-03-12", today)).toEqual({ launch: "2027-03-12" });
+
+  // Se dice durante un mes, mientras no haya salido.
+  const moved = wish({ launch: "2027-03-12", launchBefore: "2026-12-10", launchChangedOn: "2026-11-20" });
+  expect(recentShift(moved, today)).toEqual({ kind: "late", before: "2026-12-10" });
+  expect(recentShift(moved, "2026-12-20")).toEqual({ kind: "late", before: "2026-12-10" });
+  expect(recentShift(moved, "2026-12-21")).toBeNull();
+  expect(recentShift({ ...moved, launch: "2026-12-03" }, today)).toBeNull();
+  expect(recentShift({ ...moved, launchChangedOn: null }, today)).toBeNull();
+  // Si luego se concreta dentro del plazo de antes, ya no se ha movido.
+  expect(recentShift({ ...moved, launch: "2026-12-10" }, today)).toBeNull();
+  expect(recentShift(wish({ launch: "2026-12-20", launchBefore: "2027", launchChangedOn: today }), today)).toEqual({ kind: "early", before: "2027" });
+
+  expect(launchShort("2026-12-10", today)).toBe("10 dic 2026");
+  expect(launchShort("2027-03", today)).toBe("marzo de 2027");
+  expect(launchShort("2027-T1", today)).toBe("primer trimestre de 2027");
+  expect(launchShort("2027", today)).toBe("2027");
+
+  // Se guarda en el navegador y en la nube.
+  const back = libraryFromRows(libraryToRows({ ...emptyLibrary(), wishlist: [moved] })).wishlist[0];
+  expect([back.launchBefore, back.launchChangedOn]).toEqual(["2026-12-10", "2026-11-20"]);
+  expect(wishSchema.safeParse(wish({ launchBefore: "mañana" })).success).toBe(false);
+});
+
 test("qué fechas mirar hoy: las que aún no han salido, una vez al día; las que no se saben, una vez a la semana", () => {
   const today = "2026-12-04";
   const upcoming = wish({ igdbId: 1, launch: "2027" });
@@ -155,18 +220,29 @@ test("el aviso de que sale: una vez, el día que sale o hasta dos días después
   const silksong = wish({ title: "Sea of Sorrow", platform: "Switch", launch: "2026-12-04" });
   const old = wish({ title: "Rayman", platform: "PC", launch: "2026-11-20" });
   const later = wish({ title: "Duskbloods", igdbId: 11, launch: "2027" });
+  const delayed = wish({ title: "Armatus", platform: "PC", igdbId: 12, launch: "2026-12-20" });
+  const refined = wish({ title: "Marathon", platform: "PC", igdbId: 13, launch: "2027" });
   const { changes, notify } = planLaunches(
-    [laufey, silksong, old, later],
-    // IGDB dice que Laufey ha salido hoy; Duskbloods, sigue en 2027.
-    { "10": { any: "2026-12-04", byPlatform: { PC: "2026-12-04" } }, "11": { any: "2027", byPlatform: {} } },
+    [laufey, silksong, old, later, delayed, refined],
+    // IGDB dice que Laufey ha salido hoy; Duskbloods, sigue en 2027; Armatus se va a febrero; Marathon ya tiene día.
+    {
+      "10": { any: "2026-12-04", byPlatform: { PC: "2026-12-04" } },
+      "11": { any: "2027", byPlatform: {} },
+      "12": { any: "2027-02", byPlatform: { PC: "2027-02" } },
+      "13": { any: "2027-05-01", byPlatform: {} },
+    },
     today,
   );
   expect(notify.map((w) => w.title)).toEqual(["God of War Laufey", "Sea of Sorrow"]);
   expect(changes).toEqual([
-    { id: laufey.id, launch: "2026-12-04", noticed: true },
+    // Se ha adelantado (y ya ha salido): también la fecha de antes.
+    { id: laufey.id, launch: "2026-12-04", noticed: true, before: "2027-03-12", changedOn: today },
     { id: silksong.id, launch: "2026-12-04", noticed: true },
     // Salió hace dos semanas (se añadió tarde, o la tarea no pasó): se apunta, sin avisar.
     { id: old.id, launch: "2026-11-20", noticed: true },
+    // Se retrasa: la de antes y el día; concretarla, solo la nueva.
+    { id: delayed.id, launch: "2027-02", noticed: false, before: "2026-12-20", changedOn: today },
+    { id: refined.id, launch: "2027-05-01", noticed: false },
   ]);
   expect(launchNotification([notify[0]], today)).toEqual({ title: "¡Hoy sale God of War Laufey!", body: `En PC. Ya a la venta: ${formatMoney(69.99)} en Steam`, url: "/deseos" });
   expect(launchNotification([{ ...silksong, launch: "2026-12-03" }], today)).toEqual({ title: "Ya ha salido Sea of Sorrow", body: "En Switch. Míralo en tu lista de deseos.", url: "/deseos" });
@@ -345,4 +421,34 @@ test("la fecha llega sola de IGDB (una vez al día), y a mano si el deseo no est
   await page.getByRole("button", { name: "Más acciones de God of War Laufey" }).last().click();
   await page.getByRole("button", { name: "Editar God of War Laufey" }).last().click();
   await expect(page.getByRole("dialog", { name: "Editar «God of War Laufey»" }).getByLabel("Fecha de salida")).toHaveCount(0);
+});
+
+test("en «Próximamente», si IGDB ha movido la fecha hace poco: «se retrasa» o «se adelanta» y la de antes, tachada", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-04T10:00:00"));
+  await page.route("**/api/catalogo/lanzamientos", (route) => route.fulfill({ json: { ok: true, launches: { "10": { any: "2027-03-12", byPlatform: {} } } } }));
+  await withWishes(page, [
+    wish({ title: "God of War Laufey", platform: "PC", igdbId: 10, launch: "2026-12-20" }),
+    wish({ title: "Sea of Sorrow", platform: "Switch", launch: "2026-12-15", launchBefore: "2027", launchChangedOn: "2026-11-30" }),
+    // Hace más de un mes: ya no se dice.
+    wish({ title: "The Duskbloods", platform: "Switch", launch: "2027-T3", launchBefore: "2027-T1", launchChangedOn: "2026-10-20" }),
+  ]);
+  await openApp(page, "/deseos");
+  await page.getByRole("tab", { name: "Próximamente (3)" }).click();
+  const item = (t: string) => page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: t });
+  // Laufey: IGDB la pasa del 20 de diciembre a marzo.
+  await expect(item("God of War Laufey")).toContainText("Faltan 98 días se retrasaantes: 20 dic 2026");
+  await expect(item("God of War Laufey").locator("s")).toHaveText("20 dic 2026");
+  await expect(item("Sea of Sorrow")).toContainText("Faltan 11 días se adelantaantes: 2027");
+  await expect(item("The Duskbloods")).not.toContainText("antes:");
+  await expect(item("The Duskbloods")).not.toContainText("se retrasa");
+
+  // Una fecha puesta a mano lo quita.
+  await page.getByRole("button", { name: "Más acciones de Sea of Sorrow" }).last().click();
+  await page.getByRole("button", { name: "Editar Sea of Sorrow" }).last().click();
+  const dialog = page.getByRole("dialog", { name: "Editar «Sea of Sorrow»" });
+  await dialog.getByLabel("Fecha de salida").fill("16/12/2026");
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(item("Sea of Sorrow")).toContainText("Faltan 12 días");
+  await expect(item("Sea of Sorrow")).not.toContainText("se adelanta");
+  await expect(item("Sea of Sorrow")).not.toContainText("antes:");
 });

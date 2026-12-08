@@ -441,3 +441,27 @@ test("Lanzamientos, en el menú de arriba", async ({ page }) => {
   await expect(nav.getByRole("link", { name: "Lanzamientos" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Lanzamientos", level: 1 })).toBeVisible();
 });
+
+test("Lanzamientos: si IGDB ha movido hace poco la fecha de un deseo, «se retrasa» o «se adelanta» y la de antes", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
+  await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: upcoming } }));
+  await withLibrary(
+    page,
+    [
+      wish({ title: "Silver Palace", igdbId: 3, platform: "PS5", launch: "2026-12-14", launchBefore: "2026-12-09", launchChangedOn: "2026-12-02" }),
+      wish({ title: "Armatus", igdbId: 4, platform: "PC", launch: "2027-01-07", launchBefore: "2027-T2", launchChangedOn: "2026-12-05" }),
+      // Hace más de un mes: ya no se dice.
+      wish({ title: "Attack on Titan 3", igdbId: 1, platform: "PC", launch: "2026-12-07", launchBefore: "2027", launchChangedOn: "2026-10-01" }),
+    ],
+    ["PC", "PS5"],
+  );
+  await page.goto("/lanzamientos");
+  const calendar = page.getByRole("region", { name: "Calendario" });
+  const day = (name: string) => calendar.getByRole("group", { name, exact: true });
+  await expect(day("14 de diciembre")).toContainText("Silver PalacePS5se retrasaantes: 9 dic 2026En deseos");
+  await expect(day("7 de diciembre")).toContainText("Attack on Titan 3");
+  await expect(day("7 de diciembre")).not.toContainText("antes:");
+  // En enero.
+  await calendar.getByRole("button", { name: "Mes siguiente" }).click();
+  await expect(day("7 de enero")).toContainText("ArmatusPCse adelantaantes: segundo trimestre de 2027En deseos");
+});

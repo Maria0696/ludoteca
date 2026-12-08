@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import type { LaunchesResponse } from "./catalog";
-import { daysBetween, isUpcoming, launchFor } from "./launch";
+import { daysBetween, isUpcoming, launchFor, launchPatch } from "./launch";
 import { type WishItem, todayIso } from "./model";
 import { useLibrary } from "./store";
 
@@ -81,7 +81,7 @@ export async function syncLaunches(wishlist: WishItem[], updateWish: UpdateWish)
         if (!info) continue;
         const launch = launchFor(w, info);
         if (launch !== (w.launch ?? null)) {
-          updateWish(w.id, { launch });
+          updateWish(w.id, launchPatch(w, launch, today));
           changed.add(w.igdbId!);
         }
       }

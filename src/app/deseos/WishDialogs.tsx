@@ -77,7 +77,12 @@ export function WishEditor({ wish, onClose }: { wish?: WishItem; onClose: () => 
       notes: notes.trim() || null,
       ...(picked ? { coverUrl: picked.coverUrl, igdbId: picked.igdbId, genres: picked.genres } : {}),
       // Enlazado con IGDB, la fecha la pone la app (otro juego elegido: se vuelve a mirar); si no, la escrita.
-      ...(linked ? (picked ? { launch: null } : {}) : { launch: launchParsed.ok ? launchParsed.iso : null }),
+      // Una fecha puesta a mano (u otro juego del catálogo) quita el «se retrasa» que hubiera.
+      ...(linked
+        ? picked
+          ? { launch: null, launchBefore: null, launchChangedOn: null }
+          : {}
+        : { launch: launchParsed.ok ? launchParsed.iso : null, launchBefore: null, launchChangedOn: null }),
     };
     if (wish) actions.updateWish(wish.id, data);
     else if (multi) {

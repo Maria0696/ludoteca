@@ -1,5 +1,5 @@
 import { formatMoney } from "./format";
-import { type LaunchInfo, daysBetween, launchFor } from "./launch";
+import { type LaunchInfo, daysBetween, launchFor, launchShift } from "./launch";
 import type { WishItem } from "./model";
 import type { PushPayload } from "./offer-push";
 import { storeIn } from "./price-watch";
@@ -10,7 +10,8 @@ import { groupWishes } from "./wish-groups";
  * fecha de los que aún no se ha avisado y sus fechas de IGDB de ahora.
  */
 
-export type LaunchChange = { id: string; launch: string | null; noticed: boolean };
+/** Lo que se apunta de un deseo; si su fecha se ha movido, también la de antes y el día del cambio. */
+export type LaunchChange = { id: string; launch: string | null; noticed: boolean; before?: string | null; changedOn?: string };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Hasta cuántos días después de salir se avisa todavía (por si la tarea falló esos días); después, se apunta sin avisar. */
@@ -29,7 +30,10 @@ export function planLaunches(wishes: WishItem[], fresh: Record<string, LaunchInf
     const launch = info ? launchFor(w, info) : (w.launch ?? null);
     const out = launch != null && DAY.test(launch) && launch <= today;
     if (out && daysBetween(launch, today) <= LATE_DAYS) notify.push({ ...w, launch });
-    if (out || launch !== (w.launch ?? null)) changes.push({ id: w.id, launch, noticed: out });
+    if (out || launch !== (w.launch ?? null)) {
+      const moved = launchShift(w.launch, launch);
+      changes.push({ id: w.id, launch, noticed: out, ...(moved ? { before: w.launch, changedOn: today } : {}) });
+    }
   }
   return { changes, notify };
 }
