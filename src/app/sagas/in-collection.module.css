@@ -1,0 +1,123 @@
+/* «Lo tengo en una colección»: la colección, la plataforma y el formato, y los juegos que trae. */
+.body {
+  display: grid;
+  gap: 14px;
+}
+.lead,
+.note {
+  margin: 0;
+  color: var(--muted);
+}
+.note {
+  font-size: var(--size-note);
+}
+.choices {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto 44px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 2px transparent;
+}
+div.choice {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+label.choice {
+  cursor: pointer;
+}
+.choice:has(input:checked) {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.choice:has(input:focus-visible),
+.game:has(input:focus-visible) {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.choice input,
+.game input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+.thumb {
+  width: 44px;
+  aspect-ratio: 3 / 4;
+}
+/* Sin carátula, el hueco sin letras: en tan poco sitio no se leerían. */
+.thumb :global(.cover-fallback) > * {
+  display: none;
+}
+.text {
+  display: grid;
+  gap: 2px;
+}
+.title {
+  color: var(--white);
+  overflow-wrap: anywhere;
+}
+.meta {
+  color: var(--faint);
+  font-size: var(--size-note);
+}
+.copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 520px) {
+  .copy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.formats [aria-checked="true"],
+.formats [aria-checked="true"]:hover {
+  background: var(--paper);
+  color: var(--window);
+  box-shadow: none;
+}
+.games {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  background: var(--raised);
+}
+.games legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--muted);
+  font-family: var(--font-term);
+  font-size: var(--size-body);
+}
+.game {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  color: var(--white);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.game[data-disabled] {
+  cursor: default;
+  color: var(--muted);
+}

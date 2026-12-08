@@ -43,6 +43,8 @@ export type LoadState = "loading" | "ready" | "error" | "setup";
 interface Actions {
   reload(): Promise<void>;
   addGame(game: NewGameInput, copy?: NewCopyInput): Game;
+  /** Varios juegos, cada uno con su copia, en un solo guardado (los de una colección). Devuelve cómo deshacerlo. */
+  addGames(items: { game: NewGameInput; copy: NewCopyInput }[]): () => void;
   updateGame(id: string, patch: Partial<Game>): void;
   /** Varios cambios a la vez, guardados de una sola vez (p. ej. la cronología de una saga). */
   updateGames(patches: { id: string; patch: Partial<Game> }[]): void;
@@ -305,6 +307,44 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           for (const id of dropped) await r.deleteExtra(id);
         });
         return added;
+      },
+
+      addGames(items) {
+        const before = libRef.current;
+        const created = items.map(({ game: input, copy }) => {
+          const game = createGame(input);
+          return { game, copy: createCopy(game.id, copy) };
+        });
+        const { games, dropped } = absorbExtras(
+          created.map((c) => c.game),
+          before.extras,
+        );
+        const copies = created.map((c) => c.copy);
+        const gone = before.extras.filter((x) => dropped.includes(x.id));
+        commit({
+          ...before,
+          games: [...before.games, ...games],
+          copies: [...before.copies, ...copies],
+          extras: before.extras.filter((x) => !dropped.includes(x.id)),
+        });
+        void persist(async (r) => {
+          await r.save({ games, copies });
+          for (const x of gone) await r.deleteExtra(x.id);
+        });
+        return () => {
+          const ids = new Set(games.map((g) => g.id));
+          const now = libRef.current;
+          commit({
+            ...now,
+            games: now.games.filter((g) => !ids.has(g.id)),
+            copies: now.copies.filter((c) => !ids.has(c.gameId)),
+            extras: [...now.extras, ...gone],
+          });
+          void persist(async (r) => {
+            for (const id of ids) await r.deleteGame(id);
+            await r.save({ extras: gone });
+          });
+        };
       },
 
       updateGame(id, patch) {

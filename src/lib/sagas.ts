@@ -333,7 +333,15 @@ export function absorbExtras(games: Game[], extras: SagaExtra[]): { games: Game[
     for (const x of matches) dropped.add(x.id);
     const [x] = matches;
     // Si su saga estaba quitada del apartado, llega quitado también.
-    return { ...g, saga: x.saga, sagaOrder: x.sagaOrder ?? null, sagaHidden: x.hidden ?? false, releaseDate: g.releaseDate ?? x.releaseDate ?? null };
+    return {
+      ...g,
+      saga: x.saga,
+      sagaOrder: x.sagaOrder ?? null,
+      sagaHidden: x.hidden ?? false,
+      releaseDate: g.releaseDate ?? x.releaseDate ?? null,
+      // Sigue dentro de la parada de su original, como estaba.
+      versionOf: g.versionOf ?? x.versionOf ?? null,
+    };
   });
   return { games: out, dropped: [...dropped] };
 }
