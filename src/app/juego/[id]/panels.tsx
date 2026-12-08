@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageUp, Infinity as InfinityIcon, Plus, Search, Trash2, Trophy } from "lucide-react";
+import { ArrowLeftRight, ImageUp, Infinity as InfinityIcon, Plus, Search, Trash2, Trophy } from "lucide-react";
 import { useState } from "react";
 import { TROPHY_URL } from "@/components/pixel/sprites";
 import { daysBetween } from "@/lib/backup-reminder";
@@ -563,11 +563,14 @@ export function MorePanel({
   game,
   update,
   onChangeCover,
+  onChangeVersion,
   onDelete,
 }: {
   game: Game;
   update: Update;
   onChangeCover: () => void;
+  /** Pasarlo a otra versión de IGDB (la Director's Cut en vez del juego base). */
+  onChangeVersion: () => void;
   onDelete: () => void;
 }) {
   return (
@@ -599,6 +602,10 @@ export function MorePanel({
         <button type="button" className={styles.action} onClick={onChangeCover}>
           <ImageUp aria-hidden />
           Cambiar carátula
+        </button>
+        <button type="button" className={styles.action} onClick={onChangeVersion} aria-haspopup="dialog">
+          <ArrowLeftRight aria-hidden />
+          Cambiar de versión
         </button>
         <button type="button" className={`${styles.action} ${styles.danger}`} onClick={onDelete}>
           <Trash2 aria-hidden />

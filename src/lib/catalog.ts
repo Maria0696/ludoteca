@@ -91,3 +91,8 @@ export type VersionsResponse =
 export type SeriesGamesResponse =
   | { ok: true; games: CatalogGame[] }
   | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };
+
+/** Respuesta de /api/catalogo/versiones-del-juego: las versiones de un juego, él incluido, por fecha. */
+export type VersionChoicesResponse =
+  | { ok: true; games: CatalogGame[] }
+  | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };

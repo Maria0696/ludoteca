@@ -26,6 +26,7 @@ import {
 } from "./model";
 import { isSupabaseConfigured, localModeAllowed } from "./config";
 import { LocalRepository } from "./repo/local";
+import type { VersionChange } from "./change-version";
 import { archiveRun, reopenSameDayRun, runNumber } from "./runs";
 import { absorbExtras, ownedExtras } from "./sagas";
 import type { Changes, Repository, StorageMode } from "./repo/types";
@@ -45,6 +46,8 @@ interface Actions {
   updateGame(id: string, patch: Partial<Game>): void;
   /** Varios cambios a la vez, guardados de una sola vez (p. ej. la cronología de una saga). */
   updateGames(patches: { id: string; patch: Partial<Game> }[]): void;
+  /** Pasa un juego a otra versión de IGDB (ver `versionChange`), en un solo guardado. Devuelve cómo deshacerlo. */
+  changeVersion(id: string, change: VersionChange): () => void;
   setStatus(id: string, status: GameStatus): void;
   /** Empieza otra vuelta de un juego ya superado: lo terminado se guarda y no se pierde. */
   replay(id: string): void;
@@ -316,6 +319,36 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           return game ? [patched(game, patch)] : [];
         });
         if (games.length) void saveGames(games);
+      },
+
+      changeVersion(id, { patch, drop, left }) {
+        const before = findGame(id);
+        if (!before) return () => {};
+        const game = patched(before, patch);
+        const stamp = nowIso();
+        const added = left ? { ...left, id: newId(), createdAt: stamp, updatedAt: stamp } : null;
+        const dropped = libRef.current.extras.filter((x) => drop.includes(x.id));
+        commit({
+          ...libRef.current,
+          games: replaceById(libRef.current.games, game),
+          extras: [...libRef.current.extras.filter((x) => !drop.includes(x.id)), ...(added ? [added] : [])],
+        });
+        void persist(async (r) => {
+          await r.save({ games: [game], extras: added ? [added] : [] });
+          for (const x of dropped) await r.deleteExtra(x.id);
+        });
+        return () => {
+          const back = { ...before, updatedAt: nowIso() };
+          commit({
+            ...libRef.current,
+            games: replaceById(libRef.current.games, back),
+            extras: [...libRef.current.extras.filter((x) => x.id !== added?.id && !drop.includes(x.id)), ...dropped],
+          });
+          void persist(async (r) => {
+            await r.save({ games: [back], extras: dropped });
+            if (added) await r.deleteExtra(added.id);
+          });
+        };
       },
 
       setStatus(id, status) {

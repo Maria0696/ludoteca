@@ -378,3 +378,24 @@ async function everyDatedRelease(platformIds: number[], from: number, to: number
   }
   return gamesFromReleaseRows(rows);
 }
+
+/**
+ * Las versiones de un juego de IGDB, él incluido: el original (si este es una versión suya) y lo que IGDB relaciona
+ * con él como edición, remake, remaster, port o versión ampliada. Para «Cambiar de versión»; por fecha de salida.
+ */
+export async function gameVersions(id: number): Promise<CatalogGame[]> {
+  type Links = IgdbVersionParent & { version_parent?: number | null };
+  const LINKS = "fields version_parent,remakes,remasters,ports,expanded_games;";
+  const linked = (g: Links | undefined) => [...(g?.remakes ?? []), ...(g?.remasters ?? []), ...(g?.ports ?? []), ...(g?.expanded_games ?? [])];
+  const [own] = await igdb<Links[]>("games", `${LINKS} where id = ${id}; limit 1;`);
+  if (!own) return [];
+  // El original: el de su `version_parent` (una edición) o el que lo tiene como remake, remaster, port o ampliado.
+  const root = own.version_parent ?? (await versionParents(String(id)))[0]?.id ?? id;
+  const [rootLinks, editions] = await Promise.all([
+    root === id ? Promise.resolve([own]) : igdb<Links[]>("games", `${LINKS} where id = ${root}; limit 1;`),
+    igdb<{ id: number }[]>("games", `fields id; where version_parent = ${root}; limit 50;`),
+  ]);
+  const ids = [...new Set([root, id, ...linked(rootLinks[0]), ...linked(own), ...editions.map((g) => g.id)])].slice(0, 60);
+  const games = await fetchCatalogGames((fields) => `fields ${fields}; where id = (${ids.join(",")}); limit ${ids.length};`);
+  return games.sort((a, b) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999") || a.title.localeCompare(b.title, "es"));
+}

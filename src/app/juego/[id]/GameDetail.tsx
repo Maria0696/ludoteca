@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { arcade, terminal } from "@/app/entrar/fonts";
 import { useAddGame } from "@/components/game/AddGameProvider";
+import { ChangeVersionDialog } from "@/components/game/ChangeVersionDialog";
 import { TROPHY_URL } from "@/components/pixel/sprites";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
@@ -61,6 +62,7 @@ export function GameDetail({ id }: { id: string }) {
   const { open: openAdd, details } = useAddGame();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [coverDialog, setCoverDialog] = useState(false);
+  const [versionDialog, setVersionDialog] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [hopSignal, setHopSignal] = useState(0);
   const [celebrating, setCelebrating] = useState(false);
@@ -250,6 +252,7 @@ export function GameDetail({ id }: { id: string }) {
               game={game}
               update={update}
               onChangeCover={() => setCoverDialog(true)}
+              onChangeVersion={() => setVersionDialog(true)}
               onDelete={() => setConfirmDelete(true)}
             />
           </Foldable>
@@ -289,6 +292,8 @@ export function GameDetail({ id }: { id: string }) {
       >
         <p>Se eliminarán también sus copias ({copies.length}). Tendrás unos segundos para deshacerlo.</p>
       </Dialog>
+
+      {versionDialog && <ChangeVersionDialog game={game} onClose={() => setVersionDialog(false)} />}
 
       {coverDialog && (
         <CoverDialog
