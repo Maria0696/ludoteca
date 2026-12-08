@@ -461,7 +461,7 @@ test("al tocar un deseo se abre su ficha de IGDB: cuándo sale en tus plataforma
   expect(asked).toEqual(["42", "41"]);
 });
 
-test("al apuntar un precio, la tienda se elige de una lista fija (sin las ya usadas) o se escribe con «Otra…»", async ({ page }) => {
+test("al apuntar un precio, la tienda se elige de una lista fija, por orden alfabético (sin las ya usadas), o se escribe con «Otra…»", async ({ page }) => {
   await withWishes(page, [
     wish({ title: "Captain Toad: Treasure Tracker", platform: "Switch" }),
     wish({ title: "Okami HD", platform: "PS4", prices: [{ id: "p", amount: 9.99, regular: null, until: null, store: "Tienda de la esquina", date: "2026-11-20" }] }),
@@ -475,7 +475,7 @@ test("al apuntar un precio, la tienda se elige de una lista fija (sin las ya usa
   let dialog = await open();
   const store = dialog.getByLabel("Tienda");
   await expect(store.getByRole("option")).toHaveText([
-    "Sin indicar", "Game", "CEX", "Nintendo eShop", "PlayStation Store", "Steam", "Epic Games", "EA", "Ubisoft", "Meta Store", "Instant Gaming", "Otra…",
+    "Sin indicar", "CEX", "EA", "Epic Games", "Game", "Instant Gaming", "Meta Store", "Nintendo eShop", "PlayStation Store", "Steam", "Ubisoft", "Otra…",
   ]);
   await expect(store).toHaveValue("");
   await expect(dialog.getByLabel("Nombre de la tienda")).toHaveCount(0);
