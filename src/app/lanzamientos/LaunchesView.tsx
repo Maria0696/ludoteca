@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { GameSheetDialog } from "@/components/game/GameSheetDialog";
 import { isUpcoming, launchLabel, launchSortKey } from "@/lib/launch";
 import { todayIso } from "@/lib/model";
 import {
@@ -24,7 +25,6 @@ import {
 } from "@/lib/releases";
 import { useLibrary } from "@/lib/store";
 import { ownedGame, platformChoices, platformList } from "@/lib/wish-groups";
-import { GameSheetDialog } from "./GameSheetDialog";
 import styles from "./lanzamientos.module.css";
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -400,7 +400,32 @@ export function LaunchesView() {
         </>
       )}
 
-      <GameSheetDialog release={sheetRelease} today={today} onClose={() => setSheetKey(null)} onAdd={addWish} />
+      <GameSheetDialog
+        game={
+          sheetRelease && {
+            igdbId: sheetRelease.game.igdbId,
+            title: sheetRelease.game.title,
+            coverUrl: sheetRelease.game.coverUrl,
+            launches: sheetRelease.game.launches,
+            hypes: sheetRelease.game.hypes,
+          }
+        }
+        today={today}
+        onClose={() => setSheetKey(null)}
+        actions={
+          sheetRelease &&
+          (sheetRelease.wish ? (
+            <Link href="/deseos" className="btn">
+              En deseos
+            </Link>
+          ) : (
+            <button type="button" className="btn btn-ink" onClick={() => addWish(sheetRelease)}>
+              <Plus aria-hidden />
+              Deseo
+            </button>
+          ))
+        }
+      />
     </div>
   );
 }

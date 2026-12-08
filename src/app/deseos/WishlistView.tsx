@@ -4,6 +4,7 @@ import { Ellipsis, History, ListChecks, ListPlus, PackageCheck, Pencil, Plus, Re
 import Link from "next/link";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { GameSheetDialog, type SheetGame } from "@/components/game/GameSheetDialog";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -95,6 +96,8 @@ export function WishlistView() {
   // Las plataformas en las que salió cada juego y aún no deseas: una etiqueta junto a su título, que abre su cuadro.
   const missing = useMissingPlatforms();
   const [missingOf, setMissingOf] = useState<number | null>(null);
+  // El juego (por su número de IGDB) cuya ficha está abierta.
+  const [sheetOf, setSheetOf] = useState<number | null>(null);
   // El menú de «⋯» se cierra con Escape (y vuelve a «⋯») o tocando fuera de él.
   useEffect(() => {
     if (!more) return;
@@ -202,6 +205,17 @@ export function WishlistView() {
 
   // Un juego deseado en varias plataformas, en una sola tarjeta: la cabecera cuenta juegos, no entradas.
   const groups = useMemo(() => groupWishes(visible), [visible]);
+  // La ficha abierta: el juego con sus deseos y, de los que aún no han salido, cuándo sale en cada plataforma.
+  const sheetGame = useMemo((): SheetGame | null => {
+    const wishes = sheetOf == null ? [] : library.wishlist.filter((w) => w.igdbId === sheetOf);
+    if (sheetOf == null || !wishes.length) return null;
+    return {
+      igdbId: sheetOf,
+      title: [...wishes].sort((a, b) => a.title.length - b.title.length)[0].title,
+      coverUrl: wishes.find((w) => w.coverUrl)?.coverUrl ?? null,
+      launches: Object.fromEntries(wishes.flatMap((w) => (w.platform && w.launch && isUpcoming(w.launch, today) ? [[w.platform, w.launch]] : []))),
+    };
+  }, [sheetOf, library.wishlist, today]);
   const gameCount = useMemo(() => groupWishes(library.wishlist).length, [library.wishlist]);
 
   const filtered = q || priorities.length || platform;
@@ -706,7 +720,14 @@ export function WishlistView() {
                 return (
                   <li key={group[0].id} className={styles.item}>
                     <div className={styles.coverBox}>
-                      <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
+                      {/* La carátula abre la ficha del juego, para el ratón y el dedo; con el teclado, el título. */}
+                      {igdbId != null ? (
+                        <button type="button" className={styles.coverBtn} tabIndex={-1} aria-hidden onClick={() => setSheetOf(igdbId)}>
+                          <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
+                        </button>
+                      ) : (
+                        <Cover src={group.find((w) => w.coverUrl)?.coverUrl ?? null} title={title} className={styles.cover} />
+                      )}
                       {/* Ya lo tienes en otra plataforma: una franja cian en la carátula, que lleva a su ficha. */}
                       {owned && (
                         <Link
@@ -730,7 +751,13 @@ export function WishlistView() {
                     <div className={styles.body}>
                       <div className={styles.titleLine}>
                         <strong className={styles.title}>
-                          {title}
+                          {igdbId != null ? (
+                            <button type="button" className={styles.titleBtn} aria-haspopup="dialog" onClick={() => setSheetOf(igdbId)}>
+                              {title}
+                            </button>
+                          ) : (
+                            title
+                          )}
                           {fresh != null && <span className={styles.outBadge}>{fresh === 0 ? "¡Sale hoy!" : "¡Ya ha salido!"}</span>}
                         </strong>
                         {shared && (
@@ -802,6 +829,7 @@ export function WishlistView() {
       {dialog?.kind === "convert" && <ConvertDialog wish={dialog.wish} onClose={() => setDialog(null)} />}
       {dialog?.kind === "platform" && <AddPlatformDialog wishId={dialog.wish.id} onClose={() => setDialog(null)} />}
       {dialog?.kind === "stores" && <StoresDialog wishId={dialog.wish.id} onClose={() => setDialog(null)} />}
+      <GameSheetDialog game={sheetGame} today={today} onClose={() => setSheetOf(null)} />
       {missingOf != null && missing.byIgdb.get(missingOf) && (
         <MissingDialog
           missing={missing.byIgdb.get(missingOf)!}
