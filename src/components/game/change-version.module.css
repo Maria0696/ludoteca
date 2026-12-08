@@ -1,0 +1,124 @@
+/* «Cambiar de versión»: las versiones de IGDB para elegir, qué cambia y qué se queda, y la carátula. */
+.body {
+  display: grid;
+  gap: 14px;
+}
+.lead,
+.note {
+  margin: 0;
+  color: var(--muted);
+}
+.choices {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 2px transparent;
+  cursor: pointer;
+}
+.choice:has(input:checked) {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.choice:has(input:focus-visible) {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.choice[data-disabled] {
+  cursor: default;
+}
+.choice input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+.thumb {
+  width: 44px;
+  aspect-ratio: 3 / 4;
+}
+/* Sin carátula, el hueco sin letras: en tan poco sitio no se leerían. */
+.thumb :global(.cover-fallback) > * {
+  display: none;
+}
+.text {
+  display: grid;
+  gap: 2px;
+}
+.title {
+  color: var(--white);
+  overflow-wrap: anywhere;
+}
+.meta {
+  color: var(--faint);
+  font-size: var(--size-note);
+}
+.now {
+  color: var(--st-completado);
+  font-size: var(--size-note);
+}
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.summary > div {
+  padding: 8px 12px;
+  background: var(--raised);
+}
+.summary h3 {
+  margin: 0 0 4px;
+  color: var(--faint);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+.summary ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: square;
+}
+.summary li::marker {
+  color: var(--faint);
+}
+.covers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.covers legend {
+  float: left;
+  margin-right: 6px;
+  padding: 0;
+}
+.coverChoice {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.coverChoice input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+@media (max-width: 600px) {
+  .summary {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowDown, ArrowUp, DownloadCloud, Ellipsis, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, Star, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, DownloadCloud, Ellipsis, GripVertical, Hash, Heart, Layers, Pencil, Plus, Puzzle, Search, SearchCheck, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ChangeVersionDialog } from "@/components/game/ChangeVersionDialog";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { StatusMark } from "@/components/ui/StatusMark";
@@ -766,6 +767,8 @@ function StoryMap({
   const suggested = suggestJoins([...story.games, ...story.extras]).length;
   const next = nextInGroups(storyGroups(story, order));
   const [options, setOptions] = useState<string | null>(null);
+  // «Es la que tengo»: tu juego de esa parada pasa a ser esta versión (ver ChangeVersionDialog).
+  const [mine, setMine] = useState<{ game: Game; extra: SagaExtra } | null>(null);
   // A qué parada se puede unir una como versión: las que tienen número de IGDB.
   const leads = storyGroups(story, order).flatMap((g) => {
     const lead = infoOf(g.lead);
@@ -838,9 +841,26 @@ function StoryMap({
     const title = infoOf(s).title;
     const isLead = group.lead.id === s.id;
     const canWish = s.kind === "falta" && !isLead && !wished(s.extra);
+    // Si tienes otra versión de esta parada (una sola), esta puede ser la tuya.
+    const owned = [group.lead, ...group.versions].flatMap((m) => (m.kind === "juego" ? [m.game] : []));
+    const canBeMine = s.kind === "falta" && s.extra.igdbId != null && owned.length === 1;
     return (
       <div className={styles.stopOptions}>
         <div className={styles.panelActions}>
+          {canBeMine && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setMine({ game: owned[0], extra: s.extra });
+                setOptions(null);
+              }}
+            >
+              <Check aria-hidden />
+              Es la que tengo
+            </button>
+          )}
           {canWish && (
             <button
               type="button"
@@ -1143,6 +1163,13 @@ function StoryMap({
             </button>
           </div>
         </div>
+      )}
+      {mine && (
+        <ChangeVersionDialog
+          game={mine.game}
+          suggested={{ igdbId: mine.extra.igdbId!, title: mine.extra.title, coverUrl: mine.extra.coverUrl, releaseDate: mine.extra.releaseDate, gameType: mine.extra.gameType }}
+          onClose={() => setMine(null)}
+        />
       )}
     </section>
   );
