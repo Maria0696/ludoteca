@@ -154,6 +154,33 @@
   color: var(--white);
   overflow-wrap: anywhere;
 }
+/* El título y la carátula abren la ficha del juego. */
+.titleBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.titleBtn:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.titleBtn:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.coverBtn {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 .priority {
   color: var(--muted);
   font-size: var(--size-meta);

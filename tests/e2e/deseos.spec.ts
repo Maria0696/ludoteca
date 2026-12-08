@@ -393,3 +393,70 @@ test("si ya tienes el juego en otra plataforma, su carátula lo dice (una franja
   await tag.click();
   await expect(page).toHaveURL(new RegExp(`/juego/${hades.id}$`));
 });
+
+test("al tocar un deseo se abre su ficha de IGDB: cuándo sale en tus plataformas o cuándo salió, y sin «+ Deseo»", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
+  const sheetOf = (igdbId: number, title: string, releaseDate: string | null) => ({
+    igdbId,
+    title,
+    year: null,
+    coverUrl: null,
+    backdropUrl: null,
+    genres: ["Aventura"],
+    platforms: ["PS5", "PC"],
+    modes: ["solo"],
+    moods: [],
+    lengthHours: null,
+    criticRating: null,
+    summary: "An English summary.",
+    developer: "Estudio Uno",
+    franchise: null,
+    saga: null,
+    gameType: null,
+    baseGame: null,
+    releaseDate,
+    ageRating: "PEGI 12",
+    screenshots: [],
+    trailerUrl: null,
+    igdbUrl: `https://www.igdb.com/games/juego-${igdbId}`,
+    steamSummary: "Un resumen en español.",
+  });
+  const asked: string[] = [];
+  await page.route("**/api/catalogo/ficha?*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id")!;
+    asked.push(id);
+    return route.fulfill({ json: { ok: true, game: id === "41" ? sheetOf(41, "Silver Palace", null) : sheetOf(42, "Hades II", "2025-09-25") } });
+  });
+  await withWishes(page, [
+    wish({ title: "Silver Palace", platform: "PS5", igdbId: 41, launch: "2027-03-14" }),
+    wish({ title: "Silver Palace", platform: "PC", igdbId: 41, launch: "2027" }),
+    wish({ title: "Hades II", platform: "Switch", igdbId: 42 }),
+    wish({ title: "Sin enlazar", platform: "PC" }),
+  ]);
+  await openApp(page, "/deseos");
+
+  // A la venta: cuándo salió.
+  await page.getByRole("button", { name: "Hades II", exact: true }).click();
+  let dialog = page.getByRole("dialog", { name: "Hades II" });
+  await expect(dialog.getByText("Estudio Uno")).toBeVisible();
+  await expect(dialog.getByText(/^Salió el 25/)).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "Cuándo sale" })).toHaveCount(0);
+  await expect(dialog.getByText("Un resumen en español.")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "IGDB" })).toHaveAttribute("href", "https://www.igdb.com/games/juego-42");
+  await expect(dialog.getByRole("button", { name: "Deseo" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Un deseo sin enlazar con IGDB no abre nada.
+  await expect(page.getByRole("button", { name: "Sin enlazar", exact: true })).toHaveCount(0);
+
+  // Próximamente: cuándo sale en cada plataforma deseada.
+  await page.getByRole("tab", { name: /Próximamente/ }).click();
+  await page.getByRole("button", { name: "Silver Palace", exact: true }).click();
+  dialog = page.getByRole("dialog", { name: "Silver Palace" });
+  await expect(dialog.getByRole("list", { name: "Cuándo sale" }).getByRole("listitem")).toHaveText(["PS5 · 14 mar 2027", "PC · 2027"]);
+  await expect(dialog.getByText(/^Salió/)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(dialog).toBeHidden();
+  expect(asked).toEqual(["42", "41"]);
+});
