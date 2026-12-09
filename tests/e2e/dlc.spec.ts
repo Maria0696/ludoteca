@@ -82,8 +82,11 @@ test("en la ficha, su contenido descargable con el estado de cada uno; desde un 
   await expect(page.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("link", { name: `DLC de «${re7.title}»` }).click();
   await expect(page.getByRole("heading", { level: 1, name: re7.title })).toBeVisible();
-  // Un juego sin DLC no tiene la sección.
+  // Un juego de IGDB sin DLC no tiene lista: solo la invitación a preguntar qué trae.
   await page.goto(`/juego/${hades.id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Hades" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Contenido descargable" })).toHaveCount(0);
+  const empty = page.getByRole("region", { name: "Contenido descargable" });
+  await expect(empty).toContainText("Ninguno apuntado");
+  await expect(empty.getByRole("list")).toHaveCount(0);
+  await expect(empty.getByRole("button", { name: "¿Qué trae?" })).toBeVisible();
 });

@@ -418,6 +418,10 @@
   background: none;
   overflow-y: visible;
 }
+/* Fuera del cofre, una página puede dar letra a todos sus botones (la ficha): los de la lista conservan la suya. */
+.pickerSheet .go {
+  font-family: var(--font-pixel);
+}
 .pickSub {
   color: var(--muted);
   font-size: var(--size-meta);

@@ -300,8 +300,12 @@
     font-size: var(--size-label);
     cursor: pointer;
   }
-  .foldable[data-plegado] > :not(h2):not(.foldToggle) {
+  .foldable[data-plegado] > :not(h2):not(.foldToggle):not(.panelTop) {
     display: none;
+  }
+  /* La cabecera con «¿Qué trae?» deja libre el sitio de «Mostrar», que va encima, arriba a la derecha. */
+  .foldable > .panelTop {
+    padding-right: 100px;
   }
 }
 .talkName {
@@ -601,6 +605,29 @@
   font-size: 15px;
   line-height: 1.3;
 }
+/* Cabecera de una ventana con una acción al lado del título («¿Qué trae?»). */
+.panelTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+/* «¿Qué trae?»: con varias copias, en cuál entra lo marcado; y lo que dice cuando no hay nada que añadir. */
+.into {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.intoMessage {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
 /* El contenido descargable: una línea por DLC, con su estado; entre uno y otro, a trazos. */
 .dlcSummary {
   margin: -8px 0 0;

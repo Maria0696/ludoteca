@@ -1,32 +1,11 @@
 import { type Page, expect, test } from "@playwright/test";
-import type { CatalogGame, ContentSource } from "../../src/lib/catalog";
 import { type ContentRow, contentEntries, contentRows, contentsAdded } from "../../src/lib/contents";
 import { type GameType, type WishItem, createCopy, createGame } from "../../src/lib/model";
 import { choosePlatform, seedLibrary } from "./helpers";
+import { CONTENTS, cat, fullWish } from "./igdb-contents";
 
 /* Al añadir un juego, «¿Tienes también algo de esto?»: lo que trae (los juegos de una colección, su DLC), para marcar. */
 
-const cat = (igdbId: number, title: string, gameType: GameType): CatalogGame => ({
-  igdbId,
-  title,
-  year: null,
-  coverUrl: null,
-  backdropUrl: null,
-  genres: [],
-  platforms: [],
-  modes: [],
-  moods: [],
-  lengthHours: null,
-  criticRating: null,
-  summary: null,
-  developer: null,
-  franchise: null,
-  saga: null,
-  gameType,
-  baseGame: null,
-  releaseDate: null,
-  ageRating: null,
-});
 const row = (igdbId: number, gameType: GameType): ContentRow => ({
   item: cat(igdbId, `Juego ${igdbId}`, gameType),
   group: gameType === "pack" ? "packs" : gameType === "dlc" || gameType === "expansion" ? "historias" : "juegos",
@@ -106,47 +85,12 @@ test("el aviso cuenta juegos y DLC (los packs, como DLC)", () => {
 
 /* En pantalla: el cofre de «Añadir juego» pregunta qué más trae, con IGDB simulado. */
 
-const stamp = "2026-12-09T10:00:00.000Z";
-const fullWish = (patch: Partial<WishItem>): WishItem => ({
-  id: crypto.randomUUID(),
-  title: "",
-  coverUrl: null,
-  igdbId: null,
-  platform: null,
-  priority: "media",
-  targetPrice: null,
-  notes: null,
-  genres: [],
-  prices: [],
-  createdAt: stamp,
-  updatedAt: stamp,
-  ...patch,
-});
 const SEARCH = [
   cat(9, "BioShock: The Collection", "bundle"),
   cat(3, "BioShock Infinite: The Complete Edition", "edition"),
   cat(501, "Batman: Arkham Knight", "main"),
   cat(7, "Hades", "main"),
 ];
-const CONTENTS: Record<number, { source: ContentSource; baseIgdbId: number | null; items: CatalogGame[] }> = {
-  9: {
-    source: "coleccion",
-    baseIgdbId: null,
-    items: [cat(1, "BioShock Remastered", "remaster"), cat(2, "BioShock 2 Remastered", "remaster"), cat(3, "BioShock Infinite: The Complete Edition", "edition"), cat(5, "BioShock Skins", "pack")],
-  },
-  501: {
-    source: "juego",
-    baseIgdbId: 501,
-    items: [
-      cat(11, "Batman: Arkham Knight - A Matter of Family", "dlc"),
-      cat(12, "Batman: Arkham Knight - Season of Infamy", "expansion"),
-      cat(13, "Batman: Arkham Knight - Batgirl Skin", "pack"),
-      cat(14, "Batman: Arkham Knight - Classic TV Batmobile", "pack"),
-      cat(15, "Batman: Arkham Knight - Prestige Pack", "pack"),
-    ],
-  },
-  7: { source: "nada", baseIgdbId: null, items: [] },
-};
 const infinite = { ...createGame({ title: "BioShock Infinite: The Complete Edition" }), igdbId: 3 };
 const deseo = fullWish({ title: "BioShock 2 Remastered", igdbId: 2, platform: "PS4" });
 

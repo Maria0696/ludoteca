@@ -226,13 +226,28 @@ function ItemSheet({ copy, onDelete }: { copy: Copy; onDelete: () => void }) {
   );
 }
 
-export function Inventory({ gameId, copies, onAdd }: { gameId: string; copies: Copy[]; onAdd: () => void }) {
+export function Inventory({
+  gameId,
+  copies,
+  onAdd,
+  onCurrentCopy,
+}: {
+  gameId: string;
+  copies: Copy[];
+  onAdd: () => void;
+  /** La copia que enseña, cada vez que cambia. */
+  onCurrentCopy?: (copyId: string) => void;
+}) {
   const { actions } = useLibrary();
   const { details, detailsShown } = useAddGame();
   const arrived = details.gameId === gameId;
   const [selectedId, setSelectedId] = useState(arrived ? details.copyId : null);
   const sectionRef = useRef<HTMLElement>(null);
   const current = copies.find((c) => c.id === selectedId) ?? copies[0];
+  const currentId = current?.id;
+  useEffect(() => {
+    if (currentId) onCurrentCopy?.(currentId);
+  }, [currentId, onCurrentCopy]);
 
   // Al llegar desde el cofre, el inventario se presenta solo y queda listo para rellenar.
   useEffect(() => {
