@@ -96,3 +96,101 @@ test("un juego sin DLC apuntado enseña la ventana pequeña con el botón", asyn
   await expect(dlcWindow(page)).toContainText("Ninguno apuntado. Mira en IGDB qué tiene y marca lo que tengas.");
   await expect(dlcWindow(page).getByRole("button", { name: "¿Qué trae?" })).toBeVisible();
 });
+
+const askIn = (page: Page, region = "Contenido descargable") => page.getByRole("region", { name: region }).getByRole("button", { name: "¿Qué trae?" });
+
+test("si no hay nada que añadir, la hoja lo dice", async ({ page }) => {
+  const hades = game("Hades", 7, "main");
+  // Lo que trae Arkham, todo ya en la biblioteca.
+  const owned = CONTENTS[501].items.map((c) => game(c.title, c.igdbId, c.gameType ?? null, { versionOf: 501 }));
+  let broken = false;
+  await onDetail(page, {
+    games: [hades, arkham, ...owned],
+    copies: [ps4(hades), ps4(arkham), ...owned.map(ps4)],
+    open: hades,
+    contents: (id) => (broken ? { status: 502, json: { ok: false, reason: "error", message: "x" } } : { json: { ok: true, ...CONTENTS[id] } }),
+  });
+  const cases: [Game, string, () => void][] = [
+    [hades, "IGDB no tiene nada más de este juego.", () => {}],
+    [arkham, "Ya tienes todo lo que trae según IGDB.", () => {}],
+    [hades, "IGDB no responde ahora; prueba en un rato.", () => (broken = true)],
+  ];
+  for (const [g, message, before] of cases) {
+    before();
+    await page.goto(`/juego/${g.id}`);
+    await askIn(page).click();
+    const dialog = sheet(page, g.title);
+    await expect(dialog).toContainText(message);
+    await dialog.getByRole("button", { name: "Cerrar" }).last().click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test("mientras busca, el botón dice «Buscando…» y no abre dos hojas", async ({ page }) => {
+  const asked = await onDetail(page, {
+    games: [arkham],
+    copies: [ps4(arkham)],
+    open: arkham,
+    contents: (id) => new Promise((done) => setTimeout(() => done({ json: { ok: true, ...CONTENTS[id] } }), 1500)),
+  });
+  await askIn(page).click();
+  const busy = page.getByRole("region", { name: "Contenido descargable" }).getByRole("button", { name: "Buscando…" });
+  await expect(busy).toBeDisabled();
+  await busy.click({ force: true });
+  await expect(sheet(page, "Batman: Arkham Knight")).toHaveCount(1);
+  expect(asked.count).toBe(1);
+  await sheet(page, "Batman: Arkham Knight").getByRole("button", { name: "No tengo ninguno" }).click();
+
+  // Si sales de la ficha mientras busca, la respuesta tardía no abre nada.
+  await askIn(page).click();
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Biblioteca" }).click();
+  await page.waitForTimeout(2000);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("con varias copias, eliges en cuál entra", async ({ page }) => {
+  const pc = createCopy(arkham.id, { platform: "PC", format: "digital" });
+  await onDetail(page, { games: [arkham], copies: [ps4(arkham), pc], open: arkham });
+  await page.getByRole("group", { name: "Tus copias" }).getByRole("button", { name: "PC, Digital" }).click();
+  await askIn(page).click();
+  const dialog = sheet(page, "Batman: Arkham Knight");
+  await expect(dialog.getByRole("radiogroup", { name: "Entra en" }).getByRole("radio", { name: "PC · Digital" })).toHaveAttribute("aria-checked", "true");
+  await dialog.getByRole("checkbox", { name: "Season of Infamy" }).check();
+  await dialog.getByRole("button", { name: "Añadir 1" }).click();
+  await page.getByRole("region", { name: "Contenido descargable" }).getByRole("link", { name: /Season of Infamy/ }).click();
+  await expect(page.getByRole("region", { name: "Inventario" })).toContainText("PC");
+});
+
+test("con una sola copia no hay que elegir", async ({ page }) => {
+  await onDetail(page, { games: [arkham], copies: [ps4(arkham)], open: arkham });
+  await askIn(page).click();
+  await expect(sheet(page, "Batman: Arkham Knight").getByRole("region", { name: "¿Tienes también algo de esto?" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Entra en" })).toHaveCount(0);
+});
+
+test("en una colección, el botón va en «Incluye»", async ({ page }) => {
+  const bioshock = game("BioShock: The Collection", 9, "bundle");
+  await onDetail(page, { games: [bioshock], copies: [ps4(bioshock)], open: bioshock });
+  await expect(page.getByRole("region", { name: "Contenido descargable" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Incluye" })).toContainText("Ninguno apuntado");
+  await askIn(page, "Incluye").click();
+  const dialog = sheet(page, "BioShock: The Collection");
+  await expect(dialog.getByRole("checkbox", { name: "BioShock Remastered" })).toBeChecked();
+  await dialog.getByRole("button", { name: "Añadir 3" }).click();
+  await expect(page.getByRole("region", { name: "Incluye" })).toContainText("BioShock Remastered");
+});
+
+test("en el móvil, el botón se ve con la ventana plegada y no tapa «Mostrar»", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await onDetail(page, { games: [arkham, family], copies: [ps4(arkham), ps4(family)], open: arkham });
+  const win = page.getByRole("region", { name: "Contenido descargable" });
+  const toggle = win.getByRole("button", { name: "Mostrar Contenido descargable" });
+  await expect(toggle).toBeVisible();
+  const ask = askIn(page);
+  await expect(ask).toBeVisible();
+  const a = (await ask.boundingBox())!;
+  const t = (await toggle.boundingBox())!;
+  const overlap = a.x < t.x + t.width && t.x < a.x + a.width && a.y < t.y + t.height && t.y < a.y + a.height;
+  expect(overlap).toBe(false);
+  await expect(win.getByText("1 DLC · 0 superados")).toBeHidden();
+});

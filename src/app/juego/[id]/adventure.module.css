@@ -610,6 +610,20 @@
   gap: 8px 14px;
 }
 
+/* «¿Qué trae?»: con varias copias, en cuál entra lo marcado; y lo que dice cuando no hay nada que añadir. */
+.into {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.intoMessage {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
 /* El contenido descargable: una línea por DLC, con su estado; entre uno y otro, a trazos. */
 .dlcSummary {
   margin: -8px 0 0;

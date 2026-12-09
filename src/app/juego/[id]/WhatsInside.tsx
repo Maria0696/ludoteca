@@ -1,50 +1,98 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ContentsPicker, type FoundContents, askContents } from "@/components/game/ContentsPicker";
 import { Dialog } from "@/components/ui/Dialog";
-import type { Copy, Game } from "@/lib/model";
+import { contentRows } from "@/lib/contents";
+import { type Copy, FORMAT_LABEL, type Game } from "@/lib/model";
+import { useLibrary } from "@/lib/store";
 import styles from "./adventure.module.css";
 
 /** En la ficha lo pides tú: se espera más que al añadir. */
 const ASK_WAIT_MS = 15_000;
 
+const MESSAGE = {
+  nada: "IGDB no tiene nada más de este juego.",
+  todo: "Ya tienes todo lo que trae según IGDB.",
+  error: "IGDB no responde ahora; prueba en un rato.",
+} as const;
+
+type Sheet = { kind: "lista"; found: FoundContents } | { kind: keyof typeof MESSAGE };
+
 /**
  * «¿Qué trae?»: busca en IGDB lo que trae un juego que ya tienes y abre la lista del cofre para marcar lo que tengas.
- * Lo marcado entra en la copia `copyId` (la elegida en el inventario), o en la primera.
+ * Lo marcado entra en la copia elegida en «Entra en» (de entrada, la del inventario, `copyId`). Aquí lo pides tú, así
+ * que si no hay nada que añadir, lo dice.
  */
 export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy[]; copyId: string | null }) {
+  const { library } = useLibrary();
   const [asking, setAsking] = useState(false);
-  const [found, setFound] = useState<FoundContents | null>(null);
-  const copy = copies.find((c) => c.id === copyId) ?? copies[0];
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const ask = useRef<AbortController | null>(null);
+  // Salir de la ficha mientras busca: la respuesta que llegue tarde ya no abre nada.
+  useEffect(() => () => ask.current?.abort(), []);
+  const copy = copies.find((c) => c.id === chosenId) ?? copies.find((c) => c.id === copyId) ?? copies[0];
 
-  async function ask() {
+  async function lookUp() {
     if (asking || game.igdbId == null) return;
     setAsking(true);
-    const answer = await askContents(game.igdbId, { waitMs: ASK_WAIT_MS });
+    const controller = new AbortController();
+    ask.current = controller;
+    const answer = await askContents(game.igdbId, { signal: controller.signal, waitMs: ASK_WAIT_MS });
+    if (!answer) return;
     setAsking(false);
-    if (answer?.kind === "found") setFound(answer.found);
+    setChosenId(null);
+    if (answer.kind !== "found") return setSheet({ kind: answer.kind });
+    const { found } = answer;
+    const allOwned = contentRows(found.source, found.items, game, library).every((r) => r.owned);
+    setSheet(allOwned ? { kind: "todo" } : { kind: "lista", found });
   }
+
+  const close = () => setSheet(null);
 
   return (
     <>
-      <button type="button" className={styles.add} disabled={asking} onClick={ask}>
+      <button type="button" className={styles.add} disabled={asking} onClick={lookUp}>
         <Search aria-hidden />
         {asking ? "Buscando…" : "¿Qué trae?"}
       </button>
-      {found && copy && (
-        <Dialog open onClose={() => setFound(null)} title={`¿Qué trae «${game.title}»?`}>
-          <ContentsPicker
-            source={found.source}
-            baseIgdbId={found.baseIgdbId}
-            items={found.items}
-            host={game}
-            copy={{ platform: copy.platform, format: copy.format }}
-            inSheet
-            autoFocus
-            onDone={() => setFound(null)}
-          />
+      {sheet && copy && (
+        <Dialog open onClose={close} title={`¿Qué trae «${game.title}»?`}>
+          {sheet.kind === "lista" ? (
+            <>
+              {copies.length > 1 && (
+                <div className={styles.into}>
+                  <span id="que-trae-copia">Entra en</span>
+                  <div className="segmented" role="radiogroup" aria-labelledby="que-trae-copia">
+                    {copies.map((c) => (
+                      <button key={c.id} type="button" role="radio" aria-checked={c.id === copy.id} onClick={() => setChosenId(c.id)}>
+                        {c.platform} · {FORMAT_LABEL[c.format]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <ContentsPicker
+                source={sheet.found.source}
+                baseIgdbId={sheet.found.baseIgdbId}
+                items={sheet.found.items}
+                host={game}
+                copy={{ platform: copy.platform, format: copy.format }}
+                inSheet
+                autoFocus
+                onDone={close}
+              />
+            </>
+          ) : (
+            <div className={styles.intoMessage}>
+              <p>{MESSAGE[sheet.kind]}</p>
+              <button type="button" className="btn" onClick={close}>
+                Cerrar
+              </button>
+            </div>
+          )}
         </Dialog>
       )}
     </>
