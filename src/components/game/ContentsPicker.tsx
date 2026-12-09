@@ -10,29 +10,37 @@ import styles from "./loot.module.css";
 
 export type FoundContents = Extract<ContentsResponse, { ok: true }>;
 
-/** Lo más que se espera a IGDB: pasado esto, es como si no trajera nada (añadir no se hace más lento). */
+/** Lo más que se espera a IGDB al añadir: pasado esto, es como si no trajera nada (añadir no se hace más lento). */
 const CONTENTS_WAIT_MS = 4000;
 
-/**
- * Lo que trae un juego, de IGDB; null si falla, no trae nada, tarda más de `CONTENTS_WAIT_MS` o se ha cancelado
- * (`signal`). Nunca avisa de errores.
- */
-export async function fetchContents(igdbId: number, signal?: AbortSignal): Promise<FoundContents | null> {
+/** Lo que dice IGDB de lo que trae un juego: algo, nada, o no ha respondido (error o fuera de plazo). */
+export type ContentsAnswer = { kind: "found"; found: FoundContents } | { kind: "nada" } | { kind: "error" };
+
+/** Pregunta qué trae un juego; null solo si lo cancela `signal`. Pasados `waitMs`, es un error. */
+export async function askContents(igdbId: number, { signal, waitMs = CONTENTS_WAIT_MS }: { signal?: AbortSignal; waitMs?: number } = {}): Promise<ContentsAnswer | null> {
   // Un controlador propio, no AbortSignal.any (Safari antiguo): se cancela por el `signal` de fuera o por el plazo.
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), CONTENTS_WAIT_MS);
+  const timer = setTimeout(() => stop.abort(), waitMs);
   const cancel = () => stop.abort();
   signal?.addEventListener("abort", cancel, { once: true });
   try {
     const res = await fetch(`/api/catalogo/contenido?id=${igdbId}`, { signal: stop.signal });
     const data = (await res.json()) as ContentsResponse;
-    return data.ok && data.items.length > 0 && !stop.signal.aborted ? data : null;
+    if (signal?.aborted) return null;
+    if (!data.ok) return { kind: "error" };
+    return data.items.length > 0 ? { kind: "found", found: data } : { kind: "nada" };
   } catch {
-    return null;
+    return signal?.aborted ? null : { kind: "error" };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", cancel);
   }
+}
+
+/** Lo que trae un juego al añadirlo; null si falla, no trae nada, tarda más de 4 s o se cancela. Nunca avisa de errores. */
+export async function fetchContents(igdbId: number, signal?: AbortSignal): Promise<FoundContents | null> {
+  const answer = await askContents(igdbId, { signal });
+  return answer?.kind === "found" ? answer.found : null;
 }
 
 const GROUP_LABEL: Record<Exclude<ContentGroup, "packs">, string> = { juegos: "Juegos que trae", historias: "Historias y expansiones" };

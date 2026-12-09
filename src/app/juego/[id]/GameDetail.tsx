@@ -13,6 +13,7 @@ import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { ARCADE_STATUS } from "@/components/ui/StatusMark";
 import { nesting } from "@/lib/collections";
+import { canAskContents } from "@/lib/contents";
 import { isDlc } from "@/lib/dlc";
 import { GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
 import { PISTAS, PISTA_PAGINA, type PistaId, marcarPista, pistasVistas } from "@/lib/pistas";
@@ -26,6 +27,7 @@ import { Celebration } from "./Celebration";
 import { CoverDialog } from "./CoverDialog";
 import { DlcPanel } from "./DlcPanel";
 import { IncludedPanel } from "./IncludedPanel";
+import { WhatsInside } from "./WhatsInside";
 import { Inventory } from "./Inventory";
 import { MorePanel, PlayOptions, Quests, Records, TechSheet } from "./panels";
 import { TROPHY_STAGE, keeperLine, reachedStages, stagesFor } from "./progress";
@@ -69,6 +71,8 @@ export function GameDetail({ id }: { id: string }) {
   const [coverDialog, setCoverDialog] = useState(false);
   const [versionDialog, setVersionDialog] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  // La copia que enseña el inventario: ahí entra lo que se marque en «¿Qué trae?».
+  const [copyId, setCopyId] = useState<string | null>(null);
   const [hopSignal, setHopSignal] = useState(0);
   const [celebrating, setCelebrating] = useState(false);
   // La pista de esta visita: el mapa la primera vez, los datos la siguiente; luego, ninguna.
@@ -126,6 +130,9 @@ export function GameDetail({ id }: { id: string }) {
   const dlc = inside.dlc.get(game.id) ?? [];
   const included = inside.included.get(game.id) ?? [];
   const parent = inside.parent.get(game.id);
+  // «¿Qué trae?» va en «Incluye» si es una colección y en «Contenido descargable» si no; su ventana sale aunque esté vacía.
+  const isCollection = game.gameType === "bundle" || included.length > 0;
+  const ask = canAskContents(game, copies) ? <WhatsInside game={game} copies={copies} copyId={copyId} /> : null;
   const update = (patch: Parameters<typeof actions.updateGame>[1]) => actions.updateGame(game.id, patch);
 
   const toggle100 = () => {
@@ -245,7 +252,7 @@ export function GameDetail({ id }: { id: string }) {
         </header>
 
         {/* El cofre puede mandar aquí: `round` lo vuelve a montar con esa copia elegida. */}
-        <Inventory key={details.round} gameId={game.id} copies={copies} onAdd={() => openAdd({ gameId: game.id })} />
+        <Inventory key={details.round} gameId={game.id} copies={copies} onAdd={() => openAdd({ gameId: game.id })} onCurrentCopy={setCopyId} />
 
         <div ref={columnsRef} className={styles.columns}>
           <section className={`${styles.window} ${styles.panel}`} aria-label="Misiones">
@@ -261,15 +268,15 @@ export function GameDetail({ id }: { id: string }) {
           </div>
         </div>
 
-        {included.length > 0 && (
+        {(included.length > 0 || (isCollection && ask)) && (
           <Foldable label="Incluye" labelledBy="incluye">
-            <IncludedPanel included={included} />
+            <IncludedPanel included={included} action={isCollection ? ask : null} />
           </Foldable>
         )}
 
-        {dlc.length > 0 && (
+        {(dlc.length > 0 || (!isCollection && ask)) && (
           <Foldable label="Contenido descargable" labelledBy="contenido-descargable">
-            <DlcPanel game={game} dlc={dlc} />
+            <DlcPanel game={game} dlc={dlc} action={isCollection ? null : ask} />
           </Foldable>
         )}
 
