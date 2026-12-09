@@ -232,15 +232,16 @@ button.cell {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 16px;
-  padding: 12px 0;
+  padding: 24px 0;
   scroll-margin-top: calc(var(--topbar) + 16px);
   outline: none;
 }
 .day:first-child {
   padding-top: 0;
 }
+/* Entre día y día, la línea gruesa crema de Deseos (la del marco de la ventana). */
 .day + .day {
-  border-top: 2px dotted var(--line);
+  border-top: 4px solid var(--paper);
 }
 .sheet {
   display: grid;

@@ -465,3 +465,25 @@ test("Lanzamientos: si IGDB ha movido hace poco la fecha de un deseo, «se retra
   await calendar.getByRole("button", { name: "Mes siguiente" }).click();
   await expect(day("7 de enero")).toContainText("ArmatusPCse adelantaantes: segundo trimestre de 2027En deseos");
 });
+
+test("Lanzamientos: entre día y día de la agenda, la línea gruesa crema de Deseos", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-06T10:00:00"));
+  await page.route("**/api/catalogo/proximos", (route) => route.fulfill({ json: { ok: true, games: upcoming } }));
+  await withLibrary(page, [], ["PC", "PS5", "Switch 2"]);
+  await page.goto("/lanzamientos");
+  const calendar = page.getByRole("region", { name: "Calendario" });
+  const first = calendar.getByRole("group", { name: "7 de diciembre", exact: true });
+  const second = calendar.getByRole("group", { name: "10 de diciembre", exact: true });
+  await expect(second).toBeVisible();
+  // El primero, sin línea encima; los siguientes, con la crema de 4 px (la del marco de la ventana).
+  expect(await first.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("none");
+  const line = await second.evaluate((el) => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--paper)";
+    el.append(probe);
+    const paper = getComputedStyle(probe).color;
+    probe.remove();
+    return { width: getComputedStyle(el).borderTopWidth, style: getComputedStyle(el).borderTopStyle, color: getComputedStyle(el).borderTopColor, paper };
+  });
+  expect(line).toEqual({ width: "4px", style: "solid", color: line.paper, paper: line.paper });
+});
