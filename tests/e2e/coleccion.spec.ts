@@ -59,6 +59,10 @@ async function withKingdomHearts(page: Page) {
     const id = new URL(route.request().url()).searchParams.get("id")!;
     return route.fulfill({ json: { ok: true, collections: COLLECTIONS[id] ?? [] } });
   });
+  await page.route(/\/api\/catalogo\?id=/, (route) => {
+    const id = Number(new URL(route.request().url()).searchParams.get("id"));
+    return route.fulfill({ json: { ok: true, results: [kh2fm, khfm, com].filter((g) => g.igdbId === id).map((g) => ({ ...g, summary: "Sora vuelve." })) } });
+  });
   await page.route("**/api/catalogo/versiones", (route) => route.fulfill({ json: { ok: true, originals: {} } }));
   await page.route("**/api/catalogo/series", (route) => route.fulfill({ json: { ok: true, sagas: {} } }));
   await seedDemo(page);
@@ -143,10 +147,6 @@ test("desde el ⋯ de un juego que no tienes, «Lo tengo en una colección» mar
 
 test("se puede elegir otra colección y quitar juegos; «Deshacer» lo deja como estaba", async ({ page }) => {
   await withKingdomHearts(page);
-  await page.getByRole("button", { name: "Opciones de «Kingdom Hearts II Final Mix»" }).click();
-  // Este no viene en ninguna colección que conozca IGDB: no se ofrece.
-  await expect(page.getByRole("button", { name: /lo tengo en una colección/ })).toHaveCount(0);
-
   await page.getByRole("button", { name: "Opciones de «Kingdom Hearts Final Mix»" }).click();
   await page.getByRole("button", { name: "«Kingdom Hearts Final Mix»: lo tengo en una colección" }).click();
   const dialog = page.getByRole("dialog", { name: "Lo tengo en una colección" });
@@ -162,4 +162,44 @@ test("se puede elegir otra colección y quitar juegos; «Deshacer» lo deja como
   await expect(versionsOf(page, "Kingdom Hearts")).toContainText("Kingdom Hearts Final Mix. No lo tienes");
   await openApp(page, "/biblioteca?agrupar=ninguno");
   await expect(page.getByRole("link", { name: /^Kingdom Hearts Final Mix/ })).toHaveCount(0);
+});
+
+test("si IGDB no sabe en qué colección viene, se elige a mano con qué juego tuyo viene", async ({ page }) => {
+  await withKingdomHearts(page);
+  await page.getByRole("button", { name: "Opciones de «Kingdom Hearts II Final Mix»" }).click();
+  await page.getByRole("button", { name: "«Kingdom Hearts II Final Mix»: lo tengo en una colección" }).click();
+  const dialog = page.getByRole("dialog", { name: "Lo tengo en una colección" });
+  await expect(dialog).toContainText("IGDB no sabe en qué colección viene «Kingdom Hearts II Final Mix». ¿Con qué juego tuyo lo tienes?");
+  await expect(dialog.getByRole("group", { name: "Juegos que trae" })).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Marcar 1 juego" }).click();
+  await expect(dialog.getByText("Elige con qué juego tuyo viene.")).toBeVisible();
+  // Primero los de la saga; al elegirlo, su plataforma y su formato son los de tu copia.
+  const host = dialog.getByLabel("Viene con");
+  await expect(host.locator("optgroup").first()).toHaveAttribute("label", "De Kingdom Hearts");
+  await host.selectOption({ label: "Kingdom Hearts 3D: Dream Drop Distance" });
+  await expect(dialog.getByLabel("Plataforma")).not.toHaveValue("");
+  await dialog.getByRole("button", { name: "Marcar 1 juego" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("«Kingdom Hearts II Final Mix» añadido a tu biblioteca")).toBeVisible();
+  await expect(versionsOf(page, "Kingdom Hearts II")).toContainText("Pendiente");
+
+  await openApp(page, "/biblioteca?agrupar=ninguno");
+  await page.getByRole("link", { name: /^Kingdom Hearts II Final Mix/ }).first().click();
+  // Con su ficha de IGDB, y su copia en un pack con el juego que elegiste.
+  await expect(page.getByText("Sora vuelve.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inventario" })).toContainText("Kingdom Hearts 3D: Dream Drop Distance");
+});
+
+test("aunque IGDB conozca colecciones, se puede elegir otro juego tuyo", async ({ page }) => {
+  await withKingdomHearts(page);
+  await page.getByRole("button", { name: "Opciones de «Kingdom Hearts Final Mix»" }).click();
+  await page.getByRole("button", { name: "«Kingdom Hearts Final Mix»: lo tengo en una colección" }).click();
+  const dialog = page.getByRole("dialog", { name: "Lo tengo en una colección" });
+  await dialog.getByRole("radio", { name: /Con otro juego que tengo/ }).check();
+  await expect(dialog.getByRole("group", { name: "Juegos que trae" })).toHaveCount(0);
+  await dialog.getByLabel("Viene con").selectOption({ label: "Kingdom Hearts 3D: Dream Drop Distance" });
+  await dialog.getByRole("button", { name: "Marcar 1 juego" }).click();
+  await expect(page.getByText("«Kingdom Hearts Final Mix» añadido a tu biblioteca")).toBeVisible();
+  await expect(versionsOf(page, "Kingdom Hearts")).not.toContainText("Kingdom Hearts Final Mix. No lo tienes");
 });

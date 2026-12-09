@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { PlatformField } from "@/components/game/PlatformField";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
-import type { CatalogGame, CollectionsResponse, GameCollection } from "@/lib/catalog";
-import { FORMAT_LABEL, FORMATS, type Format, type NewGameInput } from "@/lib/model";
+import type { CatalogGame, CatalogResponse, CollectionsResponse, GameCollection } from "@/lib/catalog";
+import { FORMAT_LABEL, FORMATS, type Format, type NewGameInput, type SagaExtra } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import styles from "./in-collection.module.css";
 
@@ -34,25 +34,52 @@ const newGame = (c: CatalogGame): NewGameInput => ({
   ageRating: c.ageRating,
 });
 
-const yearOf = (g: CatalogGame) => g.releaseDate?.slice(0, 4);
+const yearOf = (g: { releaseDate?: string | null }) => g.releaseDate?.slice(0, 4);
+
+/** Un juego de la saga que no tienes, como juego nuevo de tu biblioteca, si no se pudo traer su ficha de IGDB. */
+const fromExtra = (x: SagaExtra): NewGameInput => ({
+  title: x.title,
+  status: "pendiente",
+  igdbId: x.igdbId ?? null,
+  coverUrl: x.coverUrl ?? null,
+  releaseDate: x.releaseDate ?? null,
+  gameType: x.gameType ?? null,
+  platforms: x.platforms ?? null,
+  saga: x.saga,
+});
+
+/** De dónde viene: una de las colecciones de IGDB o, a mano, otro juego tuyo. */
+type Source = number | "juego";
 
 /**
  * «Lo tengo en una colección»: un juego de la saga que no tienes viene en un recopilatorio que sí tienes. Eliges en cuál
- * (si viene en varios), la plataforma y el formato, y qué otros juegos suyos marcar también; cada uno entra en tu
- * biblioteca con su copia «En un pack con» la colección, y en la saga pasa a ser tuyo.
+ * (si IGDB conoce alguna), la plataforma y el formato, y qué otros juegos suyos marcar también; cada uno entra en tu
+ * biblioteca con su copia «En un pack con» la colección, y en la saga pasa a ser tuyo. Si IGDB no lo sabe (Left Behind
+ * dentro de The Last of Us Remastered), se elige a mano con qué juego tuyo viene.
  */
-export function InCollectionDialog({ igdbId, title, collections, onClose }: { igdbId: number; title: string; collections: GameCollection[]; onClose: () => void }) {
+export function InCollectionDialog({ extra, collections, onClose }: { extra: SagaExtra; collections: GameCollection[]; onClose: () => void }) {
   const { library, actions } = useLibrary();
-  const [picked, setPicked] = useState(collections[0]?.collection.igdbId ?? null);
+  const [source, setSource] = useState<Source>(collections[0]?.collection.igdbId ?? "juego");
+  const [hostId, setHostId] = useState("");
   const [platform, setPlatform] = useState("");
   const [format, setFormat] = useState<Format>("fisico");
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   const name = useId();
+  const igdbId = extra.igdbId ?? null;
 
   const owned = new Set(library.games.flatMap((g) => (g.igdbId != null ? [g.igdbId] : [])));
-  const chosen = collections.find((c) => c.collection.igdbId === picked) ?? collections[0];
-  const toAdd = chosen ? chosen.games.filter((g) => !owned.has(g.igdbId) && (g.igdbId === igdbId || !skipped.has(g.igdbId))) : [];
+  const chosen = source === "juego" ? null : (collections.find((c) => c.collection.igdbId === source) ?? null);
+  const host = source === "juego" ? library.games.find((g) => g.id === hostId) : undefined;
+  // Tus juegos para elegir: primero los de esta saga.
+  const sameSaga = library.games.filter((g) => g.saga?.trim() === extra.saga).sort((a, b) => a.title.localeCompare(b.title, "es"));
+  const others = library.games.filter((g) => g.saga?.trim() !== extra.saga).sort((a, b) => a.title.localeCompare(b.title, "es"));
+
+  const toAdd: CatalogGame[] = chosen ? chosen.games.filter((g) => !owned.has(g.igdbId) && (g.igdbId === igdbId || !skipped.has(g.igdbId))) : [];
+  const count = source === "juego" ? 1 : toAdd.length;
+  const packName = chosen?.collection.title ?? host?.title ?? "";
+  const hostError = submitted && source === "juego" && !host ? "Elige con qué juego tuyo viene." : null;
   const platformError = submitted && !platform.trim() ? "Elige la plataforma de tu colección." : null;
 
   const toggle = (id: number) =>
@@ -63,22 +90,43 @@ export function InCollectionDialog({ igdbId, title, collections, onClose }: { ig
       return next;
     });
 
-  const confirm = () => {
+  // Al elegir con qué juego viene, su plataforma y su formato son los de tu copia.
+  const pickHost = (id: string) => {
+    setHostId(id);
+    const copy = library.copies.find((c) => c.gameId === id);
+    if (copy) {
+      setPlatform(copy.platform);
+      setFormat(copy.format);
+    }
+  };
+
+  const confirm = async () => {
     setSubmitted(true);
-    if (!chosen || !platform.trim() || !toAdd.length) return;
-    const undo = actions.addGames(
-      toAdd.map((g) => ({
-        game: newGame(g),
-        copy: { platform: platform.trim(), format, priceKind: "pack", bundleWith: chosen.collection.title },
-      })),
-    );
-    const n = toAdd.length;
-    toast(n === 1 ? `«${toAdd[0].title}» añadido a tu biblioteca` : `${n} juegos añadidos a tu biblioteca`, {
-      description: `En un pack con «${chosen.collection.title}».`,
+    if (!platform.trim() || !count || (source === "juego" && !host)) return;
+    const copy = { platform: platform.trim(), format, priceKind: "pack" as const, bundleWith: packName };
+    let games: NewGameInput[] = toAdd.map(newGame);
+    if (source === "juego") {
+      // Su ficha de IGDB, para que llegue con todo; si no se puede, con lo que ya se sabe de la saga.
+      setSaving(true);
+      const body = igdbId == null ? null : ((await fetch(`/api/catalogo?id=${igdbId}`).then((r) => r.json()).catch(() => null)) as CatalogResponse | null);
+      setSaving(false);
+      const full = body?.ok ? body.results.find((g) => g.igdbId === igdbId) : undefined;
+      games = [full ? newGame(full) : fromExtra(extra)];
+    }
+    const undo = actions.addGames(games.map((game) => ({ game, copy })));
+    toast(games.length === 1 ? `«${games[0].title}» añadido a tu biblioteca` : `${games.length} juegos añadidos a tu biblioteca`, {
+      description: `En un pack con «${packName}».`,
       action: { label: "Deshacer", onClick: undo },
     });
     onClose();
   };
+
+  const collectionText = (c: CatalogGame) => (
+    <span className={styles.text}>
+      <span className={styles.title}>{c.title}</span>
+      <span className={styles.meta}>{[yearOf(c), c.platforms?.join(", ")].filter(Boolean).join(" · ")}</span>
+    </span>
+  );
 
   return (
     <Dialog
@@ -90,41 +138,75 @@ export function InCollectionDialog({ igdbId, title, collections, onClose }: { ig
           <button type="button" className="btn" onClick={onClose}>
             Cancelar
           </button>
-          <button type="button" className="btn btn-ink" disabled={!toAdd.length} onClick={confirm}>
-            {toAdd.length === 1 ? "Marcar 1 juego" : `Marcar ${toAdd.length} juegos`}
+          <button type="button" className="btn btn-ink" disabled={!count || saving} onClick={confirm}>
+            {saving ? "Añadiendo…" : count === 1 ? "Marcar 1 juego" : `Marcar ${count} juegos`}
           </button>
         </>
       }
     >
       <div className={styles.body}>
         <p className={styles.lead}>
-          «{title}» viene en {collections.length === 1 ? "esta colección" : "estas colecciones"}.
-          {collections.length > 1 ? " ¿En cuál lo tienes?" : ""}
+          {collections.length
+            ? `«${extra.title}» viene en ${collections.length === 1 ? "esta colección" : "estas colecciones"}. ¿En cuál lo tienes?`
+            : `IGDB no sabe en qué colección viene «${extra.title}». ¿Con qué juego tuyo lo tienes?`}
         </p>
-        {collections.length > 1 ? (
+        {collections.length > 0 && (
           <fieldset className={styles.choices}>
             <legend className="sr-only">Colecciones</legend>
             {collections.map(({ collection: c }) => (
               <label key={c.igdbId} className={styles.choice}>
-                <input type="radio" name={name} checked={picked === c.igdbId} onChange={() => setPicked(c.igdbId)} />
+                <input type="radio" name={name} checked={source === c.igdbId} onChange={() => setSource(c.igdbId)} />
                 <Cover src={c.coverUrl} title={c.title} className={styles.thumb} sizes="44px" />
-                <span className={styles.text}>
-                  <span className={styles.title}>{c.title}</span>
-                  <span className={styles.meta}>{[yearOf(c), c.platforms?.join(", ")].filter(Boolean).join(" · ")}</span>
-                </span>
+                {collectionText(c)}
               </label>
             ))}
-          </fieldset>
-        ) : (
-          chosen && (
-            <div className={styles.choice}>
-              <Cover src={chosen.collection.coverUrl} title={chosen.collection.title} className={styles.thumb} sizes="44px" />
+            <label className={`${styles.choice} ${styles.other}`}>
+              <input type="radio" name={name} checked={source === "juego"} onChange={() => setSource("juego")} />
               <span className={styles.text}>
-                <span className={styles.title}>{chosen.collection.title}</span>
-                <span className={styles.meta}>{[yearOf(chosen.collection), chosen.collection.platforms?.join(", ")].filter(Boolean).join(" · ")}</span>
+                <span className={styles.title}>Con otro juego que tengo</span>
+                <span className={styles.meta}>Si viene dentro de un juego tuyo y IGDB no lo sabe</span>
               </span>
-            </div>
-          )
+            </label>
+          </fieldset>
+        )}
+
+        {source === "juego" && (
+          <div className="field">
+            <label htmlFor="coleccion-juego">Viene con</label>
+            <select
+              id="coleccion-juego"
+              className="select"
+              value={hostId}
+              aria-invalid={!!hostError || undefined}
+              aria-describedby={hostError ? "coleccion-juego-error" : undefined}
+              onChange={(e) => pickHost(e.target.value)}
+            >
+              <option value="">Elige un juego tuyo</option>
+              {sameSaga.length > 0 && (
+                <optgroup label={`De ${extra.saga}`}>
+                  {sameSaga.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {others.length > 0 && (
+                <optgroup label={sameSaga.length ? "Otros juegos" : "Tus juegos"}>
+                  {others.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            {hostError && (
+              <p id="coleccion-juego-error" className="error">
+                {hostError}
+              </p>
+            )}
+          </div>
         )}
 
         <div className={styles.copy}>
@@ -176,7 +258,11 @@ export function InCollectionDialog({ igdbId, title, collections, onClose }: { ig
             })}
           </fieldset>
         )}
-        <p className={styles.note}>Cada juego entra en tu biblioteca como Pendiente, con su copia «En un pack con» la colección.</p>
+        <p className={styles.note}>
+          {source === "juego"
+            ? `«${extra.title}» entra en tu biblioteca como Pendiente, con su copia «En un pack con» el juego que elijas.`
+            : "Cada juego entra en tu biblioteca como Pendiente, con su copia «En un pack con» la colección."}
+        </p>
       </div>
     </Dialog>
   );
@@ -187,34 +273,43 @@ const asked = new Map<number, Promise<GameCollection[]>>();
 function collectionsOf(igdbId: number): Promise<GameCollection[]> {
   let found = asked.get(igdbId);
   if (!found) {
+    // Si falla, se vuelve a preguntar la próxima vez; «ninguna» sí se recuerda.
+    const forget = () => {
+      asked.delete(igdbId);
+      return [];
+    };
     found = fetch(`/api/catalogo/colecciones?id=${igdbId}`)
       .then((r) => r.json() as Promise<CollectionsResponse>)
-      .then((body) => (body.ok ? body.collections : []))
-      .catch(() => []);
+      .then((body) => (body.ok ? body.collections : forget()))
+      .catch(forget);
     asked.set(igdbId, found);
-    // Si falla, se vuelve a preguntar la próxima vez.
-    void found.then((list) => {
-      if (!list.length) asked.delete(igdbId);
-    });
   }
   return found;
 }
 
-/** «Lo tengo en una colección», en el «⋯» de un juego de la saga que no tienes: solo si IGDB sabe que viene en alguna. */
+/**
+ * «Lo tengo en una colección», en el «⋯» de un juego de la saga que no tienes. Pregunta a IGDB en qué colecciones viene
+ * al abrirse el «⋯», para tenerlo listo al pulsar; si no conoce ninguna, se elige a mano con qué juego tuyo viene.
+ */
 export function InCollectionButton({ igdbId, title, onOpen }: { igdbId: number; title: string; onOpen: (collections: GameCollection[]) => void }) {
-  const [collections, setCollections] = useState<GameCollection[]>([]);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    let live = true;
-    void collectionsOf(igdbId).then((list) => {
-      if (live) setCollections(list);
-    });
-    return () => {
-      live = false;
-    };
+    void collectionsOf(igdbId);
   }, [igdbId]);
-  if (!collections.length) return null;
   return (
-    <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label={`«${title}»: lo tengo en una colección`} onClick={() => onOpen(collections)}>
+    <button
+      type="button"
+      className="btn btn-sm"
+      aria-haspopup="dialog"
+      aria-label={`«${title}»: lo tengo en una colección`}
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        const list = await collectionsOf(igdbId);
+        setBusy(false);
+        onOpen(list);
+      }}
+    >
       <Package aria-hidden />
       Lo tengo en una colección
     </button>

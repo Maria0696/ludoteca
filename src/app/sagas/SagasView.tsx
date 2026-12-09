@@ -771,7 +771,7 @@ function StoryMap({
   // «Es la que tengo»: tu juego de esa parada pasa a ser esta versión (ver ChangeVersionDialog).
   const [mine, setMine] = useState<{ game: Game; extra: SagaExtra } | null>(null);
   // «Lo tengo en una colección»: el juego que no tienes y las colecciones en que viene.
-  const [inCollection, setInCollection] = useState<{ igdbId: number; title: string; collections: GameCollection[] } | null>(null);
+  const [inCollection, setInCollection] = useState<{ extra: SagaExtra; collections: GameCollection[] } | null>(null);
   // A qué parada se puede unir una como versión: las que tienen número de IGDB.
   const leads = storyGroups(story, order).flatMap((g) => {
     const lead = infoOf(g.lead);
@@ -869,7 +869,7 @@ function StoryMap({
               igdbId={s.extra.igdbId}
               title={title}
               onOpen={(collections) => {
-                setInCollection({ igdbId: s.extra.igdbId!, title, collections });
+                setInCollection({ extra: s.extra, collections });
                 setOptions(null);
               }}
             />
