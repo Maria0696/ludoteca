@@ -14,6 +14,8 @@ import { useLibrary } from "@/lib/store";
 import { Cover } from "../ui/Cover";
 import { Dialog } from "../ui/Dialog";
 import { TitleWithCatalog } from "./CatalogSearch";
+import { AppToaster } from "../shell/AppToaster";
+import { ContentsPicker, type FoundContents, fetchContents } from "./ContentsPicker";
 import { PlatformTiles } from "./PlatformTiles";
 import styles from "./loot.module.css";
 
@@ -23,6 +25,7 @@ type Won = { id: string; copyId: string | null; title: string; coverUrl?: string
 
 const SHAKE_MS = 680;
 const LONG_TITLE = 28;
+const CHEST_TOASTS = "cofre";
 
 const formatName = (format: Format) => (format === "fisico" ? "Físico" : "Digital");
 
@@ -56,8 +59,26 @@ export function AddGameDialog({
   const roomRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
   const timer = useRef(0);
+  // Lo que trae el juego recién añadido (si trae algo): la lista ocupa el sitio del formulario.
+  const [contents, setContents] = useState<{ found: FoundContents; host: Game; copy: { platform: string; format: Format } } | null>(null);
+  const asking = useRef<AbortController | null>(null);
+  const stopAsking = () => {
+    asking.current?.abort();
+    asking.current = null;
+  };
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      asking.current?.abort();
+    },
+    [],
+  );
+
+  // Al cerrar, una respuesta que llegue tarde ya no abre la lista (al volver a abrir, el cofre es otro).
+  useEffect(() => {
+    if (!open) asking.current?.abort();
+  }, [open]);
 
   useEffect(() => {
     if (phase === "open") detailsRef.current?.focus({ preventScroll: true });
@@ -115,6 +136,15 @@ export function AddGameDialog({
         copy,
       );
       setWon({ id: game.id, copyId: null, title: game.title, coverUrl: game.coverUrl, line: `${place} · ${STATUS_LABEL[status]}`, copy: false });
+      // Si es de IGDB, se pregunta qué trae mientras se abre el cofre.
+      if (picked?.igdbId) {
+        stopAsking();
+        const ask = new AbortController();
+        asking.current = ask;
+        void fetchContents(picked.igdbId, ask.signal).then((found) => {
+          if (found && asking.current === ask) setContents({ found, host: game, copy });
+        });
+      }
     }
     roomRef.current?.closest("dialog")?.scrollTo({ top: 0 });
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -127,6 +157,8 @@ export function AddGameDialog({
 
   function addAnother() {
     window.clearTimeout(timer.current);
+    stopAsking();
+    setContents(null);
     setTitle("");
     setPicked(null);
     setPlatform("");
@@ -202,121 +234,135 @@ export function AddGameDialog({
           )}
         </div>
 
-        <form id="add-game" onSubmit={submit} noValidate className={styles.form} inert={Boolean(won)}>
-          <div className={styles.head}>
-            <h2>{heading}</h2>
-          </div>
+        {phase === "open" && contents ? (
+          <ContentsPicker
+            source={contents.found.source}
+            baseIgdbId={contents.found.baseIgdbId}
+            items={contents.found.items}
+            host={contents.host}
+            copy={contents.copy}
+            toasterId={CHEST_TOASTS}
+            onDone={() => setContents(null)}
+          />
+        ) : (
+          <form id="add-game" onSubmit={submit} noValidate className={styles.form} inert={Boolean(won)}>
+            <div className={styles.head}>
+              <h2>{heading}</h2>
+            </div>
 
-          {!fixedGame && (
-            <div className={styles.field}>
-              <label htmlFor="add-title" className={styles.label}>
-                Título
-              </label>
-              <div className={styles.titleField}>
-                <TitleWithCatalog
-                  key={round}
-                  id="add-title"
-                  value={title}
-                  onChange={(v) => {
-                    setTitle(v);
-                    setPicked(null);
-                  }}
-                  onPick={(g) => {
-                    setTitle(g.title);
-                    setPicked(g);
-                    if (!platform && g.platforms.length === 1) setPlatform(g.platforms[0]);
-                  }}
-                  invalid={submitted && !!titleError}
-                  describedBy={submitted && titleError ? "add-title-error" : undefined}
-                />
+            {!fixedGame && (
+              <div className={styles.field}>
+                <label htmlFor="add-title" className={styles.label}>
+                  Título
+                </label>
+                <div className={styles.titleField}>
+                  <TitleWithCatalog
+                    key={round}
+                    id="add-title"
+                    value={title}
+                    onChange={(v) => {
+                      setTitle(v);
+                      setPicked(null);
+                    }}
+                    onPick={(g) => {
+                      setTitle(g.title);
+                      setPicked(g);
+                      if (!platform && g.platforms.length === 1) setPlatform(g.platforms[0]);
+                    }}
+                    invalid={submitted && !!titleError}
+                    describedBy={submitted && titleError ? "add-title-error" : undefined}
+                  />
+                </div>
+                {submitted && titleError && (
+                  <p className={styles.error} id="add-title-error">
+                    {titleError}
+                  </p>
+                )}
               </div>
-              {submitted && titleError && (
-                <p className={styles.error} id="add-title-error">
-                  {titleError}
+            )}
+
+            {duplicate && (
+              <div className={styles.duplicate} role="status">
+                <p>
+                  Ya tienes <strong>«{duplicate.title}»</strong> ({copiesSummary(library.copies.filter((c) => c.gameId === duplicate.id))}).
+                </p>
+                <div className={styles.tiles} role="radiogroup" aria-label="¿Qué quieres hacer?">
+                  <button type="button" className={styles.tile} role="radio" aria-checked={asCopy} onClick={() => setAsCopy(true)}>
+                    Añadir otra copia
+                  </button>
+                  <button type="button" className={styles.tile} role="radio" aria-checked={!asCopy} onClick={() => setAsCopy(false)}>
+                    Es un juego distinto
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className={styles.field}>
+              <span className={styles.label} id="add-platform-label">
+                Plataforma
+              </span>
+              <PlatformTiles
+                key={round}
+                id="add-platform"
+                value={platform}
+                onChange={setPlatform}
+                labelledBy="add-platform-label"
+                describedBy={submitted && platformError ? "add-platform-error" : undefined}
+              />
+              {submitted && platformError && (
+                <p className={styles.error} id="add-platform-error">
+                  {platformError}
                 </p>
               )}
             </div>
-          )}
 
-          {duplicate && (
-            <div className={styles.duplicate} role="status">
-              <p>
-                Ya tienes <strong>«{duplicate.title}»</strong> ({copiesSummary(library.copies.filter((c) => c.gameId === duplicate.id))}).
-              </p>
-              <div className={styles.tiles} role="radiogroup" aria-label="¿Qué quieres hacer?">
-                <button type="button" className={styles.tile} role="radio" aria-checked={asCopy} onClick={() => setAsCopy(true)}>
-                  Añadir otra copia
-                </button>
-                <button type="button" className={styles.tile} role="radio" aria-checked={!asCopy} onClick={() => setAsCopy(false)}>
-                  Es un juego distinto
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className={styles.field}>
-            <span className={styles.label} id="add-platform-label">
-              Plataforma
-            </span>
-            <PlatformTiles
-              key={round}
-              id="add-platform"
-              value={platform}
-              onChange={setPlatform}
-              labelledBy="add-platform-label"
-              describedBy={submitted && platformError ? "add-platform-error" : undefined}
-            />
-            {submitted && platformError && (
-              <p className={styles.error} id="add-platform-error">
-                {platformError}
-              </p>
-            )}
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.label} id="add-format-label">
-              Formato
-            </span>
-            <div className={styles.tiles} role="radiogroup" aria-labelledby="add-format-label">
-              {(["fisico", "digital"] as const).map((f) => (
-                <button key={f} type="button" className={styles.tile} role="radio" aria-checked={format === f} onClick={() => setFormat(f)}>
-                  {formatName(f)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {sameCopy && (
-            <p className={styles.hint} role="status">
-              Ya hay una copia {format === "fisico" ? "física" : "digital"} de este juego en {platform}. Si es otra (por ejemplo, otra edición),
-              añádela igualmente y diferencia la edición en la ficha.
-            </p>
-          )}
-
-          {!target && (
             <div className={styles.field}>
-              <span className={styles.label} id="add-status-label">
-                Estado
+              <span className={styles.label} id="add-format-label">
+                Formato
               </span>
-              <div className={styles.tiles} role="radiogroup" aria-labelledby="add-status-label">
-                {GAME_STATUSES.map((s) => (
-                  <button key={s} type="button" className={styles.tile} role="radio" aria-checked={status === s} onClick={() => setStatus(s)}>
-                    <i className={styles.dot} style={{ background: ARCADE_STATUS[s].color }} />
-                    {STATUS_LABEL[s]}
+              <div className={styles.tiles} role="radiogroup" aria-labelledby="add-format-label">
+                {(["fisico", "digital"] as const).map((f) => (
+                  <button key={f} type="button" className={styles.tile} role="radio" aria-checked={format === f} onClick={() => setFormat(f)}>
+                    {formatName(f)}
                   </button>
                 ))}
               </div>
             </div>
-          )}
 
-          <div>
-            <button type="submit" className={styles.go}>
-              {target ? "Añadir copia" : "Añadir a la biblioteca"}
-            </button>
-          </div>
-          <p className={styles.hint}>Precio, edición, horas, notas y estantería se completan después en la ficha.</p>
-        </form>
+            {sameCopy && (
+              <p className={styles.hint} role="status">
+                Ya hay una copia {format === "fisico" ? "física" : "digital"} de este juego en {platform}. Si es otra (por ejemplo, otra edición),
+                añádela igualmente y diferencia la edición en la ficha.
+              </p>
+            )}
+
+            {!target && (
+              <div className={styles.field}>
+                <span className={styles.label} id="add-status-label">
+                  Estado
+                </span>
+                <div className={styles.tiles} role="radiogroup" aria-labelledby="add-status-label">
+                  {GAME_STATUSES.map((s) => (
+                    <button key={s} type="button" className={styles.tile} role="radio" aria-checked={status === s} onClick={() => setStatus(s)}>
+                      <i className={styles.dot} style={{ background: ARCADE_STATUS[s].color }} />
+                      {STATUS_LABEL[s]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <button type="submit" className={styles.go}>
+                {target ? "Añadir copia" : "Añadir a la biblioteca"}
+              </button>
+            </div>
+            <p className={styles.hint}>Precio, edición, horas, notas y estantería se completan después en la ficha.</p>
+          </form>
+        )}
       </div>
+      {/* El cofre sigue abierto tras añadir lo que trae: su «Deshacer» sale aquí, por encima del modal. */}
+      <AppToaster id={CHEST_TOASTS} />
     </Dialog>
   );
 }

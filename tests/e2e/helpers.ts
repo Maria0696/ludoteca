@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { createDemoLibrary } from "../../src/lib/demo";
-import type { Copy, Game } from "../../src/lib/model";
+import type { Copy, Game, WishItem } from "../../src/lib/model";
 import { FORMAT } from "../../src/lib/repo/local";
 
 /**
@@ -146,8 +146,8 @@ export function contrastRatio(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Deja en el navegador una biblioteca hecha a mano (sin deseos, extras ni resúmenes del año). */
-export async function seedLibrary(page: Page, data: { games: Game[]; copies: Copy[] }) {
+/** Deja en el navegador una biblioteca hecha a mano (sin extras ni resúmenes del año; deseos, si se dan). */
+export async function seedLibrary(page: Page, data: { games: Game[]; copies: Copy[]; wishlist?: WishItem[] }) {
   await page.goto("/offline.html");
   await page.evaluate(() => localStorage.setItem("ludoteca:titulo-visto", new Intl.DateTimeFormat("sv-SE").format(new Date())));
   await page.evaluate(
@@ -163,6 +163,6 @@ export async function seedLibrary(page: Page, data: { games: Game[]; copies: Cop
           tx.onerror = () => reject(tx.error);
         };
       }),
-    { ...data, wishlist: [], extras: [], wraps: [], format: 2 },
+    { wishlist: [], ...data, extras: [], wraps: [], format: 2 },
   );
 }

@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test";
-import type { CatalogGame } from "../../src/lib/catalog";
+import { type Page, expect, test } from "@playwright/test";
+import type { CatalogGame, ContentSource } from "../../src/lib/catalog";
 import { type ContentRow, contentEntries, contentRows, contentsAdded } from "../../src/lib/contents";
-import { type GameType, type WishItem, createGame } from "../../src/lib/model";
+import { type GameType, type WishItem, createCopy, createGame } from "../../src/lib/model";
+import { choosePlatform, seedLibrary } from "./helpers";
 
 /* Al añadir un juego, «¿Tienes también algo de esto?»: lo que trae (los juegos de una colección, su DLC), para marcar. */
 
@@ -101,4 +102,180 @@ test("el aviso cuenta juegos y DLC (los packs, como DLC)", () => {
   expect(contentsAdded([row(11, "dlc")], "Batman: Arkham Knight")).toBe("1 DLC añadido a Batman: Arkham Knight");
   expect(contentsAdded([row(1, "main")], "X")).toBe("1 juego añadido a X");
   expect(contentsAdded([row(11, "dlc"), row(12, "expansion")], "X")).toBe("2 DLC añadidos a X");
+});
+
+/* En pantalla: el cofre de «Añadir juego» pregunta qué más trae, con IGDB simulado. */
+
+const stamp = "2026-12-09T10:00:00.000Z";
+const fullWish = (patch: Partial<WishItem>): WishItem => ({
+  id: crypto.randomUUID(),
+  title: "",
+  coverUrl: null,
+  igdbId: null,
+  platform: null,
+  priority: "media",
+  targetPrice: null,
+  notes: null,
+  genres: [],
+  prices: [],
+  createdAt: stamp,
+  updatedAt: stamp,
+  ...patch,
+});
+const SEARCH = [
+  cat(9, "BioShock: The Collection", "bundle"),
+  cat(3, "BioShock Infinite: The Complete Edition", "edition"),
+  cat(501, "Batman: Arkham Knight", "main"),
+  cat(7, "Hades", "main"),
+];
+const CONTENTS: Record<number, { source: ContentSource; baseIgdbId: number | null; items: CatalogGame[] }> = {
+  9: {
+    source: "coleccion",
+    baseIgdbId: null,
+    items: [cat(1, "BioShock Remastered", "remaster"), cat(2, "BioShock 2 Remastered", "remaster"), cat(3, "BioShock Infinite: The Complete Edition", "edition"), cat(5, "BioShock Skins", "pack")],
+  },
+  501: {
+    source: "juego",
+    baseIgdbId: 501,
+    items: [
+      cat(11, "Batman: Arkham Knight - A Matter of Family", "dlc"),
+      cat(12, "Batman: Arkham Knight - Season of Infamy", "expansion"),
+      cat(13, "Batman: Arkham Knight - Batgirl Skin", "pack"),
+      cat(14, "Batman: Arkham Knight - Classic TV Batmobile", "pack"),
+      cat(15, "Batman: Arkham Knight - Prestige Pack", "pack"),
+    ],
+  },
+  7: { source: "nada", baseIgdbId: null, items: [] },
+};
+const infinite = { ...createGame({ title: "BioShock Infinite: The Complete Edition" }), igdbId: 3 };
+const deseo = fullWish({ title: "BioShock 2 Remastered", igdbId: 2, platform: "PS4" });
+
+/** IGDB simulado: la búsqueda y lo que trae cada juego; cuenta cuántas veces se pregunta qué trae. */
+async function withCatalog(page: Page, contents: (id: number) => object | Promise<object> = (id) => ({ json: { ok: true, ...CONTENTS[id] } })) {
+  const asked = { count: 0 };
+  await page.route("**/api/catalogo?*", (route) => {
+    const q = (new URL(route.request().url()).searchParams.get("q") ?? "").toLowerCase();
+    return route.fulfill({ json: { ok: true, results: SEARCH.filter((g) => g.title.toLowerCase().includes(q)) } });
+  });
+  await page.route("**/api/catalogo/contenido?*", async (route) => {
+    asked.count++;
+    return route.fulfill(await contents(Number(new URL(route.request().url()).searchParams.get("id"))));
+  });
+  await seedLibrary(page, { games: [infinite], copies: [createCopy(infinite.id, { platform: "PS4", format: "fisico" })], wishlist: [deseo] });
+  await page.goto("/biblioteca?agrupar=ninguno");
+  return asked;
+}
+
+/** En el cofre, elige un juego de IGDB (o lo escribe a mano) y lo añade en PS4. */
+async function addInChest(page: Page, title: string, { pick = true } = {}) {
+  await page.getByRole("button", { name: "Añadir juego" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Añadir juego" });
+  await dialog.getByLabel("Título").fill(title);
+  if (pick) await dialog.getByRole("option", { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
+  await choosePlatform(dialog, "PS4");
+  await dialog.getByRole("button", { name: /^Añadir (a la biblioteca|copia)$/ }).click();
+  await expect(dialog.getByRole("button", { name: "Añadir otro" })).toBeVisible();
+  return dialog;
+}
+
+const picker = (page: Page) => page.getByRole("region", { name: "¿Tienes también algo de esto?" });
+
+test("al añadir una colección, sus juegos salen marcados y entran dentro de ella", async ({ page }) => {
+  await withCatalog(page);
+  const dialog = await addInChest(page, "BioShock: The Collection");
+  await expect(dialog.getByText("¡Has conseguido BioShock: The Collection!")).toBeVisible();
+  const list = picker(page);
+  const games = list.getByRole("group", { name: "Juegos que trae" });
+  await expect(games.getByRole("checkbox", { name: "BioShock Remastered" })).toBeChecked();
+  await expect(games.getByRole("checkbox", { name: "BioShock 2 Remastered" })).toBeChecked();
+  await expect(games.getByRole("listitem").filter({ hasText: "BioShock 2 Remastered" })).toContainText("En tus deseos");
+  const owned = games.getByRole("listitem").filter({ hasText: "BioShock Infinite" });
+  await expect(owned).toContainText("Ya lo tienes");
+  await expect(owned.getByRole("checkbox")).toHaveCount(0);
+  await list.getByRole("button", { name: "Añadir 2" }).click();
+  await expect(page.getByText("2 juegos añadidos a BioShock: The Collection")).toBeVisible();
+  await expect(list).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(page.getByRole("list", { name: "Juegos" }).getByRole("link", { name: /^BioShock: The Collection/ })).toContainText("+2 juegos");
+  await page.goto("/deseos");
+  await expect(page.getByText("BioShock 2 Remastered")).toHaveCount(0);
+});
+
+test("«Deshacer» quita los juegos y devuelve el deseo", async ({ page }) => {
+  await withCatalog(page);
+  const dialog = await addInChest(page, "BioShock: The Collection");
+  await picker(page).getByRole("button", { name: "Añadir 2" }).click();
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(page.getByRole("list", { name: "Juegos" }).getByRole("link", { name: /^BioShock: The Collection/ })).not.toContainText("juego");
+  await page.goto("/deseos");
+  await expect(page.getByRole("button", { name: "BioShock 2 Remastered", exact: true })).toBeVisible();
+});
+
+test("en un juego normal, su DLC sale desmarcado y los packs, plegados", async ({ page }) => {
+  await withCatalog(page);
+  const dialog = await addInChest(page, "Batman: Arkham Knight");
+  const list = picker(page);
+  const stories = list.getByRole("group", { name: "Historias y expansiones" });
+  await expect(stories.getByRole("checkbox")).toHaveCount(2);
+  for (const box of await stories.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+  await expect(list.getByRole("button", { name: "Añadir 0" })).toBeDisabled();
+  await expect(list.getByRole("checkbox", { name: "Batgirl Skin" })).toHaveCount(0);
+  await list.getByRole("button", { name: "▸ 3 packs más (trajes, mapas)" }).click();
+  await expect(list.getByRole("checkbox", { name: "Batgirl Skin" })).toBeVisible();
+  await stories.getByRole("checkbox", { name: "A Matter of Family" }).check();
+  await list.getByRole("button", { name: "Añadir 1" }).click();
+  await expect(page.getByText("1 DLC añadido a Batman: Arkham Knight")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(page.getByRole("list", { name: "Juegos" }).getByRole("link", { name: /^Batman: Arkham Knight/ })).toContainText("+1 DLC");
+});
+
+test("«No tengo ninguno» cierra la lista sin añadir", async ({ page }) => {
+  await withCatalog(page);
+  const dialog = await addInChest(page, "Batman: Arkham Knight");
+  await picker(page).getByRole("button", { name: "No tengo ninguno" }).click();
+  await expect(picker(page)).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "¿Qué has encontrado?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  await expect(page.getByText("2 títulos · 2 copias")).toBeVisible();
+});
+
+test("si IGDB falla o no trae nada, el cofre funciona como siempre", async ({ page }) => {
+  let mode: "normal" | "falla" | "tarde" = "normal";
+  await withCatalog(page, async (id) => {
+    if (mode === "falla") return { status: 502, json: { ok: false, reason: "error", message: "No se pudo consultar el catálogo." } };
+    if (mode === "tarde") await new Promise((resolve) => setTimeout(resolve, 1500));
+    return { json: { ok: true, ...CONTENTS[id] } };
+  });
+  let dialog = await addInChest(page, "Hades");
+  await page.waitForTimeout(500);
+  await expect(picker(page)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+
+  mode = "falla";
+  dialog = await addInChest(page, "Batman: Arkham Knight");
+  await page.waitForTimeout(500);
+  await expect(picker(page)).toHaveCount(0);
+  await expect(page.getByText("No se pudo consultar")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+
+  // Una respuesta que llega tarde, cuando ya se está añadiendo otro, no abre la lista.
+  mode = "tarde";
+  dialog = await addInChest(page, "BioShock: The Collection");
+  await dialog.getByRole("button", { name: "Añadir otro" }).click();
+  await page.waitForTimeout(2000);
+  await expect(picker(page)).toHaveCount(0);
+  await expect(dialog.getByLabel("Título")).toHaveValue("");
+});
+
+test("otra copia de un juego que ya tienes, o un título escrito a mano, no preguntan", async ({ page }) => {
+  const asked = await withCatalog(page);
+  let dialog = await addInChest(page, "BioShock Infinite: The Complete Edition");
+  await expect(dialog.getByText("¡Otra copia de BioShock Infinite: The Complete Edition!")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cerrar" }).click();
+  dialog = await addInChest(page, "Un juego a mano", { pick: false });
+  await page.waitForTimeout(500);
+  expect(asked.count).toBe(0);
+  await expect(picker(page)).toHaveCount(0);
 });

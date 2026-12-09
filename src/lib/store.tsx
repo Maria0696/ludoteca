@@ -44,7 +44,8 @@ interface Actions {
   reload(): Promise<void>;
   addGame(game: NewGameInput, copy?: NewCopyInput): Game;
   /** Varios juegos, cada uno con su copia, en un solo guardado (los de una colección). Devuelve cómo deshacerlo. */
-  addGames(items: { game: NewGameInput; copy: NewCopyInput }[]): () => void;
+  /** Añade varios juegos con su copia; con `wishIds`, quita esos deseos (ya los tienes). Devuelve cómo deshacerlo todo. */
+  addGames(items: { game: NewGameInput; copy: NewCopyInput }[], opts?: { wishIds?: string[] }): () => void;
   updateGame(id: string, patch: Partial<Game>): void;
   /** Varios cambios a la vez, guardados de una sola vez (p. ej. la cronología de una saga). */
   updateGames(patches: { id: string; patch: Partial<Game> }[]): void;
@@ -309,8 +310,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         return added;
       },
 
-      addGames(items) {
+      addGames(items, { wishIds = [] } = {}) {
         const before = libRef.current;
+        const wished = before.wishlist.filter((w) => wishIds.includes(w.id));
         const created = items.map(({ game: input, copy }) => {
           const game = createGame(input);
           return { game, copy: createCopy(game.id, copy) };
@@ -326,10 +328,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           games: [...before.games, ...games],
           copies: [...before.copies, ...copies],
           extras: before.extras.filter((x) => !dropped.includes(x.id)),
+          wishlist: before.wishlist.filter((w) => !wishIds.includes(w.id)),
         });
         void persist(async (r) => {
           await r.save({ games, copies });
           for (const x of gone) await r.deleteExtra(x.id);
+          for (const w of wished) await r.deleteWish(w.id);
         });
         return () => {
           const ids = new Set(games.map((g) => g.id));
@@ -339,10 +343,11 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
             games: now.games.filter((g) => !ids.has(g.id)),
             copies: now.copies.filter((c) => !ids.has(c.gameId)),
             extras: [...now.extras, ...gone],
+            wishlist: [...now.wishlist, ...wished],
           });
           void persist(async (r) => {
             for (const id of ids) await r.deleteGame(id);
-            await r.save({ extras: gone });
+            await r.save({ extras: gone, wishlist: wished });
           });
         };
       },

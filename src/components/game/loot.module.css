@@ -393,6 +393,103 @@
   background: #ffffff24;
   color: var(--white);
 }
+.go:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: skewX(-9deg);
+  filter: none;
+}
+
+/* «¿Tienes también algo de esto?»: ocupa el sitio del formulario al abrirse el cofre. */
+.picker {
+  align-content: start;
+  gap: 10px;
+  padding-top: 72px;
+  overflow-y: auto;
+}
+.pickSub {
+  color: var(--muted);
+  font-size: var(--size-meta);
+}
+.pickGroup h3 {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pickGroup ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pickRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-bottom: 2px dashed #ffffff1f;
+}
+.pickName {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--white);
+  cursor: pointer;
+}
+.pickRow[data-owned] .pickName {
+  padding-left: 34px;
+  color: var(--muted);
+  cursor: default;
+}
+.pickName input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+.pickKind {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--size-meta);
+}
+.pickHave,
+.pickWish {
+  flex: none;
+  font-size: var(--size-meta);
+}
+.pickHave {
+  color: #5dff8b;
+}
+.pickWish {
+  color: var(--gold);
+}
+.pickMore {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  font-size: var(--size-label);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.pickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
 .hint {
   font-size: var(--size-meta);
   color: var(--muted);
@@ -427,6 +524,10 @@
   .form {
     align-content: start;
     padding-inline: 16px;
+  }
+  .picker {
+    padding-top: 24px;
+    overflow-y: visible;
   }
   .family {
     grid-template-columns: minmax(0, 1fr);
