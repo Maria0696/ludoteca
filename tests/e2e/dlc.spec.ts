@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { dlcBases, dlcName } from "../../src/lib/dlc";
 import { type Game, createCopy, createGame } from "../../src/lib/model";
+import { seedLibrary } from "./helpers";
 
 /* El DLC de un juego que tienes va dentro de ese juego: sin tarjeta propia en la Biblioteca y con su lista en la ficha. */
 
@@ -40,23 +41,7 @@ test("el nombre del DLC, sin lo que repite su juego", () => {
 });
 
 async function withLibrary(page: Page) {
-  await page.goto("/offline.html");
-  await page.evaluate(() => localStorage.setItem("ludoteca:titulo-visto", new Intl.DateTimeFormat("sv-SE").format(new Date())));
-  await page.evaluate(
-    (value) =>
-      new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open("ludoteca", 1);
-        req.onupgradeneeded = () => req.result.createObjectStore("library");
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const tx = req.result.transaction("library", "readwrite");
-          tx.objectStore("library").put(value, "data");
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    { games: ALL, copies: ALL.map((g) => createCopy(g.id, { platform: "PS4", format: "digital" })), wishlist: [], extras: [], wraps: [], format: 2 },
-  );
+  await seedLibrary(page, { games: ALL, copies: ALL.map((g) => createCopy(g.id, { platform: "PS4", format: "digital" })) });
 }
 
 test("en la Biblioteca, el DLC no tiene tarjeta ni cuenta: su juego lleva «+N DLC», y buscar un DLC encuentra su juego", async ({ page }) => {

@@ -2,6 +2,7 @@ import { Star } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 import { Cover } from "@/components/ui/Cover";
+import { includedMark } from "@/lib/collections";
 import type { LibraryEntry } from "@/lib/filters";
 import { FORMAT_LABEL, STATUS_LABEL } from "@/lib/model";
 import { ARCADE_STATUS } from "@/components/ui/StatusMark";
@@ -35,7 +36,7 @@ export const Cabinet = memo(function Cabinet({
   index?: number;
   onChoose: (id: string) => void;
 }) {
-  const { game, copies, dlc } = entry;
+  const { game, copies, dlc, included } = entry;
   const platforms = [...new Set(copies.map((c) => c.platform))];
   const status = ARCADE_STATUS[game.status];
   return (
@@ -55,10 +56,11 @@ export const Cabinet = memo(function Cabinet({
           </span>
           <span className={styles.screen}>
             <Cover src={game.coverUrl} title={game.title} caption={platforms[0]} priority={priority} />
-            {/* Su DLC va dentro: en la carátula, cuántos; la lista, en la ficha. */}
-            {dlc.length > 0 && (
-              <span className={styles.dlcMark}>
-                +{dlc.length} DLC
+            {/* Lo que va dentro (los juegos de la colección, su DLC): en la carátula, cuántos; la lista, en la ficha. */}
+            {(included.length > 0 || dlc.length > 0) && (
+              <span className={styles.marks}>
+                {included.length > 0 && <span className={styles.dlcMark}>{includedMark(included.length)}</span>}
+                {dlc.length > 0 && <span className={styles.dlcMark}>+{dlc.length} DLC</span>}
               </span>
             )}
           </span>
