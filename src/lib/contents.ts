@@ -1,12 +1,20 @@
 import type { CatalogGame, ContentSource } from "./catalog";
 import { dlcName } from "./dlc";
-import type { Format, Game, Library, NewCopyInput, NewGameInput, WishItem } from "./model";
+import type { Copy, Format, Game, GameType, Library, NewCopyInput, NewGameInput, WishItem } from "./model";
 
 /*
  * Al añadir un juego, «¿Tienes también algo de esto?»: lo que trae según IGDB (los juegos de una colección, el DLC de un
  * juego), para marcar. Lo marcado entra de forma que la Biblioteca lo meta dentro de su tarjeta: lo de una colección,
  * «En un pack con» ella; el DLC, con su juego por `versionOf`.
  */
+
+/** Lo que no trae nada dentro: no se pregunta qué trae. */
+const NO_CONTENTS: GameType[] = ["dlc", "expansion", "pack", "update"];
+
+/** Si en la ficha se puede preguntar qué trae: de IGDB, que pueda traer algo y con una copia donde guardarlo. */
+export function canAskContents(game: Game, copies: Copy[]): boolean {
+  return game.igdbId != null && !(game.gameType && NO_CONTENTS.includes(game.gameType)) && copies.length > 0;
+}
 
 /** Un juego del catálogo, como juego nuevo de tu biblioteca (pendiente). */
 export const catalogGameInput = (c: CatalogGame): NewGameInput => ({

@@ -225,15 +225,31 @@ function ItemSheet({ copy, onDelete }: { copy: Copy; onDelete: () => void }) {
 }
 
 /** Tus copias, una por línea: plataforma, formato y compra a la vista; al tocarla, todos sus datos para cambiarlos. */
-export function Copies({ gameId, copies, hours, onAdd }: { gameId: string; copies: Copy[]; hours: number | null | undefined; onAdd: () => void }) {
+export function Copies({
+  gameId,
+  copies,
+  hours,
+  onAdd,
+  onCurrentCopy,
+}: {
+  gameId: string;
+  copies: Copy[];
+  hours: number | null | undefined;
+  onAdd: () => void;
+  /** La copia abierta, cada vez que cambia: ahí entra lo que se marque en «¿Qué trae?». */
+  onCurrentCopy?: (copyId: string) => void;
+}) {
   const { actions } = useLibrary();
   const { details, detailsShown } = useAddGame();
   const arrived = details.gameId === gameId;
   // Hasta que toques una: la que llega del cofre (o la primera), una sola copia abierta; con varias, cada una en su línea.
-  // Lo del cofre se recuerda al llegar: después el aviso se borra, y la copia sigue abierta.
+  // Lo del cofre se recuerda al llegar, porque después el aviso se borra.
   const [chosen, setChosen] = useState<string | null | undefined>(() => (arrived ? (details.copyId ?? FIRST) : undefined));
   const openId = chosen === FIRST ? (copies[0]?.id ?? null) : chosen !== undefined ? chosen : copies.length === 1 ? copies[0].id : null;
   const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (openId) onCurrentCopy?.(openId);
+  }, [openId, onCurrentCopy]);
 
   // Al llegar desde el cofre, la copia nueva se abre sola y queda lista para rellenar.
   useEffect(() => {
