@@ -191,11 +191,15 @@ test("en el móvil, lo frecuente queda al alcance del pulgar sin bajar", async (
     await expectReachable(page, played, `Inicio a ${width}px, «He jugado hoy»`);
     await fits(played, `Inicio a ${width}px, «He jugado hoy»`);
     await fits(page.getByRole("link", { name: "Ver ficha" }), `Inicio a ${width}px, «Ver ficha»`);
-    // Al recorrer las partidas, las acciones van con la elegida: a la vista en cuanto se llega a ella.
-    const last = page.getByRole("group", { name: "Partidas guardadas" }).getByRole("button").last();
-    await last.click();
+    // Al recorrer las partidas, las acciones van con la elegida: si quedan tras la barra inferior, la página baja sola.
+    await page.getByRole("group", { name: "Partidas guardadas" }).getByRole("button").last().click();
     const action = page.getByRole("button", { name: /^(He jugado hoy|Retomar)$/ });
-    await action.scrollIntoViewIfNeeded();
+    const nav = page.getByRole("navigation", { name: "Principal" }).last();
+    await expect
+      .poll(async () => (await nav.boundingBox())!.y - ((await action.boundingBox())!.y + (await action.boundingBox())!.height), {
+        message: `Inicio a ${width}px, acción de la partida elegida: por encima de la barra inferior`,
+      })
+      .toBeGreaterThanOrEqual(0);
     await expectReachable(page, action, `Inicio a ${width}px, acción de la partida elegida`);
 
     await page.goto("/biblioteca");

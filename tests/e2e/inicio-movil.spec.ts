@@ -91,7 +91,12 @@ test("en el móvil, «He jugado hoy» y «Ver ficha» van justo debajo de la par
   const slots = page.getByRole("group", { name: "Partidas guardadas" }).getByRole("button");
   const count = await slots.count();
   expect(count).toBeGreaterThan(1);
-  for (const index of [0, 1, count - 1]) {
+  const nav = page.getByRole("navigation", { name: "Principal" }).last();
+  // De abajo arriba: al elegir una de más arriba, nada sube para hacer sitio y sus botones caerían tras la barra.
+  for (const index of [count - 1, 1, 0]) {
+    // Como al bajar con el dedo: la partida, justo encima de la barra inferior.
+    const navTop = (await nav.boundingBox())!.y;
+    await slots.nth(index).evaluate((el, top) => window.scrollBy(0, el.getBoundingClientRect().bottom - (top - 4)), navTop);
     await slots.nth(index).click();
     await expect(slots.nth(index)).toHaveAttribute("aria-pressed", "true");
     const action = page.getByRole("button", { name: /^(He jugado hoy|Retomar)$/ });
@@ -102,6 +107,13 @@ test("en el móvil, «He jugado hoy» y «Ver ficha» van justo debajo de la par
       expect(box.y, `partida ${index + 1}: debajo de ella`).toBeGreaterThanOrEqual(slot.y + slot.height);
       expect(box.y, `partida ${index + 1}: pegado a ella`).toBeLessThanOrEqual(slot.y + slot.height + 24);
     }
+    // Si al elegirla quedaban tras la barra inferior, la página baja sola hasta ellos.
+    await expect
+      .poll(async () => (await nav.boundingBox())!.y - ((await action.boundingBox())!.y + (await action.boundingBox())!.height), {
+        message: `partida ${index + 1}: sus botones, por encima de la barra inferior`,
+      })
+      .toBeGreaterThanOrEqual(0);
+    await expect(action).toBeInViewport({ ratio: 1 });
     // La siguiente partida empieza después de los botones.
     if (index < count - 1) {
       const next = (await slots.nth(index + 1).boundingBox())!;

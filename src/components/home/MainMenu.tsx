@@ -83,6 +83,14 @@ function Cover({ entry, isNew, onPreview }: { entry: LibraryEntry; isNew?: boole
 function Saves({ saves, selected, onSelect, total, onNew }: { saves: LibraryEntry[]; selected?: LibraryEntry; onSelect: (id: string) => void; total: number; onNew: () => void }) {
   const { actions } = useLibrary();
   const listRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+
+  /** En el móvil las acciones van bajo la partida elegida: al tocarla, si quedan fuera de la vista, se baja hasta ellas. */
+  const reveal = () => {
+    if (!window.matchMedia("(max-width: 899px)").matches) return;
+    // En el fotograma siguiente, con la partida ya elegida y sus acciones debajo.
+    requestAnimationFrame(() => actionsRef.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }));
+  };
 
   if (!selected) {
     return (
@@ -140,7 +148,18 @@ function Saves({ saves, selected, onSelect, total, onNew }: { saves: LibraryEntr
               .filter(Boolean)
               .join(" · ");
             return (
-              <button key={g.id} type="button" className={`${styles.slot} ${on ? styles.slotOn : ""}`} style={{ "--i": i } as React.CSSProperties} aria-pressed={on} tabIndex={on ? 0 : -1} onClick={() => onSelect(g.id)}>
+              <button
+                key={g.id}
+                type="button"
+                className={`${styles.slot} ${on ? styles.slotOn : ""}`}
+                style={{ "--i": i } as React.CSSProperties}
+                aria-pressed={on}
+                tabIndex={on ? 0 : -1}
+                onClick={() => {
+                  onSelect(g.id);
+                  reveal();
+                }}
+              >
                 {g.coverUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element -- miniatura de carátula
                   <img src={g.coverUrl} alt="" loading="lazy" decoding="async" />
@@ -164,7 +183,7 @@ function Saves({ saves, selected, onSelect, total, onNew }: { saves: LibraryEntr
             );
           })}
         </div>
-        <div className={styles.panelActions}>
+        <div ref={actionsRef} className={styles.panelActions}>
           {game.status === "jugando" ? (
             <button type="button" className={styles.act} onClick={() => actions.markPlayedToday(game.id)}>
               He jugado hoy
