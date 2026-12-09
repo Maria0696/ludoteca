@@ -320,3 +320,31 @@ test("«Ya lo tengo» como otra copia de un juego que ya tienes no pregunta", as
   await expect(dialog).toHaveCount(0);
   expect(asked.count).toBe(0);
 });
+
+const arkhamWish = () => fullWish({ title: "Batman: Arkham Knight", igdbId: 501, platform: "PS4" });
+/** IGDB que no responde en 10 s. */
+const slow = () => new Promise<object>((done) => setTimeout(() => done({ json: { ok: true, ...CONTENTS[501] } }), 10_000));
+
+test("en Deseos, si IGDB tarda, el diálogo no se queda esperando", async ({ page }) => {
+  await withCatalog(page, slow, { wishlist: [arkhamWish()] });
+  const dialog = await convertInWishlist(page, "Batman: Arkham Knight");
+  await expect(dialog.getByRole("button", { name: "Pasando…" })).toBeDisabled();
+  // Mientras busca, no dice que ya lo tienes (lo acabas de pasar).
+  await expect(dialog.getByText(/^Ya tienes/)).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 7000 });
+});
+
+test("en Deseos, con la lista abierta, «Ver ficha» del aviso funciona y la lista se anuncia", async ({ page }) => {
+  await withCatalog(page, undefined, { wishlist: [arkhamWish()] });
+  const dialog = await convertInWishlist(page, "Batman: Arkham Knight");
+  await expect(dialog.getByRole("heading", { name: "¿Tienes también algo de esto?" })).toBeFocused();
+  await page.locator("[data-sonner-toast]").filter({ hasText: "ya está en tu biblioteca" }).getByRole("button", { name: "Ver ficha" }).click();
+  await expect(page).toHaveURL(/\/juego\//);
+});
+
+test("en el cofre, al cerrar la lista el foco vuelve a «Apuntar detalles»", async ({ page }) => {
+  await withCatalog(page);
+  await addInChest(page, "Batman: Arkham Knight");
+  await picker(page).getByRole("button", { name: "No tengo ninguno" }).click();
+  await expect(page.getByRole("button", { name: "Apuntar detalles" })).toBeFocused();
+});

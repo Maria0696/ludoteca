@@ -242,7 +242,11 @@ export function AddGameDialog({
             host={contents.host}
             copy={contents.copy}
             toasterId={CHEST_TOASTS}
-            onDone={() => setContents(null)}
+            onDone={() => {
+              setContents(null);
+              // El botón pulsado desaparece: el foco vuelve al premio.
+              requestAnimationFrame(() => detailsRef.current?.focus({ preventScroll: true }));
+            }}
           />
         ) : (
           <form id="add-game" onSubmit={submit} noValidate className={styles.form} inert={Boolean(won)}>
