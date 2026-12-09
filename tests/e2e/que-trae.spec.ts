@@ -194,3 +194,49 @@ test("en el móvil, el botón se ve con la ventana plegada y no tapa «Mostrar»
   expect(overlap).toBe(false);
   await expect(win.getByText("1 DLC · 0 superados")).toBeHidden();
 });
+
+/** ¿Se pisan el botón «¿Qué trae?» y el de plegar de su ventana? */
+async function overlapsToggle(page: Page, region: string) {
+  const win = page.getByRole("region", { name: region });
+  const toggle = win.getByRole("button", { name: `Mostrar ${region}` });
+  await expect(toggle).toBeVisible();
+  const a = (await askIn(page, region).boundingBox())!;
+  const t = (await toggle.boundingBox())!;
+  return a.x < t.x + t.width && t.x < a.x + a.width && a.y < t.y + t.height && t.y < a.y + a.height;
+}
+
+test("en el móvil y la tableta, «¿Qué trae?» no queda debajo de «Mostrar»", async ({ page }) => {
+  const bioshock = game("BioShock: The Collection", 9, "bundle");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await onDetail(page, { games: [bioshock, arkham], copies: [ps4(bioshock), ps4(arkham)], open: bioshock });
+  expect(await overlapsToggle(page, "Incluye")).toBe(false);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`/juego/${arkham.id}`);
+  expect(await overlapsToggle(page, "Contenido descargable")).toBe(false);
+});
+
+test("los botones de la hoja llevan la letra de la lista, no la de la ficha", async ({ page }) => {
+  await onDetail(page, { games: [arkham], copies: [ps4(arkham)], open: arkham });
+  await askIn(page).click();
+  const list = sheet(page, "Batman: Arkham Knight").getByRole("region", { name: "¿Tienes también algo de esto?" });
+  const font = (el: Element) => getComputedStyle(el).fontFamily;
+  const heading = await list.getByRole("heading", { name: "¿Tienes también algo de esto?" }).evaluate(font);
+  expect(await list.getByRole("button", { name: "No tengo ninguno" }).evaluate(font)).toBe(heading);
+});
+
+test("el foco: al abrir, en la hoja; al cerrarla, vuelve a «¿Qué trae?»", async ({ page }) => {
+  const hades = game("Hades", 7, "main");
+  await onDetail(page, { games: [arkham, hades], copies: [ps4(arkham), ps4(hades)], open: arkham });
+  await askIn(page).click();
+  const dialog = sheet(page, "Batman: Arkham Knight");
+  await expect(dialog.getByRole("heading", { name: "¿Tienes también algo de esto?" })).toBeFocused();
+  await dialog.getByRole("button", { name: "No tengo ninguno" }).click();
+  await expect(askIn(page)).toBeFocused();
+  // Con un mensaje, el foco va a su «Cerrar» (y así se lee).
+  await page.goto(`/juego/${hades.id}`);
+  await askIn(page).click();
+  const message = sheet(page, "Hades");
+  await expect(message.getByRole("button", { name: "Cerrar" }).last()).toBeFocused();
+  await message.getByRole("button", { name: "Cerrar" }).last().click();
+  await expect(askIn(page)).toBeFocused();
+});

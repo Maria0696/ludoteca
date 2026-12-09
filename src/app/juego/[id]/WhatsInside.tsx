@@ -31,6 +31,7 @@ export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const ask = useRef<AbortController | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   // Salir de la ficha mientras busca: la respuesta que llegue tarde ya no abre nada.
   useEffect(() => () => ask.current?.abort(), []);
   const copy = copies.find((c) => c.id === chosenId) ?? copies.find((c) => c.id === copyId) ?? copies[0];
@@ -50,16 +51,26 @@ export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy
     setSheet(allOwned ? { kind: "todo" } : { kind: "lista", found });
   }
 
-  const close = () => setSheet(null);
+  // Al cerrar, el foco vuelve al botón (la hoja se desmonta y el navegador no lo devuelve solo).
+  const close = () => {
+    setSheet(null);
+    requestAnimationFrame(() => trigger.current?.focus());
+  };
 
   return (
     <>
-      <button type="button" className={styles.add} disabled={asking} onClick={lookUp}>
+      <button ref={trigger} type="button" className={styles.add} disabled={asking} onClick={lookUp}>
         <Search aria-hidden />
         {asking ? "Buscando…" : "¿Qué trae?"}
       </button>
       {sheet && copy && (
-        <Dialog open onClose={close} title={`¿Qué trae «${game.title}»?`}>
+        <Dialog
+          open
+          onClose={close}
+          title={`¿Qué trae «${game.title}»?`}
+          // `:scope`: el diálogo vive dentro de una ventana (`section`) de la ficha; sin él, «section h2» daría su título.
+          initialFocus={sheet.kind === "lista" ? ":scope section h2" : "#que-trae-cerrar"}
+        >
           {sheet.kind === "lista" ? (
             <>
               {copies.length > 1 && (
@@ -88,7 +99,7 @@ export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy
           ) : (
             <div className={styles.intoMessage}>
               <p>{MESSAGE[sheet.kind]}</p>
-              <button type="button" className="btn" onClick={close}>
+              <button id="que-trae-cerrar" type="button" className="btn" onClick={close}>
                 Cerrar
               </button>
             </div>

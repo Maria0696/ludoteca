@@ -303,6 +303,10 @@
   .foldable[data-plegado] > :not(h2):not(.foldToggle):not(.panelTop) {
     display: none;
   }
+  /* La cabecera con «¿Qué trae?» deja libre el sitio de «Mostrar», que va encima, arriba a la derecha. */
+  .foldable > .panelTop {
+    padding-right: 100px;
+  }
 }
 .talkName {
   position: absolute;
