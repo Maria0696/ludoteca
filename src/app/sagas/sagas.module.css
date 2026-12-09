@@ -128,13 +128,17 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
+/* La franquicia, pequeña y en oro encima del nombre de la saga. */
 .brand {
-  margin: 0 0 4px;
-  color: var(--faint);
+  color: var(--gold);
   font-family: var(--font-pixel);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.row[data-franquicia] .fan {
+  grid-row: 1 / span 4;
 }
 .stories {
   display: grid;
@@ -664,8 +668,12 @@
   .group {
     display: contents;
   }
+  /* En la fila que se desliza, cada saga solo con su nombre. */
   .brand {
     display: none;
+  }
+  .row[data-franquicia] .fan {
+    grid-row: 1 / span 3;
   }
   .stories {
     display: flex;
