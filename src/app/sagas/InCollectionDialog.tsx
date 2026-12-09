@@ -7,32 +7,11 @@ import { PlatformField } from "@/components/game/PlatformField";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import type { CatalogGame, CatalogResponse, CollectionsResponse, GameCollection } from "@/lib/catalog";
+import { catalogGameInput } from "@/lib/contents";
 import { FORMAT_LABEL, FORMATS, type Format, type NewGameInput, type SagaExtra } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import styles from "./in-collection.module.css";
 
-/** Un juego del catálogo, como juego nuevo de tu biblioteca (pendiente). */
-const newGame = (c: CatalogGame): NewGameInput => ({
-  title: c.title,
-  status: "pendiente",
-  igdbId: c.igdbId,
-  coverUrl: c.coverUrl,
-  backdropUrl: c.backdropUrl,
-  genres: c.genres,
-  modes: c.modes,
-  moods: c.moods,
-  lengthHours: c.lengthHours,
-  criticRating: c.criticRating,
-  summary: c.summary,
-  developer: c.developer,
-  franchise: c.franchise,
-  saga: c.saga,
-  gameType: c.gameType,
-  baseGame: c.baseGame,
-  platforms: c.platforms,
-  releaseDate: c.releaseDate,
-  ageRating: c.ageRating,
-});
 
 const yearOf = (g: { releaseDate?: string | null }) => g.releaseDate?.slice(0, 4);
 
@@ -107,14 +86,14 @@ export function InCollectionDialog({ extra, collections, onClose }: { extra: Sag
     setSubmitted(true);
     if (!platform.trim() || !count || (source === "juego" && !host)) return;
     const copy = { platform: platform.trim(), format, priceKind: "pack" as const, bundleWith: packName };
-    let games: NewGameInput[] = toAdd.map(newGame);
+    let games: NewGameInput[] = toAdd.map(catalogGameInput);
     if (source === "juego") {
       // Su ficha de IGDB, para que llegue con todo; si no se puede, con lo que ya se sabe de la saga.
       setSaving(true);
       const body = igdbId == null ? null : ((await fetch(`/api/catalogo?id=${igdbId}`).then((r) => r.json()).catch(() => null)) as CatalogResponse | null);
       setSaving(false);
       const full = body?.ok ? body.results.find((g) => g.igdbId === igdbId) : undefined;
-      games = [full ? newGame(full) : fromExtra(extra)];
+      games = [full ? catalogGameInput(full) : fromExtra(extra)];
     }
     const undo = actions.addGames(games.map((game) => ({ game, copy })));
     toast(games.length === 1 ? `«${games[0].title}» añadido a tu biblioteca` : `${games.length} juegos añadidos a tu biblioteca`, {
