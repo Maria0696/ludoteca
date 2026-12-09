@@ -1,3 +1,4 @@
+import { dlcBases, dlcByGame } from "./dlc";
 import { type Copy, type Format, type Game, type GameStatus, type Library, normalizeTitle } from "./model";
 
 export const SORTS = ["anadido", "titulo", "valoracion", "jugado"] as const;
@@ -34,6 +35,8 @@ export const EMPTY_FILTERS: LibraryFilters = {
 export interface LibraryEntry {
   game: Game;
   copies: Copy[];
+  /** Su contenido descargable: va dentro del juego, sin tarjeta propia. */
+  dlc: Game[];
 }
 
 export function activeFilterCount(f: LibraryFilters): number {
@@ -47,13 +50,17 @@ export function buildEntries(library: Library): LibraryEntry[] {
     if (list) list.push(c);
     else byGame.set(c.gameId, [c]);
   }
-  return library.games.map((game) => ({ game, copies: byGame.get(game.id) ?? [] }));
+  // El DLC de un juego que tienes no es una entrada: va en la de su juego.
+  const inside = dlcBases(library.games);
+  const dlc = dlcByGame(library.games);
+  return library.games.filter((g) => !inside.has(g.id)).map((game) => ({ game, copies: byGame.get(game.id) ?? [], dlc: dlc.get(game.id) ?? [] }));
 }
 
 export function filterEntries(entries: LibraryEntry[], f: LibraryFilters): LibraryEntry[] {
   const q = normalizeTitle(f.q);
-  return entries.filter(({ game, copies }) => {
-    if (q && !normalizeTitle(game.title).includes(q)) return false;
+  return entries.filter(({ game, copies, dlc }) => {
+    // Buscar un DLC («Not A Hero») encuentra su juego.
+    if (q && ![game, ...dlc].some((g) => normalizeTitle(g.title).includes(q))) return false;
     if (f.statuses.length && !f.statuses.includes(game.status)) return false;
     if (f.favorites && !game.favorite) return false;
     if (f.platforms.length && !copies.some((c) => f.platforms.includes(c.platform))) return false;

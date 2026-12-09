@@ -35,7 +35,7 @@ export const Cabinet = memo(function Cabinet({
   index?: number;
   onChoose: (id: string) => void;
 }) {
-  const { game, copies } = entry;
+  const { game, copies, dlc } = entry;
   const platforms = [...new Set(copies.map((c) => c.platform))];
   const status = ARCADE_STATUS[game.status];
   return (
@@ -55,6 +55,12 @@ export const Cabinet = memo(function Cabinet({
           </span>
           <span className={styles.screen}>
             <Cover src={game.coverUrl} title={game.title} caption={platforms[0]} priority={priority} />
+            {/* Su DLC va dentro: en la carátula, cuántos; la lista, en la ficha. */}
+            {dlc.length > 0 && (
+              <span className={styles.dlcMark}>
+                +{dlc.length} DLC
+              </span>
+            )}
           </span>
         </Link>
         <span className={styles.badge} data-status={game.status}>

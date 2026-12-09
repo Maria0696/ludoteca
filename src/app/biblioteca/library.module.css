@@ -443,7 +443,21 @@
   fill: #ffe94d;
 }
 .screen {
+  position: relative;
   display: block;
+}
+/* Cuántos DLC tienes de este juego: una marca dorada arriba a la derecha de la carátula. */
+.dlcMark {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 6px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  line-height: 1.6;
+  box-shadow: 2px 2px 0 #000;
 }
 .screen :global(.cover) {
   border-radius: 0;

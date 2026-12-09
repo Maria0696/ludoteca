@@ -63,7 +63,10 @@ export function InCollectionDialog({ extra, collections, onClose }: { extra: Sag
   const [hostId, setHostId] = useState("");
   const [platform, setPlatform] = useState("");
   const [format, setFormat] = useState<Format>("fisico");
-  const [skipped, setSkipped] = useState<Set<number>>(new Set());
+  // Los packs (trajes, mapas de desafío…) salen desmarcados: los juegos y los DLC con historia, marcados.
+  const [skipped, setSkipped] = useState<Set<number>>(
+    () => new Set(collections.flatMap((c) => c.games.filter((g) => g.gameType === "pack" && g.igdbId !== extra.igdbId).map((g) => g.igdbId))),
+  );
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const name = useId();

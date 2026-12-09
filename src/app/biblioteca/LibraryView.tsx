@@ -102,6 +102,7 @@ export function LibraryView() {
 
   const entries = useMemo(() => buildEntries(library), [library]);
   const facets = useMemo(() => facetValues(entries), [entries]);
+  const copyCount = entries.reduce((n, e) => n + e.copies.length, 0);
   const visible = useMemo(() => sortEntries(filterEntries(entries, filters), sort), [entries, filters, sort]);
 
   // Cambio en grupo en la tabla: solo cuentan los elegidos que se ven; un filtro que oculta uno lo saca.
@@ -239,8 +240,8 @@ export function LibraryView() {
       <header className={styles.head}>
         <h1>Biblioteca</h1>
         <p className={styles.credits}>
-          {library.games.length} {library.games.length === 1 ? "título" : "títulos"} · {library.copies.length}{" "}
-          {library.copies.length === 1 ? "copia" : "copias"}
+          {/* El DLC que va dentro de su juego no cuenta como título ni sus copias como copias. */}
+          {entries.length} {entries.length === 1 ? "título" : "títulos"} · {copyCount} {copyCount === 1 ? "copia" : "copias"}
         </p>
         <div className={styles.headActions}>
           <Link href="/importar" className={styles.chip}>
@@ -457,7 +458,7 @@ export function LibraryView() {
                   </span>
                 </div>
                 {tableGroups.map((g) => {
-                  const rows = g.entries.map(({ game, copies }) => (
+                  const rows = g.entries.map(({ game, copies, dlc }) => (
                     <div key={`${g.key}-${game.id}`} className={styles.row} role="row" style={led(ARCADE_STATUS[game.status].color)} data-picked={picked.has(game.id) || undefined}>
                       <span role="cell">
                         <label className={styles.pick}>
@@ -474,7 +475,7 @@ export function LibraryView() {
                       </span>
                       <span role="cell" className={styles.rowTitle}>
                         <Link href={`/juego/${game.id}`}>{game.title}</Link>
-                        <small>{game.genres.slice(0, 2).join(", ") || " "}</small>
+                        <small>{[game.genres.slice(0, 2).join(", "), dlc.length ? `+${dlc.length} DLC` : ""].filter(Boolean).join(" · ") || " "}</small>
                       </span>
                       <span role="cell" className={styles.hideNarrow}>
                         {copiesSummary(copies)}

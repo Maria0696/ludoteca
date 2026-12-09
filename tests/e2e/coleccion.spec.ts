@@ -203,3 +203,21 @@ test("aunque IGDB conozca colecciones, se puede elegir otro juego tuyo", async (
   await expect(page.getByText("«Kingdom Hearts Final Mix» añadido a tu biblioteca")).toBeVisible();
   await expect(versionsOf(page, "Kingdom Hearts")).not.toContainText("Kingdom Hearts Final Mix. No lo tienes");
 });
+
+test("en «Lo tengo en una colección», los packs (trajes, mapas) salen desmarcados; los juegos y los DLC, marcados", async ({ page }) => {
+  await withKingdomHearts(page);
+  const skins = { ...cat(900001, "Kingdom Hearts II Final Mix - Skins Pack", "2014-10-02"), gameType: "pack" as const };
+  const story = { ...cat(900002, "Kingdom Hearts II Final Mix - Secret Episode", "2014-10-02"), gameType: "dlc" as const };
+  await page.route("**/api/catalogo/colecciones**", (route) =>
+    route.fulfill({ json: { ok: true, collections: [{ collection: remix, games: [khfm, com, kh2fm, story, skins] }] } }),
+  );
+  await page.getByRole("button", { name: "Opciones de «Kingdom Hearts Final Mix»" }).click();
+  await page.getByRole("button", { name: "«Kingdom Hearts Final Mix»: lo tengo en una colección" }).click();
+  const games = page.getByRole("dialog", { name: "Lo tengo en una colección" }).getByRole("group", { name: "Juegos que trae" });
+  await expect(games.getByRole("checkbox", { name: /Secret Episode/ })).toBeChecked();
+  await expect(games.getByRole("checkbox", { name: /Skins Pack/ })).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Marcar 3 juegos" })).toBeVisible();
+  // Si lo quieres, se marca a mano.
+  await games.getByRole("checkbox", { name: /Skins Pack/ }).check();
+  await expect(page.getByRole("button", { name: "Marcar 4 juegos" })).toBeVisible();
+});

@@ -12,6 +12,7 @@ import { TROPHY_URL } from "@/components/pixel/sprites";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { ARCADE_STATUS } from "@/components/ui/StatusMark";
+import { dlcBases, dlcByGame } from "@/lib/dlc";
 import { GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
 import { PISTAS, PISTA_PAGINA, type PistaId, marcarPista, pistasVistas } from "@/lib/pistas";
 import { runNumber } from "@/lib/runs";
@@ -22,6 +23,7 @@ import styles from "./adventure.module.css";
 import { AdventureMap } from "./AdventureMap";
 import { Celebration } from "./Celebration";
 import { CoverDialog } from "./CoverDialog";
+import { DlcPanel } from "./DlcPanel";
 import { Inventory } from "./Inventory";
 import { MorePanel, PlayOptions, Quests, Records, TechSheet } from "./panels";
 import { TROPHY_STAGE, keeperLine, reachedStages, stagesFor } from "./progress";
@@ -117,6 +119,9 @@ export function GameDetail({ id }: { id: string }) {
   const reached = reachedStages(game, copies);
   // Su puesto en su saga, si la saga tiene dos o más juegos.
   const story = storyPosition(game, library.games, library.extras);
+  // Su contenido descargable y, si es un DLC, su juego.
+  const dlc = dlcByGame(library.games).get(game.id) ?? [];
+  const dlcOf = dlcBases(library.games).get(game.id);
   const update = (patch: Parameters<typeof actions.updateGame>[1]) => actions.updateGame(game.id, patch);
 
   const toggle100 = () => {
@@ -209,6 +214,11 @@ export function GameDetail({ id }: { id: string }) {
                   <span className={styles.storyName}>{story.name}</span>
                 </Link>
               )}
+              {dlcOf && (
+                <Link href={`/juego/${dlcOf.id}`} className={styles.action}>
+                  DLC de «{dlcOf.title}»
+                </Link>
+              )}
               {game.demo && <span className={styles.demoTag}>Juego de demostración</span>}
             </div>
             <button
@@ -246,6 +256,12 @@ export function GameDetail({ id }: { id: string }) {
             </section>
           </div>
         </div>
+
+        {dlc.length > 0 && (
+          <Foldable label="Contenido descargable" labelledBy="contenido-descargable">
+            <DlcPanel game={game} dlc={dlc} />
+          </Foldable>
+        )}
 
         <div className={styles.lower}>
           <Foldable label="Ficha técnica" labelledBy="ficha-tecnica">
