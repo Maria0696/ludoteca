@@ -12,7 +12,8 @@ import { TROPHY_URL } from "@/components/pixel/sprites";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import { ARCADE_STATUS } from "@/components/ui/StatusMark";
-import { dlcBases, dlcByGame } from "@/lib/dlc";
+import { nesting } from "@/lib/collections";
+import { isDlc } from "@/lib/dlc";
 import { GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
 import { PISTAS, PISTA_PAGINA, type PistaId, marcarPista, pistasVistas } from "@/lib/pistas";
 import { runNumber } from "@/lib/runs";
@@ -24,6 +25,7 @@ import { AdventureMap } from "./AdventureMap";
 import { Celebration } from "./Celebration";
 import { CoverDialog } from "./CoverDialog";
 import { DlcPanel } from "./DlcPanel";
+import { IncludedPanel } from "./IncludedPanel";
 import { Inventory } from "./Inventory";
 import { MorePanel, PlayOptions, Quests, Records, TechSheet } from "./panels";
 import { TROPHY_STAGE, keeperLine, reachedStages, stagesFor } from "./progress";
@@ -119,9 +121,11 @@ export function GameDetail({ id }: { id: string }) {
   const reached = reachedStages(game, copies);
   // Su puesto en su saga, si la saga tiene dos o más juegos.
   const story = storyPosition(game, library.games, library.extras);
-  // Su contenido descargable y, si es un DLC, su juego.
-  const dlc = dlcByGame(library.games).get(game.id) ?? [];
-  const dlcOf = dlcBases(library.games).get(game.id);
+  // Lo que va dentro de él (su DLC, los juegos de la colección) y dentro de qué va (su juego si es DLC, o su colección).
+  const inside = nesting(library.games, library.copies);
+  const dlc = inside.dlc.get(game.id) ?? [];
+  const included = inside.included.get(game.id) ?? [];
+  const parent = inside.parent.get(game.id);
   const update = (patch: Parameters<typeof actions.updateGame>[1]) => actions.updateGame(game.id, patch);
 
   const toggle100 = () => {
@@ -214,9 +218,9 @@ export function GameDetail({ id }: { id: string }) {
                   <span className={styles.storyName}>{story.name}</span>
                 </Link>
               )}
-              {dlcOf && (
-                <Link href={`/juego/${dlcOf.id}`} className={styles.action}>
-                  DLC de «{dlcOf.title}»
+              {parent && (
+                <Link href={`/juego/${parent.id}`} className={styles.action}>
+                  {isDlc(game) ? "DLC de" : "En"} «{parent.title}»
                 </Link>
               )}
               {game.demo && <span className={styles.demoTag}>Juego de demostración</span>}
@@ -256,6 +260,12 @@ export function GameDetail({ id }: { id: string }) {
             </section>
           </div>
         </div>
+
+        {included.length > 0 && (
+          <Foldable label="Incluye" labelledBy="incluye">
+            <IncludedPanel included={included} />
+          </Foldable>
+        )}
 
         {dlc.length > 0 && (
           <Foldable label="Contenido descargable" labelledBy="contenido-descargable">

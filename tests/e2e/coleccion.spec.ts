@@ -118,6 +118,33 @@ test.describe("colecciones en la Biblioteca", () => {
     await page.goto("/");
     await expect(page.getByLabel("Partidas guardadas").getByText("Kingdom Hearts III", { exact: true })).toBeVisible();
   });
+
+  test("en la ficha de la colección, «Incluye» con el estado de cada juego; desde uno se vuelve a la colección", async ({ page }) => {
+    await seedLibrary(page, { games: LIB, copies: LIB_COPIES });
+    await page.goto(`/juego/${remix.id}`);
+    const panel = page.getByRole("region", { name: "Incluye" });
+    await expect(panel.getByText("3 juegos · 1 superado")).toBeVisible();
+    const list = panel.getByRole("list", { name: "Incluye" });
+    await expect(list.getByRole("link")).toHaveText([finalMix.title, chain.title, kh2.title]);
+    await panel.getByRole("combobox", { name: `Estado de ${chain.title}` }).selectOption("completado");
+    await expect(panel.getByText("3 juegos · 2 superados")).toBeVisible();
+    await list.getByRole("link", { name: chain.title }).click();
+    await expect(page.getByRole("heading", { level: 1, name: chain.title })).toBeVisible();
+    await page.getByRole("link", { name: `En «${remix.title}»` }).click();
+    await expect(page.getByRole("heading", { level: 1, name: remix.title })).toBeVisible();
+
+    // Con juegos y DLC, «Incluye» va antes; el DLC de pack vuelve a su pack.
+    await page.goto(`/juego/${kh3Bundle.id}`);
+    const inc = await page.getByRole("region", { name: "Incluye" }).boundingBox();
+    const dlc = await page.getByRole("region", { name: "Contenido descargable" }).boundingBox();
+    expect(inc!.y).toBeLessThan(dlc!.y);
+    await page.goto(`/juego/${reMind.id}`);
+    await expect(page.getByRole("link", { name: `DLC de «${kh3Bundle.title}»` })).toBeVisible();
+    // Sin juegos dentro, no hay panel.
+    await page.goto(`/juego/${wars.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: wars.title })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Incluye" })).toHaveCount(0);
+  });
 });
 
 const stamp = "2026-12-08T10:00:00.000Z";
