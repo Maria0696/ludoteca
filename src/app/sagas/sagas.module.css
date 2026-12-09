@@ -838,6 +838,13 @@
 .panelActions svg {
   width: 16px;
   height: 16px;
+  flex: none;
+}
+/* En el panel estrecho de una versión (en el móvil), un botón largo parte su texto en vez de salirse. */
+.panelActions :global(.btn) {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 .stopOptions :global(.chip) svg {
   width: 14px;
