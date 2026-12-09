@@ -760,3 +760,30 @@ test("en el móvil, «⋯» abre un menú bajo su plataforma: una opción por l�
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "false");
 });
+
+test("en el móvil, entre juegos de Deseos una línea gruesa; entre plataformas, a trazos", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/deseos");
+  const card = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hollow Knight: Silksong" });
+  // Debajo del juego, una línea crema de 4 px (la del marco de la ventana).
+  const line = await card.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const probe = document.createElement("i");
+    probe.style.color = "var(--paper)";
+    el.append(probe);
+    const paper = getComputedStyle(probe).color;
+    probe.remove();
+    return { width: s.borderBottomWidth, color: s.borderBottomColor, paper };
+  });
+  expect(line.width).toBe("4px");
+  expect(line.color).toBe(line.paper);
+  // Con otra plataforma, entre las dos una línea a trazos.
+  await card.getByRole("button", { name: "Opciones de «Hollow Knight: Silksong»" }).click();
+  await card.getByRole("button", { name: "Añadir otra plataforma a «Hollow Knight: Silksong»" }).click();
+  const dialog = page.getByRole("dialog", { name: "Otra plataforma para «Hollow Knight: Silksong»" });
+  await dialog.getByLabel("Plataforma").selectOption("PC");
+  await dialog.getByRole("button", { name: "Añadir plataforma" }).click();
+  const rows = card.getByRole("list", { name: /^Plataformas de/ }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  expect(await rows.nth(1).evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
+});
