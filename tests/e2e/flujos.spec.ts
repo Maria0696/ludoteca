@@ -33,9 +33,9 @@ test("pasar un deseo a la biblioteca conservando sus datos", async ({ page }) =>
 
   await page.goto("/biblioteca");
   await cards(page).getByRole("link", { name: /Okami HD/ }).click();
-  await expect(page.getByRole("region", { name: "Tus récords" }).getByText("15,99 €")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Misiones" }).getByText(/\bGame\b/)).toBeVisible();
-  const notes = page.getByRole("region", { name: "Misiones" }).getByRole("button", { name: /^Notas:/ });
+  await expect(page.getByRole("region", { name: "Tus copias" }).getByText("15,99 €", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tus copias" }).getByText(/\bGame\b/).first()).toBeVisible();
+  const notes = page.getByRole("region", { name: "Tu partida" }).getByRole("button", { name: /^Notas:/ });
   await expect(notes).toContainText("Edición con caja si aparece.");
   await expect(notes).toContainText("Precio objetivo en la lista de deseos: 12");
 });

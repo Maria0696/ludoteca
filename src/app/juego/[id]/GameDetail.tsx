@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCcw, Star, Trophy } from "lucide-react";
+import { ChevronDown, RotateCcw, Star, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { ARCADE_STATUS } from "@/components/ui/StatusMark";
 import { nesting } from "@/lib/collections";
 import { isDlc } from "@/lib/dlc";
-import { GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
+import { type Game, type GameStatus, GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
 import { PISTAS, PISTA_PAGINA, type PistaId, marcarPista, pistasVistas } from "@/lib/pistas";
 import { runNumber } from "@/lib/runs";
 import { storyPosition } from "@/lib/sagas";
@@ -26,9 +26,10 @@ import { Celebration } from "./Celebration";
 import { CoverDialog } from "./CoverDialog";
 import { DlcPanel } from "./DlcPanel";
 import { IncludedPanel } from "./IncludedPanel";
-import { Inventory } from "./Inventory";
-import { MorePanel, PlayOptions, Quests, Records, TechSheet } from "./panels";
+import { Copies } from "./Inventory";
+import { Journey, MorePanel, PlayOptions, Scoreboard, TechSheet } from "./panels";
 import { TROPHY_STAGE, keeperLine, reachedStages, stagesFor } from "./progress";
+import { StoryPanel } from "./StoryPanel";
 import { useSteamSynopsis } from "./useSteamSynopsis";
 
 /** El nombre va en una sola línea: si no cabe, la letra se reduce hasta que quepa. */
@@ -126,6 +127,9 @@ export function GameDetail({ id }: { id: string }) {
   const dlc = inside.dlc.get(game.id) ?? [];
   const included = inside.included.get(game.id) ?? [];
   const parent = inside.parent.get(game.id);
+  const achievements = library.achievements.find((a) => a.gameId === game.id);
+  // Un juego sin final no se completa; si ya estaba completado, se ve para poder cambiarlo.
+  const statuses = GAME_STATUSES.filter((s) => !game.endless || s !== "completado" || game.status === "completado");
   const update = (patch: Parameters<typeof actions.updateGame>[1]) => actions.updateGame(game.id, patch);
 
   const toggle100 = () => {
@@ -163,9 +167,23 @@ export function GameDetail({ id }: { id: string }) {
           </div>
           <div className={styles.identity}>
             <GameTitle title={game.title} />
+            {/* Su saga como un mini mapa: una casilla por juego y la suya encendida (con muchas, «2/30»). */}
+            {story && (
+              <Link href={`/sagas?saga=${encodeURIComponent(story.name)}`} className={styles.storyLink} aria-label={`Saga ${story.name}: juego ${story.position} de ${story.total}`}>
+                <span aria-hidden>
+                  Saga <span className={styles.storyName}>{story.name}</span> · {story.position} de {story.total}
+                </span>
+                {story.total <= 10 && (
+                  <span className={styles.storyPins} aria-hidden>
+                    {Array.from({ length: story.total }, (_, i) => (
+                      <span key={i} data-pin={i + 1 === story.position ? "aqui" : ""} />
+                    ))}
+                  </span>
+                )}
+              </Link>
+            )}
             <div className={styles.statusRow} role="radiogroup" aria-label="Estado">
-              {/* Un juego sin final no se completa; si ya estaba completado, se ve para poder cambiarlo. */}
-              {GAME_STATUSES.filter((s) => !game.endless || s !== "completado" || game.status === "completado").map((s) => (
+              {statuses.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -179,12 +197,15 @@ export function GameDetail({ id }: { id: string }) {
                 </button>
               ))}
             </div>
+            <StatusMenu game={game} statuses={statuses} onChoose={(s) => actions.setStatus(game.id, s)} />
             <div className={styles.extras}>
-              {/* Solo mientras se rejuega: terminada, la vuelta queda en la lista de «Tus récords». */}
+              {/* Solo mientras se rejuega: terminada, la vuelta queda en «Tu partida». */}
               {runNumber(game) >= 2 && !game.finishedAt && <span className={styles.lap}>Vuelta {runNumber(game)}</span>}
               <button type="button" className={styles.action} aria-pressed={game.favorite} onClick={() => update({ favorite: !game.favorite })}>
                 <Star aria-hidden fill={game.favorite ? "currentColor" : "none"} />
-                {game.favorite ? "En favoritos" : "Favorito"}
+                {/* En el móvil no cabe «En favoritos» en un tercio de fila: la estrella rellena ya lo dice. */}
+                {game.favorite ? <span className={styles.wideOnly}>En favoritos</span> : null}
+                <span className={game.favorite ? styles.narrowOnly : undefined}>Favorito</span>
               </button>
               <button type="button" className={styles.action} aria-pressed={game.completed100} onClick={toggle100}>
                 <Trophy aria-hidden fill={game.completed100 ? "currentColor" : "none"} />
@@ -197,29 +218,8 @@ export function GameDetail({ id }: { id: string }) {
                   Rejugar
                 </button>
               )}
-              {/* Su saga como un mini mapa: una casilla por juego y la suya encendida (con muchas, «2/30»). */}
-              {story && (
-                <Link
-                  href={`/sagas?saga=${encodeURIComponent(story.name)}`}
-                  className={`${styles.action} ${styles.storyLink}`}
-                  aria-label={`Saga ${story.name}: juego ${story.position} de ${story.total}`}
-                >
-                  {story.total <= 10 ? (
-                    <span className={styles.storyPins} aria-hidden>
-                      {Array.from({ length: story.total }, (_, i) => (
-                        <span key={i} data-pin={i + 1 === story.position ? "aqui" : ""} />
-                      ))}
-                    </span>
-                  ) : (
-                    <span className={styles.storyCount} aria-hidden>
-                      {story.position}/{story.total}
-                    </span>
-                  )}
-                  <span className={styles.storyName}>{story.name}</span>
-                </Link>
-              )}
               {parent && (
-                <Link href={`/juego/${parent.id}`} className={styles.action}>
+                <Link href={`/juego/${parent.id}`} className={`${styles.action} ${styles.parentLink}`}>
                   {isDlc(game) ? "DLC de" : "En"} «{parent.title}»
                 </Link>
               )}
@@ -244,21 +244,14 @@ export function GameDetail({ id }: { id: string }) {
           </div>
         </header>
 
-        {/* El cofre puede mandar aquí: `round` lo vuelve a montar con esa copia elegida. */}
-        <Inventory key={details.round} gameId={game.id} copies={copies} onAdd={() => openAdd({ gameId: game.id })} />
+        <Scoreboard game={game} achievements={achievements} update={update} />
 
         <div ref={columnsRef} className={styles.columns}>
-          <section className={`${styles.window} ${styles.panel}`} aria-label="Misiones">
-            <Quests game={game} copies={copies} selected={selected} update={update} onAddCopy={() => openAdd({ gameId: game.id })} onToggle100={toggle100} onFinish={(date) => actions.setFinishedAt(game.id, date)} onStart={(date) => actions.setStartedAt(game.id, date)} onPlayToday={() => actions.markPlayedToday(game.id)} />
+          <section className={`${styles.window} ${styles.panel}`} aria-labelledby="tu-partida">
+            <Journey game={game} copies={copies} selected={selected} update={update} onToggle100={toggle100} onFinish={(date) => actions.setFinishedAt(game.id, date)} onStart={(date) => actions.setStartedAt(game.id, date)} onPlayToday={() => actions.markPlayedToday(game.id)} />
           </section>
-          <div className={styles.side}>
-            <section className={`${styles.window} ${styles.panel}`} aria-label="Tus récords">
-              <Records game={game} copies={copies} update={update} />
-            </section>
-            <section className={`${styles.window} ${styles.panel}`} aria-labelledby="para-elegir">
-              <PlayOptions game={game} update={update} />
-            </section>
-          </div>
+          {/* El cofre puede mandar aquí: `round` lo vuelve a montar con esa copia abierta. */}
+          <Copies key={details.round} gameId={game.id} copies={copies} hours={game.hoursPlayed} onAdd={() => openAdd({ gameId: game.id })} />
         </div>
 
         {included.length > 0 && (
@@ -272,6 +265,18 @@ export function GameDetail({ id }: { id: string }) {
             <DlcPanel game={game} dlc={dlc} />
           </Foldable>
         )}
+
+        {story && <StoryPanel game={game} />}
+
+        {hasAchievementsPanel(game, copies, achievements?.total) && (
+          <Foldable label="Logros" labelledBy="logros">
+            <AchievementsPanel game={game} />
+          </Foldable>
+        )}
+
+        <section className={`${styles.window} ${styles.panel}`} aria-labelledby="para-elegir">
+          <PlayOptions game={game} update={update} />
+        </section>
 
         <div className={styles.lower}>
           <Foldable label="Ficha técnica" labelledBy="ficha-tecnica">
@@ -287,12 +292,6 @@ export function GameDetail({ id }: { id: string }) {
             />
           </Foldable>
         </div>
-
-        {hasAchievementsPanel(game, copies, library.achievements.find((a) => a.gameId === game.id)?.total) && (
-          <Foldable label="Logros" labelledBy="logros">
-            <AchievementsPanel game={game} />
-          </Foldable>
-        )}
       </div>
 
       {celebrating && <Celebration title={game.title} onClose={() => setCelebrating(false)} />}
@@ -340,9 +339,61 @@ export function GameDetail({ id }: { id: string }) {
   );
 }
 
-/** En el móvil, una ventana larga empieza plegada con su título a la vista; en el ordenador, siempre abierta. */
+/** En el móvil, el estado es un botón con el elegido: al tocarlo, la lista de estados se abre debajo. */
+function StatusMenu({ game, statuses, onChoose }: { game: Game; statuses: GameStatus[]; onChoose: (s: GameStatus) => void }) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Abierta, la lista se ve entera: si cae bajo la barra de abajo, la página sube lo justo.
+  useEffect(() => {
+    if (!open) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = requestAnimationFrame(() => listRef.current?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }));
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  return (
+    <div
+      className={styles.statusMenu}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        setOpen(false);
+        buttonRef.current?.focus();
+      }}
+    >
+      <button ref={buttonRef} type="button" className={styles.statusButton} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="sr-only">Estado: </span>
+        <span className={styles.dot} style={{ background: ARCADE_STATUS[game.status].color }} />
+        {STATUS_LABEL[game.status]}
+        <ChevronDown aria-hidden className={styles.statusChevron} />
+      </button>
+      {open && (
+        <div ref={listRef} className={styles.statusList} role="radiogroup" aria-label="Estado">
+          {statuses.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="radio"
+              aria-checked={game.status === s}
+              className={styles.status}
+              onClick={() => {
+                onChoose(s);
+                setOpen(false);
+                buttonRef.current?.focus();
+              }}
+            >
+              <span className={styles.dot} style={{ background: ARCADE_STATUS[s].color }} />
+              {STATUS_LABEL[s]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Una ventana que se puede plegar: llega abierta, y «Ocultar» la deja solo con su título. */
 function Foldable({ label, labelledBy, children }: { label: string; labelledBy: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(() => typeof window === "undefined" || !window.matchMedia("(max-width: 899px)").matches);
+  const [open, setOpen] = useState(true);
   return (
     <section className={`${styles.window} ${styles.panel} ${styles.foldable}`} aria-labelledby={labelledBy} data-plegado={open ? undefined : ""}>
       <button type="button" className={styles.foldToggle} aria-expanded={open} onClick={() => setOpen((o) => !o)}>

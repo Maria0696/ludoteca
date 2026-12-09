@@ -1,11 +1,14 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { addGame, cards, choosePlatform, openApp } from "./helpers";
 
 async function openFicha(page: Page, title: string) {
   await cards(page).getByRole("link", { name: new RegExp(title) }).click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  return page.getByRole("region", { name: "Inventario" });
+  return page.getByRole("region", { name: "Tus copias" });
 }
+
+/** La línea de una copia (se abre y se cierra al tocarla): empieza por su plataforma y su formato. */
+const copyRow = (copies: Locator, platform: string) => copies.getByRole("button", { name: new RegExp(`^${platform} (Físico|Digital)`) });
 
 test("cada copia enseña sus datos y se cambian sin abrir ninguna ventana", async ({ page }) => {
   await openApp(page, "/biblioteca");
@@ -17,7 +20,7 @@ test("cada copia enseña sus datos y se cambian sin abrir ninguna ventana", asyn
   await inventory.getByLabel("Tienda").press("Enter");
   await expect(inventory.getByRole("button", { name: /^Tienda: GAME/ })).toBeFocused();
 
-  // Otra copia desde la casilla «+»: el cofre la deja elegida en el inventario.
+  // Otra copia desde «Añadir copia»: el cofre la deja abierta en Tus copias.
   await inventory.getByRole("button", { name: "Añadir copia" }).click();
   const dialog = page.getByRole("dialog");
   await choosePlatform(dialog, "PC");
@@ -25,13 +28,12 @@ test("cada copia enseña sus datos y se cambian sin abrir ninguna ventana", asyn
   await dialog.getByRole("button", { name: "Añadir copia" }).click();
   await dialog.getByRole("button", { name: "Apuntar detalles" }).click();
   await expect(dialog).toBeHidden();
-  await expect(inventory.getByRole("button", { name: "PC, Digital" })).toHaveAttribute("aria-pressed", "true");
-  await expect(inventory.getByRole("button", { name: "PC, Digital" })).toBeFocused();
-  await expect(inventory.getByRole("heading", { level: 3, name: "PC" })).toBeVisible();
+  await expect(copyRow(inventory, "PC")).toHaveAttribute("aria-expanded", "true");
+  await expect(copyRow(inventory, "PC")).toBeFocused();
   await expect(inventory.getByRole("button", { name: /^Tienda: añadir/ })).toBeVisible();
 
   // Cada copia guarda lo suyo.
-  await inventory.getByRole("button", { name: "Switch, Físico" }).click();
+  await copyRow(inventory, "Switch").click();
   await expect(inventory.getByRole("button", { name: /^Tienda: GAME/ })).toBeVisible();
 
   // Los campos que dependen de otro aparecen y desaparecen con él.
@@ -51,25 +53,27 @@ test("cada copia enseña sus datos y se cambian sin abrir ninguna ventana", asyn
 
   // Plataforma: de la lista o escrita a mano.
   await inventory.getByLabel("Plataforma", { exact: true }).selectOption("PS1");
-  await expect(inventory.getByRole("heading", { level: 3, name: "PS1" })).toBeVisible();
+  await expect(copyRow(inventory, "PS1")).toBeVisible();
   await inventory.getByLabel("Plataforma", { exact: true }).selectOption({ label: "Otra…" });
   await inventory.getByLabel("Nombre de la plataforma").fill("Neo Geo");
   await inventory.getByLabel("Nombre de la plataforma").press("Enter");
-  await expect(inventory.getByRole("heading", { level: 3, name: "Neo Geo" })).toBeVisible();
+  await expect(copyRow(inventory, "Neo Geo")).toBeVisible();
 
+  // Con dos copias, al volver cada una está en su línea: se abre al tocarla.
   await page.reload();
-  await expect(inventory.getByRole("button", { name: "Neo Geo, Físico" })).toBeVisible();
+  await expect(copyRow(inventory, "Neo Geo")).toHaveAttribute("aria-expanded", "false");
+  await copyRow(inventory, "Neo Geo").click();
   await expect(inventory.getByRole("button", { name: /^Tienda: GAME/ })).toBeVisible();
 
   // Quitar una copia se puede deshacer.
   await inventory.getByRole("button", { name: "Eliminar la copia de Neo Geo" }).click();
-  await expect(inventory.getByRole("button", { name: "Neo Geo, Físico" })).toHaveCount(0);
-  await expect(inventory.getByRole("button", { name: "PC, Digital" })).toHaveAttribute("aria-pressed", "true");
+  await expect(copyRow(inventory, "Neo Geo")).toHaveCount(0);
+  await expect(copyRow(inventory, "PC")).toBeVisible();
   await page.getByRole("button", { name: "Deshacer" }).click();
-  await expect(inventory.getByRole("button", { name: "Neo Geo, Físico" })).toBeVisible();
+  await expect(copyRow(inventory, "Neo Geo")).toBeVisible();
 });
 
-test("desde el cofre, «Apuntar detalles» lleva al inventario del juego nuevo", async ({ page }) => {
+test("desde el cofre, «Apuntar detalles» lleva a las copias del juego nuevo", async ({ page }) => {
   await openApp(page, "/biblioteca");
   await page.getByRole("button", { name: "Añadir juego" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Añadir juego" });
@@ -80,8 +84,9 @@ test("desde el cofre, «Apuntar detalles» lleva al inventario del juego nuevo",
 
   await expect(page).toHaveURL(/\/juego\//);
   await expect(page.getByRole("heading", { level: 1, name: "Tunic" })).toBeVisible();
-  const inventory = page.getByRole("region", { name: "Inventario" });
-  await expect(inventory.getByRole("button", { name: "PS5, Físico" })).toBeFocused();
+  const inventory = page.getByRole("region", { name: "Tus copias" });
+  await expect(copyRow(inventory, "PS5")).toBeFocused();
+  await expect(copyRow(inventory, "PS5")).toHaveAttribute("aria-expanded", "true");
   await expect(inventory).toBeInViewport();
 
   // Volver a la ficha más tarde no repite el aviso.
@@ -89,14 +94,14 @@ test("desde el cofre, «Apuntar detalles» lleva al inventario del juego nuevo",
   await expect(page).toHaveURL(/\/biblioteca/);
   await cards(page).getByRole("link", { name: /Tunic/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Tunic" })).toBeVisible();
-  await expect(inventory.getByRole("button", { name: "PS5, Físico" })).not.toBeFocused();
+  await expect(copyRow(inventory, "PS5")).not.toBeFocused();
 });
 
 test("«En tu ludoteca» es la fecha de compra apuntada, no el día de meterlo en la app", async ({ page }) => {
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Hades", platform: "Switch 2" });
   const inventory = await openFicha(page, "Hades");
-  const record = page.getByRole("region", { name: "Tus récords" }).getByRole("listitem").filter({ hasText: "En tu ludoteca" });
+  const record = page.getByRole("region", { name: "Tu partida" }).getByRole("listitem").filter({ hasText: "En tu ludoteca" });
   await expect(record).toContainText("---");
 
   await inventory.getByRole("button", { name: /^Fecha de adquisición/ }).click();
@@ -120,8 +125,7 @@ test("un juego sin copias lo dice y deja añadir una", async ({ page }) => {
   await addGame(page, { title: "Inside", platform: "PS4" });
   const inventory = await openFicha(page, "Inside");
   await inventory.getByRole("button", { name: "Eliminar la copia de PS4" }).click();
-  await expect(inventory.getByText("Este juego no tiene copias.")).toBeVisible();
-  await expect(inventory.getByText("0 copias")).toBeVisible();
+  await expect(inventory.getByText("Aún no tienes ninguna copia.", { exact: false })).toBeVisible();
   await inventory.getByRole("button", { name: "Añadir copia" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });

@@ -556,15 +556,17 @@ test("en la ficha, un juego aún sin mirar invita a mirar sus logros", async ({ 
   await expect(panel).toContainText("1 de 2 · 50 %");
 });
 
-test("la ficha enseña todos los logros de una vez, sin «Ver los restantes»", async ({ page }) => {
+test("la ficha enseña seis logros y «Ver los 30» trae el resto: con cientos, la página no se hace interminable", async ({ page }) => {
   const hades = createGame({ title: "Hades", steamAppId: 1145360 });
   const items = Array.from({ length: 30 }, (_, i) => item(`l${i}`, i + 1, i < 15 ? "2026-03-01T10:00:00.000Z" : null));
   await seed(page, { ...emptyLibrary(), games: [hades], achievements: [record(hades.id, items)], settings: { steamId: STEAM_ID } });
   await openApp(page, `/juego/${hades.id}`);
   const panel = page.getByRole("region", { name: "Logros" });
+  await expect(panel.getByRole("list", { name: "Te faltan" }).getByRole("listitem")).toHaveCount(6);
+  await expect(panel.getByRole("list", { name: "Conseguidos" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Ver los 30" }).click();
   await expect(panel.getByRole("list", { name: "Te faltan" }).getByRole("listitem")).toHaveCount(15);
   await expect(panel.getByRole("list", { name: "Conseguidos" }).getByRole("listitem")).toHaveCount(15);
-  await expect(panel.getByRole("button", { name: /restantes/ })).toHaveCount(0);
 });
 
 test("en la ficha se eligen los logros que se ven: todos, los que te faltan o los conseguidos", async ({ page }) => {

@@ -278,31 +278,29 @@
     animation: none;
   }
 }
-/* Ventanas plegables de la ficha (solo en el móvil). */
+/* Ventanas plegables de la ficha: llegan abiertas; «Ocultar» las deja con su título. */
 .foldable {
   position: relative;
 }
 .foldToggle {
-  display: none;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--navy);
+  color: var(--paper);
+  font-size: var(--size-label);
+  cursor: pointer;
 }
-@media (max-width: 899px) {
-  .foldToggle {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    display: inline-grid;
-    place-items: center;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 0;
-    background: var(--navy);
-    color: var(--paper);
-    font-size: var(--size-label);
-    cursor: pointer;
-  }
-  .foldable[data-plegado] > :not(h2):not(.foldToggle) {
-    display: none;
-  }
+.foldToggle:hover {
+  background: #2d3060;
+}
+.foldable[data-plegado] > :not(h2):not(.foldToggle) {
+  display: none;
 }
 .talkName {
   position: absolute;
@@ -374,7 +372,6 @@
 }
 .title {
   grid-column: 1 / -1;
-  grid-row: 1;
   min-width: 0;
   margin: 0;
   color: var(--white);
@@ -394,7 +391,6 @@
 }
 .statusRow {
   grid-column: 1 / -1;
-  grid-row: 2;
   display: flex;
   gap: 6px;
   min-width: 0;
@@ -434,7 +430,6 @@
 }
 .extras {
   grid-column: 1;
-  grid-row: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -444,15 +439,22 @@
   color: var(--soft);
   font-size: var(--size-label);
 }
-/* El enlace a su historia en la pantalla Sagas, como la etiqueta de la vuelta. */
-/* La saga: un botón como Favorito, con las paradas del mapa en pequeño. */
+/* La saga, en una línea bajo el título: su nombre, su puesto y las paradas del mapa en pequeño. */
 .storyLink {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
   max-width: 100%;
-  height: auto;
   min-height: 44px;
-  padding-block: 6px;
-  text-align: left;
+  color: var(--soft);
+  font-size: var(--size-body);
   text-decoration: none;
+}
+.storyLink:hover .storyName {
+  color: var(--gold);
 }
 .storyPins {
   display: inline-flex;
@@ -468,18 +470,61 @@
   border-color: var(--gold);
   background: var(--gold);
 }
-.storyCount {
-  color: var(--gold);
-  flex: none;
-}
 /* Un nombre largo baja de línea: no se corta. */
 .storyName {
   min-width: 0;
+  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 4px;
   overflow-wrap: anywhere;
+}
+/* El estado en un botón con su lista: solo en el móvil (en el ordenador, las pastillas). */
+.statusMenu {
+  display: none;
+}
+/* Una etiqueta larga para el ordenador y otra corta para el móvil. */
+.narrowOnly {
+  display: none;
+}
+.statusButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--navy);
+  color: var(--paper);
+  font-size: var(--size-lead);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #0c0d1f;
+}
+.statusChevron {
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  transition: transform 160ms ease;
+}
+.statusButton[aria-expanded="true"] .statusChevron {
+  transform: rotate(180deg);
+}
+.statusList {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+  background: #ffffff14;
+  scroll-margin-bottom: calc(var(--bottombar) + 12px);
+}
+.statusList .status {
+  width: 100%;
+  height: 48px;
+  font-size: var(--size-lead);
 }
 /* La vuelta en curso de un juego que se rejuega: VT323, sin «ª» (en Press Start 2P se confunde). */
 .lap {
-  color: #57e6ff; /* el cian de «Tus récords»: el dorado es solo para la acción principal y lo elegido */
+  color: #57e6ff; /* el cian de las vueltas: el dorado es solo para la acción principal y lo elegido */
   font-size: var(--size-label);
 }
 .action {
@@ -520,7 +565,6 @@
 }
 .coin {
   grid-column: 2;
-  grid-row: 3;
   justify-self: end;
   display: grid;
   gap: 5px;
@@ -560,23 +604,71 @@
 /* Paneles ----------------------------------------------------------------- */
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   gap: 30px;
-  align-items: stretch;
+  align-items: start;
 }
 .columns > .panel {
   align-content: start;
 }
-.side {
+/* El marcador: cada cifra en su casilla, de su color; las casillas de la última fila se estiran. */
+.score dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  background: #ffffff1f;
+}
+.score dl > div {
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: 30px;
   align-content: start;
+  gap: 4px;
+  flex: 1 1 150px;
   min-width: 0;
+  padding: 10px 14px 12px;
+  background: var(--ink);
+  animation: record-in 340ms steps(4) backwards;
+}
+.score dl > div[data-gold] {
+  background: #2a2618;
+}
+.score dl > div:has(.editWrap) {
+  flex-basis: 360px;
+}
+.score dt {
+  color: var(--soft);
+  font-size: var(--size-note);
+}
+.score dd {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.score dd small {
+  color: var(--soft);
+  font-size: var(--size-label);
+}
+.score dd img {
+  display: inline-block;
+  width: 26px;
+  vertical-align: -3px;
+}
+.score .meter {
+  margin-left: 6px;
+}
+.score .add {
+  font-size: var(--size-label);
+}
+@keyframes record-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
 }
 .lower {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   gap: 30px;
   align-items: stretch;
 }
@@ -590,9 +682,7 @@
   min-width: 0;
   padding: clamp(18px, 2.4vw, 28px);
 }
-.panelHead,
-.recordsHead,
-.questHead {
+.panelHead {
   font-family: var(--arcade);
   font-weight: 400;
   letter-spacing: 0;
@@ -600,6 +690,13 @@
 .panelHead {
   font-size: 15px;
   line-height: 1.3;
+}
+/* Al lado del título de una ventana, cuántos hay o el puesto: en la letra de leer. */
+.panelCount {
+  margin-left: 8px;
+  color: var(--soft);
+  font-family: var(--term);
+  font-size: var(--size-body);
 }
 /* El contenido descargable: una línea por DLC, con su estado; entre uno y otro, a trazos. */
 .dlcSummary {
@@ -645,24 +742,15 @@
   justify-content: space-between;
   gap: 10px;
 }
-.recordsHead {
-  color: #57e6ff;
-  font-size: clamp(13px, 1.8vw, 18px);
-}
-.quests {
+.journey {
   display: grid;
-  gap: 48px;
-}
-.questHead {
-  margin-bottom: 8px !important;
-  color: var(--gold);
-  font-size: 13px;
-  line-height: 1.4;
+  gap: 4px;
 }
 .objective {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px 12px;
   padding: 7px 0;
   scroll-margin: 90px;
 }
@@ -670,28 +758,51 @@
   background: #ffd76a1f;
   box-shadow: -8px 0 0 #ffd76a1f, 8px 0 0 #ffd76a1f;
 }
-.objective > div {
+.objectiveName {
+  min-width: 0;
+  font-size: 25px;
+}
+.objectiveValue {
+  justify-self: end;
+  min-width: 0;
+  text-align: right;
+}
+/* Al cambiar el dato, el campo baja a su propia línea: no aprieta el nombre. */
+.objective:has(.objectiveValue .editWrap) .objectiveValue {
+  grid-column: 2 / -1;
+  justify-self: stretch;
+  text-align: left;
+}
+.objectiveMore {
+  grid-column: 2 / -1;
   display: grid;
   justify-items: start;
   gap: 5px;
   min-width: 0;
 }
-.objective b {
-  font-weight: 400;
-  font-size: 27px;
-  line-height: 1.05;
+.objectiveNote {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--soft);
+  font-size: var(--size-body);
 }
-.objective[data-done] b {
-  color: #cfc8ad;
+.objectiveNote .meter {
+  color: var(--gold);
 }
-.objective p {
-  color: #cfc8ad;
+.objectiveNote .meter i {
+  width: 12px;
+}
+.objectiveTrophy {
+  display: block;
+  width: 32px;
 }
 .check {
   position: relative;
+  align-self: center;
   width: 20px;
   height: 20px;
-  margin-top: 3px;
   border: 3px solid var(--paper);
 }
 .objective[data-done] .check {
@@ -732,27 +843,6 @@ button.check:focus-visible {
   border-width: 0 3px 3px 0;
   transform: rotate(42deg);
 }
-.experience {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.experience .meter {
-  color: var(--gold);
-}
-.experience .meter i {
-  width: 14px;
-}
-.trophyRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.trophyRow img {
-  display: block;
-  width: 44px;
-}
 .meter {
   display: inline-flex;
   gap: 3px;
@@ -787,37 +877,7 @@ button.check:focus-visible {
   background: var(--accent);
 }
 
-/* Récords */
-.records {
-  display: grid;
-  font-size: 25px;
-  text-transform: uppercase;
-}
-.record {
-  display: grid;
-  grid-template-columns: 1.7em minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 4px;
-  animation: record-in 340ms steps(4) backwards;
-}
-@keyframes record-in {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-}
-.record[data-gold] {
-  background: #ffd76a1c;
-}
-.record img {
-  display: block;
-  width: 26px;
-}
-.recordValue {
-  text-align: right;
-}
-/* Las vueltas de un juego rejugado, bajo los récords: una línea por vuelta, en la letra de leer. */
+/* Las vueltas de un juego rejugado, bajo Tu partida: una línea por vuelta, en la letra de leer. */
 .lapsHead {
   margin: 18px 0 6px;
   color: #57e6ff;
@@ -829,26 +889,6 @@ button.check:focus-visible {
   display: grid;
   gap: 2px;
   font-size: var(--size-body);
-}
-.recordValue .value,
-.recordValue .add {
-  color: inherit;
-  text-transform: uppercase;
-}
-/* Una fecha cabe en «dd/mm/aaaa» y el calendario: no le quita sitio al nombre del récord. */
-.recordValue .editWrap {
-  width: 212px;
-  max-width: 100%;
-}
-@media (max-width: 899px) {
-  /* En el móvil no caben juntos: el campo baja a su propia línea. */
-  .record:has(.editWrap) .recordValue {
-    grid-column: 2 / -1;
-    justify-self: end;
-  }
-}
-.recordValue .meter {
-  margin-left: 6px;
 }
 
 /* Campos */
@@ -978,8 +1018,8 @@ textarea.edit {
   font-size: var(--size-label);
 }
 
-/* Inventario: cada copia es un objeto con todos sus datos a la vista */
-.inventory {
+/* Tus copias: una línea por copia (plataforma, formato y compra); al tocarla, todos sus datos. */
+.copies {
   scroll-margin: 90px;
 }
 .arrived {
@@ -991,67 +1031,104 @@ textarea.edit {
     box-shadow: 0 -4px 0 var(--gold), 0 4px 0 var(--gold), -4px 0 0 var(--gold), 4px 0 0 var(--gold);
   }
 }
-.inventoryHead {
-  color: var(--gold);
-}
-.inventoryBody {
+.copyList {
   display: grid;
-  grid-template-columns: minmax(0, 270px) minmax(0, 1fr);
-  gap: clamp(20px, 3vw, 36px);
-}
-.slots {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  align-content: start;
 }
-.slot {
+.copy {
+  background: #ffffff08;
+  box-shadow: inset 0 0 0 2px #3a3c66;
+}
+.copy[data-open] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.copyRow {
   display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 3px;
-  aspect-ratio: 1;
-  min-width: 0;
-  padding: 6px;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
   border: 0;
-  background: var(--navy);
+  background: none;
   color: var(--paper);
-  box-shadow: inset 0 0 0 3px #3a3c66;
-  font-size: var(--size-label);
-  line-height: 0.95;
-  text-align: center;
-}
-button.slot {
+  font-size: var(--size-body);
+  text-align: left;
   cursor: pointer;
 }
-button.slot:hover {
-  box-shadow: inset 0 0 0 3px var(--paper);
+.copyRow:hover {
+  background: #ffffff0d;
 }
-.slot[aria-pressed="true"] {
-  background: #2c2a4e;
-  box-shadow: inset 0 0 0 4px var(--gold);
+.copyRow:focus-visible {
+  outline: 3px solid var(--white);
+  outline-offset: 2px;
 }
-.slot img {
+.copyRow img {
   display: block;
-  width: 38px;
+  width: 36px;
   image-rendering: pixelated;
 }
-.slot span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  max-width: 100%;
-  overflow: hidden;
+.copyText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.copyText b {
+  color: var(--white);
+  font-family: var(--arcade);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.slotAdd {
-  color: var(--gold);
+.copyMeta {
+  color: var(--soft);
+  font-size: var(--size-note);
 }
-.slotAdd svg {
-  width: 26px;
-  height: 26px;
+.copyChevron {
+  width: 22px;
+  height: 22px;
+  transition: transform 160ms ease;
 }
-.slot:focus-visible,
+.copy[data-open] .copyChevron {
+  transform: rotate(180deg);
+}
+.copyBody {
+  padding: 4px 14px 16px;
+}
+/* Abierta en media ventana, su ficha va en una columna. */
+.copyBody .sheet {
+  grid-template-columns: minmax(0, 1fr);
+}
+.addCopy {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px dashed #5a5f9a;
+  background: none;
+  color: var(--paper);
+  font-size: var(--size-body);
+  cursor: pointer;
+}
+.addCopy svg {
+  width: 16px;
+  height: 16px;
+}
+.addCopy:hover {
+  border-color: var(--white);
+}
+.paid {
+  color: var(--soft);
+  font-size: var(--size-body);
+}
+.paid b {
+  color: var(--paper);
+  font-weight: 400;
+}
 .pick:focus-visible,
 .statSelect:focus-visible,
 .toggle input:focus-visible {
@@ -1064,21 +1141,6 @@ button.slot:hover {
   align-items: center;
   gap: 12px 14px;
   margin-bottom: 14px;
-}
-.itemHead img {
-  display: block;
-  width: 48px;
-  image-rendering: pixelated;
-}
-.itemName {
-  min-width: 0;
-  margin: 0;
-  color: var(--white);
-  font-family: var(--arcade);
-  font-weight: 400;
-  font-size: 15px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
 }
 .picks {
   display: flex;
@@ -1254,6 +1316,61 @@ button.slot:hover {
   width: 100%;
 }
 
+/* Tu saga */
+.storyStops {
+  display: grid;
+  gap: 8px;
+}
+.storyStop {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 60px;
+  padding: 8px 14px;
+  box-shadow: inset 0 0 0 2px #3a3c66;
+  font-size: var(--size-body);
+}
+.storyWhen {
+  color: var(--soft);
+  font-size: var(--size-note);
+}
+.storyTitle {
+  min-width: 0;
+  color: var(--white);
+  overflow-wrap: anywhere;
+}
+a.storyTitle:hover {
+  color: var(--gold);
+}
+.storyTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+}
+.storyWish {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: var(--navy);
+  color: #ff7ad9;
+  cursor: pointer;
+}
+.storyWish svg {
+  width: 20px;
+  height: 20px;
+}
+.storyWish:hover {
+  background: #2d3060;
+}
+.storyAll {
+  color: var(--paper);
+  font-size: var(--size-body);
+}
+
 /* Más datos */
 .moreActions {
   display: flex;
@@ -1370,64 +1487,85 @@ button.slot:hover {
     padding: 14px 14px 10px;
     font-size: var(--size-lead);
   }
+  /* La carátula con el título al lado; debajo, a todo el ancho: la saga, el estado, las acciones y la moneda. */
   .head {
     grid-template-columns: 112px minmax(0, 1fr);
+    gap: 14px 16px;
     margin-top: 0;
   }
   .identity {
     display: contents;
   }
-  .title {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-  /* Título, estado justo debajo, y la carátula con los extras e «Inserta moneda» al lado. */
-  /* Los cinco estados a la vista: en dos filas antes que esconder alguno fuera de la pantalla. */
-  .statusRow {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-  .status {
-    height: 44px;
-  }
   .coverWrap {
     grid-column: 1;
-    grid-row: 3 / span 2;
-    align-self: start;
+  }
+  .title {
+    grid-column: 2;
+    align-self: center;
+    font-size: 18px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .storyLink,
+  .statusMenu,
+  .extras,
+  .coin {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  /* El estado: un botón con el elegido, no cinco pastillas. */
+  .statusRow {
+    display: none;
+  }
+  .statusMenu {
+    display: grid;
+  }
+  .wideOnly {
+    display: none;
+  }
+  .narrowOnly {
+    display: inline;
   }
   .coin {
-    grid-column: 2;
-    grid-row: 3;
     justify-self: stretch;
-    align-self: start;
   }
-  .extras {
-    grid-column: 2;
-    grid-row: 4;
-    align-self: start;
+  /* Favorito, 100 % y Rejugar, en una fila y a partes iguales. */
+  .extras > .action {
+    flex: 1 1 0;
+    justify-content: center;
+    height: auto;
+    min-height: 44px;
+    padding: 4px 8px;
+    font-size: var(--size-body);
+    line-height: 1;
+    text-align: center;
+  }
+  .extras > :not(.action),
+  .extras > .parentLink {
+    flex-basis: 100%;
+  }
+  .extras > .parentLink {
+    justify-content: flex-start;
+  }
+  .storyStop {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .storyWhen {
+    grid-column: 1 / -1;
   }
   .badge {
     right: -12px;
     bottom: -12px;
   }
   .columns,
-  .lower,
-  .inventoryBody {
+  .lower {
     grid-template-columns: minmax(0, 1fr);
   }
-  .slots {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+  .score dl > div {
+    flex-basis: 130px;
   }
-  .slots > span:nth-child(n + 6) {
-    display: none;
-  }
-  .slot img {
-    width: 30px;
-  }
-  .slot {
-    font-size: 17px;
+  .score dd {
+    font-size: 30px;
   }
 }
 @media (max-width: 620px) {
@@ -1440,14 +1578,16 @@ button.slot:hover {
   .hop,
   .coinHit,
   .badge,
-  .record,
+  .score dl > div,
   .celebration,
   .celebration img,
   .celebration b,
   .celebration span {
     animation: none;
   }
-  .keeper {
+  .keeper,
+  .statusChevron,
+  .copyChevron {
     transition: none;
   }
   .celebration i {

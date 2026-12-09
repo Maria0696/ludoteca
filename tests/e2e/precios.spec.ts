@@ -7,7 +7,7 @@ async function inventoryOf(page: Page, title: string) {
   await page.goto("/biblioteca?agrupar=ninguno");
   await page.getByRole("link", { name: new RegExp(`^${title}`) }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  return page.getByRole("region", { name: "Inventario" });
+  return page.getByRole("region", { name: "Tus copias" });
 }
 
 test("el precio puede ser un importe, un regalo, gratis, de un pack o no saberse", async ({ page }) => {

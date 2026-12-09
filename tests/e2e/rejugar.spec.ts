@@ -126,7 +126,7 @@ test("borrar el fin de la vuelta 2 no toca la primera", async ({ page }) => {
   await loadDemo(page);
   await openGame(page, ZELDA);
   await page.getByRole("button", { name: "Rejugar" }).click();
-  const finished = page.getByRole("region", { name: "Misiones" }).getByRole("checkbox", { name: "Termina la historia" });
+  const finished = page.getByRole("region", { name: "Tu partida" }).getByRole("checkbox", { name: "Terminado" });
   await finished.click();
   await expect(status(page, "Completado")).toHaveAttribute("aria-checked", "true");
   await finished.click();
@@ -173,7 +173,7 @@ test("una biblioteca guardada antes de las vueltas se puede rejugar", async ({ p
 test("la ficha enseña las vueltas con inicio, fin y días", async ({ page }) => {
   await loadDemo(page);
   await openGame(page, ZELDA);
-  const records = page.getByRole("region", { name: "Tus récords" });
+  const records = page.getByRole("region", { name: "Tu partida" });
   // Una sola vuelta: no hay lista que enseñar.
   await expect(records.getByRole("list", { name: "Vueltas" })).toHaveCount(0);
   await page.getByRole("button", { name: "Rejugar" }).click();
@@ -183,17 +183,17 @@ test("la ficha enseña las vueltas con inicio, fin y días", async ({ page }) =>
   await expect(laps.nth(1)).toContainText(/^2\..+→ en curso$/);
 });
 
-test("recuperar el mismo día una vuelta desde «Termina la historia» conserva su inicio", async ({ page }) => {
+test("recuperar el mismo día una vuelta desde «Terminado» conserva su inicio", async ({ page }) => {
   await loadDemo(page);
   // Hades se empezó hace semanas: terminarlo hoy deja una vuelta con inicio antiguo y fin de hoy.
   await openGame(page, "Hades");
-  const quests = page.getByRole("region", { name: "Misiones" });
+  const quests = page.getByRole("region", { name: "Tu partida" });
   const started = quests.getByRole("button", { name: /^Empezado: / });
   const startedName = await started.getAttribute("aria-label") ?? (await started.textContent());
-  const finished = quests.getByRole("checkbox", { name: "Termina la historia" });
+  const finished = quests.getByRole("checkbox", { name: "Terminado" });
   await finished.click();
   await page.getByRole("button", { name: "Rejugar" }).click();
-  // Sin «Deshacer» a mano: se vuelve a marcar «Termina la historia» el mismo día.
+  // Sin «Deshacer» a mano: se vuelve a marcar «Terminado» el mismo día.
   await finished.click();
   await expect(lap(page)).toHaveCount(0);
   await expect(quests.getByRole("button", { name: /^Empezado: / })).toHaveAccessibleName(startedName!);

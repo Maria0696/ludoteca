@@ -17,9 +17,9 @@ test("en la ficha, un juego sin final no se completa: se juega, y su mapa acaba 
   await expect(endless).toHaveAttribute("aria-pressed", "true");
   const status = page.getByRole("radiogroup", { name: "Estado" });
   await expect(status.getByRole("radio")).toHaveText(["Pendiente", "Jugando", "Pausado", "Abandonado"]);
-  const quests = page.getByRole("region", { name: "Misiones" });
-  await expect(quests.getByText("Termina la historia")).toHaveCount(0);
-  await expect(quests.getByRole("checkbox", { name: "Echa una partida" })).toBeVisible();
+  const quests = page.getByRole("region", { name: "Tu partida" });
+  await expect(quests.getByRole("checkbox", { name: "Terminado" })).toHaveCount(0);
+  await expect(quests.getByRole("checkbox", { name: "Última partida" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Última partida, / })).toBeVisible();
   // El 100 % (sus logros) no lo da por terminado.
   await page.getByRole("button", { name: "100 %", exact: true }).click();
@@ -29,7 +29,7 @@ test("en la ficha, un juego sin final no se completa: se juega, y su mapa acaba 
   await endless.click();
   await expect(endless).toHaveAttribute("aria-pressed", "false");
   await expect(status.getByRole("radio", { name: "Completado" })).toBeVisible();
-  await expect(quests.getByRole("checkbox", { name: "Termina la historia" })).toBeVisible();
+  await expect(quests.getByRole("checkbox", { name: "Terminado" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Sin final" })).toHaveAttribute("aria-pressed", "false");
 });

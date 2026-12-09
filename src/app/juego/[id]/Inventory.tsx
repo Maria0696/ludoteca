@@ -1,18 +1,19 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAddGame } from "@/components/game/AddGameProvider";
 import { usePlatformOptions } from "@/components/game/PlatformField";
 import { CARTRIDGE_URL, DIGITAL_URL } from "@/components/pixel/sprites";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, priceText } from "@/lib/format";
 import { type Copy, type PriceKind, AVAILABILITIES, AVAILABILITY_LABEL, FORMAT_LABEL, PRICE_KIND_LABEL, PRICE_KINDS } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import styles from "./adventure.module.css";
 import { Editable } from "./Editable";
 
-const MIN_SLOTS = 9;
 const OTHER = "__otra__";
+/** Al llegar del cofre sin copia concreta: la primera. */
+const FIRST = "__primera__";
 
 type TextField = "edition" | "subscriptionService" | "store" | "shelfLocation" | "bundleWith";
 
@@ -111,9 +112,6 @@ function ItemSheet({ copy, onDelete }: { copy: Copy; onDelete: () => void }) {
   return (
     <div>
       <div className={styles.itemHead}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- dibujo de píxeles propio */}
-        <img src={iconFor(copy)} alt="" />
-        <h3 className={styles.itemName}>{copy.platform}</h3>
         <div className={styles.picks} role="radiogroup" aria-label="Formato">
           {(["fisico", "digital"] as const).map((format) => (
             <button key={format} type="button" className={styles.pick} role="radio" aria-checked={copy.format === format} onClick={() => save({ format })}>
@@ -226,67 +224,82 @@ function ItemSheet({ copy, onDelete }: { copy: Copy; onDelete: () => void }) {
   );
 }
 
-export function Inventory({ gameId, copies, onAdd }: { gameId: string; copies: Copy[]; onAdd: () => void }) {
+/** Tus copias, una por línea: plataforma, formato y compra a la vista; al tocarla, todos sus datos para cambiarlos. */
+export function Copies({ gameId, copies, hours, onAdd }: { gameId: string; copies: Copy[]; hours: number | null | undefined; onAdd: () => void }) {
   const { actions } = useLibrary();
   const { details, detailsShown } = useAddGame();
   const arrived = details.gameId === gameId;
-  const [selectedId, setSelectedId] = useState(arrived ? details.copyId : null);
+  // Hasta que toques una: la que llega del cofre (o la primera), una sola copia abierta; con varias, cada una en su línea.
+  // Lo del cofre se recuerda al llegar: después el aviso se borra, y la copia sigue abierta.
+  const [chosen, setChosen] = useState<string | null | undefined>(() => (arrived ? (details.copyId ?? FIRST) : undefined));
+  const openId = chosen === FIRST ? (copies[0]?.id ?? null) : chosen !== undefined ? chosen : copies.length === 1 ? copies[0].id : null;
   const sectionRef = useRef<HTMLElement>(null);
-  const current = copies.find((c) => c.id === selectedId) ?? copies[0];
 
-  // Al llegar desde el cofre, el inventario se presenta solo y queda listo para rellenar.
+  // Al llegar desde el cofre, la copia nueva se abre sola y queda lista para rellenar.
   useEffect(() => {
     if (!arrived) return;
     const section = sectionRef.current;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const frame = requestAnimationFrame(() => {
       section?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
-      section?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      section?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus({ preventScroll: true });
       section?.classList.add(styles.arrived);
       detailsShown();
     });
     return () => cancelAnimationFrame(frame);
   }, [arrived, detailsShown]);
 
+  // Lo pagado de verdad: un regalo, gratis o en un pack no suman.
+  const paid = copies.flatMap((c) => (!c.priceKind && c.pricePaid != null ? [c.pricePaid] : []));
+  const total = paid.reduce((sum, p) => sum + p, 0);
+
   return (
-    <section ref={sectionRef} className={`${styles.window} ${styles.panel} ${styles.inventory}`} aria-labelledby="inventario">
-      <div className={styles.panelTop}>
-        <h2 id="inventario" className={`${styles.panelHead} ${styles.inventoryHead}`}>
-          Inventario
-        </h2>
-        <span className={styles.statNote}>
-          {copies.length} {copies.length === 1 ? "copia" : "copias"}
-        </span>
-      </div>
-      <div className={styles.inventoryBody}>
-        <div className={styles.slots} role="group" aria-label="Tus copias">
-          {copies.map((copy) => (
-            <button
-              key={copy.id}
-              type="button"
-              className={styles.slot}
-              aria-pressed={copy.id === current?.id}
-              aria-label={`${copy.platform}, ${FORMAT_LABEL[copy.format]}`}
-              onClick={() => setSelectedId(copy.id)}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element -- dibujo de píxeles propio */}
-              <img src={iconFor(copy)} alt="" />
-              <span>{copy.platform}</span>
-            </button>
-          ))}
-          <button type="button" className={`${styles.slot} ${styles.slotAdd}`} onClick={onAdd} aria-label="Añadir copia">
-            <Plus aria-hidden />
-          </button>
-          {Array.from({ length: Math.max(0, MIN_SLOTS - copies.length - 1) }, (_, i) => (
-            <span key={i} className={styles.slot} />
-          ))}
-        </div>
-        {current ? (
-          <ItemSheet key={current.id} copy={current} onDelete={() => actions.deleteCopy(current.id)} />
-        ) : (
-          <p>Este juego no tiene copias. Añade una para indicar plataforma y formato.</p>
-        )}
-      </div>
+    <section ref={sectionRef} className={`${styles.window} ${styles.panel} ${styles.copies}`} aria-labelledby="tus-copias" data-stage={1}>
+      <h2 id="tus-copias" className={styles.panelHead}>
+        Tus copias {copies.length > 0 && <small className={styles.panelCount}>{copies.length}</small>}
+      </h2>
+      {copies.length === 0 && <p className={styles.statNote}>Aún no tienes ninguna copia. Añade una para indicar plataforma y formato.</p>}
+      <ul className={styles.copyList}>
+        {copies.map((copy) => {
+          const open = copy.id === openId;
+          const meta = [copy.store, priceText(copy), copy.acquiredAt ? formatDate(copy.acquiredAt) : null].filter(Boolean).join(" · ");
+          return (
+            <li key={copy.id} className={styles.copy} data-open={open || undefined}>
+              <button type="button" className={styles.copyRow} aria-expanded={open} aria-controls={`copia-${copy.id}`} onClick={() => setChosen(open ? null : copy.id)}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- dibujo de píxeles propio */}
+                <img src={iconFor(copy)} alt="" />
+                <span className={styles.copyText}>
+                  <b>{copy.platform}</b>
+                  <span>{[FORMAT_LABEL[copy.format], copy.edition].filter(Boolean).join(" · ")}</span>
+                  {meta && <span className={styles.copyMeta}>{meta}</span>}
+                </span>
+                <ChevronDown aria-hidden className={styles.copyChevron} />
+              </button>
+              {open && (
+                <div id={`copia-${copy.id}`} className={styles.copyBody}>
+                  <ItemSheet copy={copy} onDelete={() => actions.deleteCopy(copy.id)} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" className={styles.addCopy} onClick={onAdd}>
+        <Plus aria-hidden />
+        Añadir copia
+      </button>
+      {total > 0 && (
+        <p className={styles.paid}>
+          Pagaste <b>{formatMoney(total)}</b>
+          {paid.length > 1 && " en total"}
+          {hours != null && hours > 0 && (
+            <>
+              {" · "}
+              <b>{formatMoney(total / hours)}</b> por hora jugada
+            </>
+          )}
+        </p>
+      )}
     </section>
   );
 }
