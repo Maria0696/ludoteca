@@ -517,3 +517,24 @@ test("la limpieza saca de las sagas que en IGDB son un solo juego, una sola vez"
   await page.waitForTimeout(300);
   expect(calls).toBe(before);
 });
+
+test("la franquicia va dentro de la tarjeta de la saga, no como título suelto encima", async ({ page }) => {
+  await seedDemo(page);
+  await seed(page, {
+    Hades: { saga: "Batman: Arkham", franchise: "Batman" },
+    Celeste: { saga: "Batman: Arkham", franchise: "Batman" },
+    "Hollow Knight": { saga: "God of War", franchise: "God of War" },
+    "Stardew Valley": { saga: "God of War", franchise: "God of War" },
+  });
+  await openApp(page, "/sagas");
+  const list = page.getByRole("region", { name: "Sagas" });
+  await expect(list.getByRole("link", { name: /Batman: Arkham/ })).toBeVisible();
+  // Ningún título de franquicia suelto: todas las tarjetas, con la misma forma.
+  await expect(list.getByRole("heading", { name: "Batman" })).toHaveCount(0);
+  // En la tarjeta, la franquicia encima del nombre; si se llama como la saga, nada.
+  const arkham = list.getByRole("link", { name: /Batman: Arkham/ });
+  await expect(arkham).toHaveAccessibleName(/^Batman Batman: Arkham/);
+  const label = arkham.getByText("Batman", { exact: true });
+  expect((await label.boundingBox())!.y).toBeLessThan((await arkham.getByText("Batman: Arkham", { exact: true }).boundingBox())!.y);
+  await expect(list.getByRole("link", { name: /God of War/ })).toHaveAccessibleName(/^God of War \d/);
+});

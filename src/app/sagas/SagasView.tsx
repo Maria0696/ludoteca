@@ -409,16 +409,17 @@ export function SagasView() {
             <div className={styles.groups}>
               {groups.map((group) => (
                 <div key={group.brand ?? group.stories[0].name} className={styles.group}>
-                  {group.brand && <h2 className={styles.brand}>{group.brand}</h2>}
                   <ul className={styles.stories}>
                     {group.stories.map((story) => (
                       <li key={story.name}>
-                        <Link href={`/sagas?saga=${encodeURIComponent(story.name)}`} scroll={false} className={styles.row} aria-current={open?.name === story.name ? "true" : undefined}>
+                        <Link href={`/sagas?saga=${encodeURIComponent(story.name)}`} scroll={false} className={styles.row} data-franquicia={story.brand ? "" : undefined} aria-current={open?.name === story.name ? "true" : undefined}>
                           <span className={styles.fan} data-abanico="" aria-hidden>
                             {fanOf(story).map((x) => (
                               <Cover key={x.id} src={x.coverUrl} title={x.title} caption="" className={styles.fanCover} />
                             ))}
                           </span>
+                          {/* La franquicia, dentro de la tarjeta: todas tienen la misma forma y las de la misma franquicia van seguidas. */}
+                          {story.brand && <span className={styles.brand}>{story.brand}</span>}
                           <strong>{story.name}</strong>
                           <span className={styles.progress} data-progreso={progressOf(story)} aria-hidden>
                             <span style={{ width: `${progressOf(story)}%` }} />
