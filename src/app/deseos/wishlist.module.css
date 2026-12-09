@@ -108,8 +108,9 @@
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 0 24px;
   align-items: start;
-  padding: 16px 4px;
-  border-bottom: 2px solid var(--line);
+  padding: 24px 4px;
+  /* Entre juegos, una línea gruesa crema (la del marco); entre plataformas, a trazos: se ve dónde empieza cada juego. */
+  border-bottom: 4px solid var(--paper);
 }
 .item:first-child {
   padding-top: 0;
@@ -288,7 +289,7 @@
   gap: 0 16px;
   align-items: center;
   padding: 8px 0;
-  border-top: 2px solid var(--line);
+  border-top: 2px dashed var(--line);
 }
 .platformRow:first-child {
   border-top: 0;
@@ -658,15 +659,6 @@
     grid-template-areas: "cover title" "menu menu" "rows rows";
     gap: 0 14px;
     align-items: center;
-    padding-block: 24px;
-    border-bottom-width: 4px;
-    border-bottom-color: var(--paper);
-  }
-  .item:first-child {
-    padding-top: 0;
-  }
-  .item:last-child {
-    padding-bottom: 0;
   }
   .coverBox {
     grid-area: cover;
@@ -696,14 +688,12 @@
     font-family: var(--font-term);
   }
   /* Una columna: la plataforma; su menú de «⋯», si está abierto; los precios; las notas; «Ya lo tengo». */
-  /* Entre juegos, una línea gruesa crema; entre plataformas, a trazos: se ve dónde empieza cada juego. */
   .platformRow {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
     padding: 12px 0;
-    border-top-style: dashed;
   }
   .platformRow > .platformCell {
     order: -2;

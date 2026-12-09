@@ -508,3 +508,22 @@ test("al apuntar un precio, la tienda se elige de una lista fija, por orden alfa
     ["Wallapop", 19.5],
   ]);
 });
+
+test("entre juegos de Deseos, una línea gruesa crema; entre plataformas, a trazos", async ({ page }) => {
+  await withWishes(page, [wish({ title: "God of War Laufey", platform: "PS5" }), wish({ title: "God of War Laufey", platform: "PC" }), wish({ title: "Tunic", platform: "Switch" })]);
+  await openApp(page, "/deseos");
+  const card = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ has: page.getByRole("list", { name: "Plataformas de God of War Laufey" }) });
+  const line = await card.evaluate((el) => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--paper)";
+    el.append(probe);
+    const paper = getComputedStyle(probe).color;
+    probe.remove();
+    return { width: getComputedStyle(el).borderBottomWidth, color: getComputedStyle(el).borderBottomColor, paper };
+  });
+  expect(line.width).toBe("4px");
+  expect(line.color).toBe(line.paper);
+  const rows = page.getByRole("list", { name: "Plataformas de God of War Laufey" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  expect(await rows.nth(1).evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
+});
