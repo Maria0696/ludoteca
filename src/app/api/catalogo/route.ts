@@ -34,7 +34,7 @@ export async function GET(request: Request) {
       : await searchCatalog(
           q,
           () => fetchCatalogGames((fields) => catalogSearchQuery(q, fields), options),
-          () => fetchCatalogGames((fields) => catalogNameQuery(q, fields), options),
+          (every) => fetchCatalogGames((fields) => catalogNameQuery(q, fields, every), options),
         );
     return NextResponse.json<CatalogResponse>({ ok: true, results });
   } catch (e) {

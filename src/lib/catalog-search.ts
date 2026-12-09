@@ -23,15 +23,22 @@ export function catalogSearchQuery(q: string, fields: string): string {
 const stripMarks = (word: string) => word.normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
 /**
- * Por nombre, sin filtrar por tipo: los que llevan alguna de las palabras largas en el nombre (tal cual y sin tilde),
- * porque IGDB compara el texto literal: «God of War Ragnarok Valhalla» no casa con «God of War Ragnarök: Valhalla»,
- * pero «Valhalla» sí. Luego `searchCatalog` se queda con los que tienen todas las palabras.
+ * Por nombre, sin filtrar por tipo (así salen también las ediciones, como «Batman: Arkham Asylum - Game of the Year
+ * Edition», que la búsqueda de IGDB deja fuera). Con `every`, los que llevan todas las palabras largas en el nombre
+ * (cada una tal cual o sin tilde); si no, los que llevan alguna, porque IGDB compara el texto literal: «God of War
+ * Ragnarok Valhalla» no casa con «God of War Ragnarök: Valhalla», pero «Valhalla» sí. Con alguna, palabras como
+ * «game» o «edition» traen cientos de juegos y el buscado puede quedarse fuera de los 200: por eso primero todas.
  */
-export function catalogNameQuery(q: string, fields: string): string {
-  const tokens = q.toLowerCase().split(/[^\p{Letter}\p{Number}]+/u).filter((w) => stripMarks(w).length >= 4);
+export function catalogNameQuery(q: string, fields: string, every = false): string {
+  const tokens = [...new Set(q.toLowerCase().split(/[^\p{Letter}\p{Number}]+/u).filter((w) => stripMarks(w).length >= 4))];
+  const has = (w: string) => `name ~ *"${w}"*`;
+  if (!tokens.length) return `fields ${fields}; where ${has(safeText(q.toLowerCase()).trim())}; limit 200;`;
+  if (every) {
+    const groups = tokens.slice(0, 6).map((w) => (stripMarks(w) === w ? has(w) : `(${has(w)} | ${has(stripMarks(w))})`));
+    return `fields ${fields}; where ${groups.join(" & ")}; limit 200;`;
+  }
   const words = [...new Set(tokens.flatMap((w) => [w, stripMarks(w)]))].slice(0, 8);
-  const where = words.length ? words.map((w) => `name ~ *"${w}"*`).join(" | ") : `name ~ *"${safeText(q.toLowerCase()).trim()}"*`;
-  return `fields ${fields}; where ${where}; limit 200;`;
+  return `fields ${fields}; where ${words.map(has).join(" | ")}; limit 200;`;
 }
 
 /** Si el título tiene todas las palabras buscadas, sin contar tildes, mayúsculas ni signos. */
@@ -45,16 +52,22 @@ const hasAllWords = (title: string, q: string) => {
 
 /**
  * Busca en el catálogo: primero con la búsqueda de IGDB y, si no trae el juego que se llama exactamente así, también
- * por nombre, quedándose con los que tienen todas las palabras (si eso falla, quedan los de la primera). Ordenados
- * con `rankCatalogResults`.
+ * por nombre (`byName(true)`, con todas las palabras; si no sale ninguno, `byName(false)`, con alguna), quedándose con
+ * los que tienen todas las palabras (si eso falla, quedan los de la primera). Ordenados con `rankCatalogResults`.
  */
-export async function searchCatalog(q: string, search: () => Promise<CatalogGame[]>, byName: () => Promise<CatalogGame[]>): Promise<CatalogGame[]> {
+export async function searchCatalog(
+  q: string,
+  search: () => Promise<CatalogGame[]>,
+  byName: (every: boolean) => Promise<CatalogGame[]>,
+): Promise<CatalogGame[]> {
   const found = await search();
   const wanted = normalizeTitle(q);
   if (found.some((g) => normalizeTitle(g.title) === wanted)) return rankCatalogResults(found, q);
-  const more = await byName().catch((): CatalogGame[] => []);
   const seen = new Set(found.map((g) => g.igdbId));
-  return rankCatalogResults([...found, ...more.filter((g) => !seen.has(g.igdbId) && hasAllWords(g.title, q))], q);
+  const fresh = (list: CatalogGame[]) => list.filter((g) => !seen.has(g.igdbId) && hasAllWords(g.title, q));
+  let more = fresh(await byName(true).catch((): CatalogGame[] => []));
+  if (!more.length) more = fresh(await byName(false).catch((): CatalogGame[] => []));
+  return rankCatalogResults([...found, ...more], q);
 }
 
 /** Primero el título exacto, luego los que empiezan igual y después el resto, respetando el orden de IGDB dentro de cada grupo. */
