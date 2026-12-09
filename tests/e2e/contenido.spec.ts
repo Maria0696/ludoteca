@@ -296,7 +296,6 @@ async function convertInWishlist(page: Page, title: string) {
 test("«Ya lo tengo» de un deseo de IGDB pregunta qué más trae", async ({ page }) => {
   await withCatalog(page, undefined, { wishlist: [fullWish({ title: "Batman: Arkham Knight", igdbId: 501, platform: "PS4" })] });
   const dialog = await convertInWishlist(page, "Batman: Arkham Knight");
-  await expect(page.getByText("«Batman: Arkham Knight» ya está en tu biblioteca")).toBeVisible();
   const list = dialog.getByRole("region", { name: "¿Tienes también algo de esto?" });
   const dlc = list.getByRole("group", { name: "Historias y expansiones" });
   await expect(dlc).toBeVisible();
@@ -307,6 +306,7 @@ test("«Ya lo tengo» de un deseo de IGDB pregunta qué más trae", async ({ pag
   await list.getByRole("button", { name: "Añadir 1" }).click();
   await expect(page.getByText("1 DLC añadido a Batman: Arkham Knight")).toBeVisible();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("«Batman: Arkham Knight» ya está en tu biblioteca")).toBeVisible();
   await page.goto("/biblioteca?agrupar=ninguno");
   await expect(page.getByRole("list", { name: "Juegos" }).getByRole("link", { name: /^Batman: Arkham Knight/ })).toContainText("+1 DLC");
 });
@@ -334,10 +334,14 @@ test("en Deseos, si IGDB tarda, el diálogo no se queda esperando", async ({ pag
   await expect(dialog).toHaveCount(0, { timeout: 7000 });
 });
 
-test("en Deseos, con la lista abierta, «Ver ficha» del aviso funciona y la lista se anuncia", async ({ page }) => {
+test("en Deseos, la lista se anuncia y, al terminarla, «Ver ficha» del aviso funciona", async ({ page }) => {
   await withCatalog(page, undefined, { wishlist: [arkhamWish()] });
   const dialog = await convertInWishlist(page, "Batman: Arkham Knight");
   await expect(dialog.getByRole("heading", { name: "¿Tienes también algo de esto?" })).toBeFocused();
+  // Mirar la lista con calma (más de lo que dura un aviso) no se lleva el «Ver ficha».
+  await page.waitForTimeout(5000);
+  await dialog.getByRole("button", { name: "No tengo ninguno" }).click();
+  await expect(dialog).toHaveCount(0);
   await page.locator("[data-sonner-toast]").filter({ hasText: "ya está en tu biblioteca" }).getByRole("button", { name: "Ver ficha" }).click();
   await expect(page).toHaveURL(/\/juego\//);
 });

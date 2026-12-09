@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { TitleWithCatalog } from "@/components/game/CatalogSearch";
 import { ContentsPicker, type FoundContents, fetchContents } from "@/components/game/ContentsPicker";
 import { PlatformField } from "@/components/game/PlatformField";
-import { AppToaster } from "@/components/shell/AppToaster";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
 import type { CatalogGame } from "@/lib/catalog";
@@ -428,8 +427,6 @@ export function PriceDialog({ wish, onClose }: { wish: WishItem; onClose: () => 
  * (donde se suele comprar), con su precio, y el formato según la tienda (digital en Steam, el eShop…; si no, físico),
  * que sigue a la tienda mientras no se elija a mano.
  */
-const SHEET_TOASTS = "pasar-deseo";
-
 export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
   const router = useRouter();
   const { library, actions } = useLibrary();
@@ -454,6 +451,13 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
   const [contents, setContents] = useState<{ found: FoundContents; host: Game; copy: { platform: string; format: Format } } | null>(null);
   const ask = useRef<AbortController | null>(null);
   useEffect(() => () => ask.current?.abort(), []);
+  // «… ya está en tu biblioteca» sale al cerrar (por donde sea): con la lista abierta quedaría debajo y taparía sus botones.
+  const announce = useRef<(() => void) | null>(null);
+  const close = () => {
+    announce.current?.();
+    announce.current = null;
+    onClose();
+  };
   const priceValue = parseDecimal(price);
   const parsedDate = parseDmy(date);
   const dateError = parsedDate.ok ? null : parsedDate.error;
@@ -463,13 +467,13 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={close}
       title={`Pasar «${wish.title}» a la biblioteca`}
       initialFocus="#conv-platform"
       footer={
         contents ? undefined : (
           <>
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={close}>
               Cancelar
             </button>
             <button type="submit" form="convert-form" className="btn btn-ink" disabled={asking}>
@@ -488,7 +492,7 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
           copy={contents.copy}
           inSheet
           autoFocus
-          onDone={onClose}
+          onDone={close}
         />
       ) : (
         <form
@@ -507,30 +511,20 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
               { ...copy, pricePaid: priceValue, store: store.trim() || null, acquiredAt: parsedDate.iso },
               asCopy ? existing?.id : undefined,
             );
-            // Con la lista abierta, el aviso sale en la hoja (si no, quedaría debajo y «Ver ficha» no se podría pulsar).
-            const converted = (toasterId?: string) =>
+            announce.current = () =>
               toast(`«${game.title}» ya está en tu biblioteca`, {
-                toasterId,
                 description: "Notas, géneros, carátula y precio se han conservado.",
                 action: { label: "Ver ficha", onClick: () => router.push(`/juego/${game.id}`) },
               });
             const isNew = !asCopy || !existing;
-            if (!isNew || wish.igdbId == null) {
-              converted();
-              return onClose();
-            }
+            if (!isNew || wish.igdbId == null) return close();
             setAsking(true);
             const controller = new AbortController();
             ask.current = controller;
             void fetchContents(wish.igdbId, controller.signal).then((found) => {
-              // Cerrado mientras buscaba: ya está pasado, se dice igual.
-              if (controller.signal.aborted) return void converted();
-              if (!found) {
-                converted();
-                return onClose();
-              }
-              converted(SHEET_TOASTS);
-              setContents({ found, host: game, copy });
+              if (controller.signal.aborted) return;
+              if (found) setContents({ found, host: game, copy });
+              else close();
             });
           }}
         >
@@ -616,7 +610,6 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
           </div>
         </form>
       )}
-      <AppToaster id={SHEET_TOASTS} />
     </Dialog>
   );
 }
