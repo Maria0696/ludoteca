@@ -99,9 +99,10 @@ function Saves({ saves, selected, onSelect, total, onNew }: { saves: LibraryEntr
   }
 
   const { game } = selected;
+  const at = saves.findIndex((s) => s.game.id === game.id);
   /** Elige la partida de al lado. En los extremos no hace nada: el panel lleva a la opción siguiente. */
   const move = (delta: number) => {
-    const next = saves.findIndex((s) => s.game.id === game.id) + delta;
+    const next = at + delta;
     if (next < 0 || next >= saves.length) return false;
     onSelect(saves[next].game.id);
     listRef.current?.querySelectorAll("button")[next]?.focus();
@@ -116,64 +117,67 @@ function Saves({ saves, selected, onSelect, total, onNew }: { saves: LibraryEntr
           Ver todo{total > saves.length ? ` (${total})` : ""}
         </Link>
       </div>
-      <div
-        ref={listRef}
-        className={styles.slots}
-        role="group"
-        aria-label="Partidas guardadas"
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-          if (!move(e.key === "ArrowDown" ? 1 : -1)) return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-      >
-        {saves.map((entry) => {
-          const g = entry.game;
-          const on = g.id === game.id;
-          const pct = progressPercent(g);
-          const place = [...new Set(entry.copies.map((c) => c.platform))].join(" + ");
-          const detail = [place, g.status === "pausado" ? "En pausa" : null, g.lastPlayedAt ? `Última partida ${relativeDay(g.lastPlayedAt)}` : "Sin partidas anotadas"]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <button key={g.id} type="button" className={`${styles.slot} ${on ? styles.slotOn : ""}`} aria-pressed={on} tabIndex={on ? 0 : -1} onClick={() => onSelect(g.id)}>
-              {g.coverUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element -- miniatura de carátula
-                <img src={g.coverUrl} alt="" loading="lazy" decoding="async" />
-              ) : (
-                <span className={styles.noThumb} />
-              )}
-              <span className={styles.slotText}>
-                <b>{g.title}</b>
-                <small>{detail}</small>
-              </span>
-              <span className={styles.slotHours}>{g.hoursPlayed ? formatHours(g.hoursPlayed) : ""}</span>
-              {pct !== null && (
-                <>
-                  <span className={styles.slotBar} aria-hidden>
-                    <i style={{ width: `${pct}%` }} />
-                  </span>
-                  <span className="sr-only">{pct} % jugado</span>
-                </>
-              )}
+      {/* En el móvil, las acciones se colocan justo debajo de la partida elegida (--at): ni tapan la lista ni quedan lejos. */}
+      <div className={styles.saveList} style={{ "--at": at * 2 + 1 } as React.CSSProperties}>
+        <div
+          ref={listRef}
+          className={styles.slots}
+          role="group"
+          aria-label="Partidas guardadas"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            if (!move(e.key === "ArrowDown" ? 1 : -1)) return;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+        >
+          {saves.map((entry, i) => {
+            const g = entry.game;
+            const on = g.id === game.id;
+            const pct = progressPercent(g);
+            const place = [...new Set(entry.copies.map((c) => c.platform))].join(" + ");
+            const detail = [place, g.status === "pausado" ? "En pausa" : null, g.lastPlayedAt ? `Última partida ${relativeDay(g.lastPlayedAt)}` : "Sin partidas anotadas"]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <button key={g.id} type="button" className={`${styles.slot} ${on ? styles.slotOn : ""}`} style={{ "--i": i } as React.CSSProperties} aria-pressed={on} tabIndex={on ? 0 : -1} onClick={() => onSelect(g.id)}>
+                {g.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- miniatura de carátula
+                  <img src={g.coverUrl} alt="" loading="lazy" decoding="async" />
+                ) : (
+                  <span className={styles.noThumb} />
+                )}
+                <span className={styles.slotText}>
+                  <b>{g.title}</b>
+                  <small>{detail}</small>
+                </span>
+                <span className={styles.slotHours}>{g.hoursPlayed ? formatHours(g.hoursPlayed) : ""}</span>
+                {pct !== null && (
+                  <>
+                    <span className={styles.slotBar} aria-hidden>
+                      <i style={{ width: `${pct}%` }} />
+                    </span>
+                    <span className="sr-only">{pct} % jugado</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div className={styles.panelActions}>
+          {game.status === "jugando" ? (
+            <button type="button" className={styles.act} onClick={() => actions.markPlayedToday(game.id)}>
+              He jugado hoy
             </button>
-          );
-        })}
-      </div>
-      <div className={styles.panelActions}>
-        {game.status === "jugando" ? (
-          <button type="button" className={styles.act} onClick={() => actions.markPlayedToday(game.id)}>
-            He jugado hoy
-          </button>
-        ) : (
-          <button type="button" className={styles.act} onClick={() => actions.setStatus(game.id, "jugando")}>
-            Retomar
-          </button>
-        )}
-        <Link href={`/juego/${game.id}`} className={`${styles.act} ${styles.actAlt}`}>
-          Ver ficha
-        </Link>
+          ) : (
+            <button type="button" className={styles.act} onClick={() => actions.setStatus(game.id, "jugando")}>
+              Retomar
+            </button>
+          )}
+          <Link href={`/juego/${game.id}`} className={`${styles.act} ${styles.actAlt}`}>
+            Ver ficha
+          </Link>
+        </div>
       </div>
     </>
   );
@@ -325,7 +329,11 @@ export function MainMenu({
               style={{ "--i": i } as React.CSSProperties}
               aria-pressed={item === id}
               tabIndex={item === id ? 0 : -1}
-              onClick={() => choose(id)}
+              onClick={() => {
+                choose(id);
+                // En el móvil el menú se desliza: la opción tocada queda entera a la vista.
+                focusItem(id);
+              }}
               onPointerEnter={(e) => {
                 if (e.pointerType !== "mouse") return;
                 window.clearTimeout(hoverTimer.current);
