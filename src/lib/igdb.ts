@@ -1,5 +1,5 @@
 import "server-only";
-import type { CatalogGame, GameCollection, GameSheet } from "./catalog";
+import type { CatalogGame, ContentSource, GameCollection, GameSheet } from "./catalog";
 import type { LaunchInfo } from "./launch";
 import type { GameType } from "./model";
 import { RELEASE_PLATFORMS, RELEASE_WINDOW_DAYS, type UpcomingGame } from "./releases";
@@ -406,20 +406,25 @@ const byRelease = (a: CatalogGame, b: CatalogGame) => (a.releaseDate ?? "9999").
  * Las colecciones de IGDB (recopilatorios) en que viene un juego, cada una con los juegos que trae. Si trae otra
  * colección (un «todo en uno»), cuentan los juegos de esa. Para «Lo tengo en una colección», en Sagas.
  */
-export async function collectionsWith(id: number): Promise<GameCollection[]> {
+/** Lo que trae cada colección de IGDB, por su número: si trae otra colección (un «todo en uno»), lo de esa. */
+async function bundleContents(bundleIds: number[]): Promise<Map<number, number[]>> {
   type Bundled = { id: number; bundles?: number[]; game_type?: number };
-  const [own] = await igdb<Bundled[]>("games", `fields bundles; where id = ${id}; limit 1;`);
-  const bundleIds = (own?.bundles ?? []).slice(0, 10);
-  if (!bundleIds.length) return [];
   const inside = await igdb<Bundled[]>("games", `fields bundles,game_type; where bundles = (${bundleIds.join(",")}); limit 200;`);
   // Lo que trae una colección que viene dentro de otra (el tipo 3 de IGDB es «colección»).
   const nestedIds = inside.filter((g) => g.game_type === 3).map((g) => g.id);
   const nested = nestedIds.length ? await igdb<Bundled[]>("games", `fields bundles; where bundles = (${nestedIds.join(",")}); limit 200;`) : [];
-  const contentsOf = (bundle: number): number[] =>
+  const of = (bundle: number): number[] =>
     inside
       .filter((g) => g.bundles?.includes(bundle))
       .flatMap((g) => (g.game_type === 3 ? nested.filter((n) => n.bundles?.includes(g.id)).map((n) => n.id) : [g.id]));
-  const contents = new Map(bundleIds.map((b) => [b, [...new Set(contentsOf(b))]]));
+  return new Map(bundleIds.map((b) => [b, [...new Set(of(b))]]));
+}
+
+export async function collectionsWith(id: number): Promise<GameCollection[]> {
+  const [own] = await igdb<{ bundles?: number[] }[]>("games", `fields bundles; where id = ${id}; limit 1;`);
+  const bundleIds = (own?.bundles ?? []).slice(0, 10);
+  if (!bundleIds.length) return [];
+  const contents = await bundleContents(bundleIds);
   const ids = [...new Set([...bundleIds, ...[...contents.values()].flat()])].slice(0, 100);
   const games = await fetchCatalogGames((fields) => `fields ${fields}; where id = (${ids.join(",")}); limit ${ids.length};`);
   const byId = new Map(games.map((g) => [g.igdbId, g]));
@@ -431,4 +436,26 @@ export async function collectionsWith(id: number): Promise<GameCollection[]> {
       return collection && list.some((g) => g.igdbId === id) ? [{ collection, games: list }] : [];
     })
     .sort((a, b) => (b.collection.releaseDate ?? "").localeCompare(a.collection.releaseDate ?? ""));
+}
+
+/** Tipos de IGDB que no traen nada: DLC, expansión, pack y actualización. */
+const NO_CONTENTS = [1, 2, 13, 14];
+const MAX_CONTENTS = 60;
+
+/**
+ * Lo que trae un juego de IGDB, para «¿Tienes también algo de esto?» al añadirlo: una colección, sus juegos (y su DLC y
+ * packs); una edición, el DLC de su original; cualquier otro juego, su DLC (DLC, expansiones y packs).
+ */
+export async function contentsOf(id: number): Promise<{ source: ContentSource; baseIgdbId: number | null; items: CatalogGame[] }> {
+  const [own] = await igdb<{ game_type?: number; version_parent?: number }[]>("games", `fields game_type,version_parent; where id = ${id}; limit 1;`);
+  if (!own || (own.game_type != null && NO_CONTENTS.includes(own.game_type))) return { source: "nada", baseIgdbId: null, items: [] };
+  const fetchAll = async (ids: number[]) =>
+    ids.length ? (await fetchCatalogGames((fields) => `fields ${fields}; where id = (${ids.join(",")}); limit ${ids.length};`)).sort(byRelease) : [];
+  if (own.game_type === 3) {
+    const ids = ((await bundleContents([id])).get(id) ?? []).slice(0, MAX_CONTENTS);
+    return { source: "coleccion", baseIgdbId: null, items: await fetchAll(ids) };
+  }
+  const base = own.version_parent ?? id;
+  const dlc = await igdb<{ id: number }[]>("games", `fields id; where parent_game = ${base} & game_type = (1,2,13); limit ${MAX_CONTENTS};`);
+  return { source: own.version_parent ? "edicion" : "juego", baseIgdbId: base, items: await fetchAll(dlc.map((g) => g.id)) };
 }
