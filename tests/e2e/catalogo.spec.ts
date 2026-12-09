@@ -94,6 +94,34 @@ test.describe("búsqueda por nombre cuando IGDB no trae el título exacto", () =
     // Sin palabras largas, el texto entero.
     expect(catalogNameQuery("Ico", "name")).toBe('fields name; where name ~ *"ico"*; limit 200;');
   });
+
+  test("con todas las palabras, cada una debe estar en el nombre (tal cual o sin tilde)", () => {
+    expect(catalogNameQuery('God of War "Ragnarök": Valhalla', "name", true)).toBe(
+      'fields name; where (name ~ *"ragnarök"* | name ~ *"ragnarok"*) & name ~ *"valhalla"*; limit 200;',
+    );
+    expect(catalogNameQuery("Ico", "name", true)).toBe('fields name; where name ~ *"ico"*; limit 200;');
+  });
+
+  test("una edición con palabras comunes («Game of the Year Edition») sale: primero se busca con todas las palabras", async () => {
+    const asked: boolean[] = [];
+    const goty = "Batman: Arkham Asylum - Game of the Year Edition";
+    const results = await searchCatalog(goty, async () => [game(1, "Batman: Arkham Asylum")], async (every) => {
+      asked.push(every);
+      return every ? [game(2, goty)] : [];
+    });
+    expect(asked).toEqual([true]);
+    expect(results.map((g) => g.title)).toEqual([goty, "Batman: Arkham Asylum"]);
+  });
+
+  test("si con todas las palabras no sale ninguno (una tilde que falta), se busca con alguna", async () => {
+    const asked: boolean[] = [];
+    const results = await searchCatalog("God of War Ragnarok Valhalla", async () => [], async (every) => {
+      asked.push(every);
+      return every ? [] : [game(3, "God of War Ragnarök: Valhalla")];
+    });
+    expect(asked).toEqual([true, false]);
+    expect(results.map((g) => g.title)).toEqual(["God of War Ragnarök: Valhalla"]);
+  });
 });
 
 
