@@ -28,6 +28,9 @@ const decadeLabel = (decade: number) => (decade < 2000 ? `Años ${String(decade)
  * lo útil (joyas por jugar, de dónde vienen, géneros) y, al final, la nota y el año de salida.
  * Las horas y el gasto, que casi nunca están completos, van en una línea que dice cuántos tienen el dato.
  */
+/** Cuántas notas son de IGDB, porque no tienen la de Metacritic apuntada. */
+const igdbNote = (n: number) => (n === 0 ? "" : n === 1 ? " Una es de IGDB, porque no tiene la de Metacritic." : ` ${n} son de IGDB, porque no tienen la de Metacritic.`);
+
 export function StatsView() {
   const { library } = useLibrary();
   const s = useMemo(() => computeStats(library), [library]);
@@ -206,21 +209,21 @@ export function StatsView() {
                 <li key={g.id}>
                   <span className={styles.gemTitle}>
                     <Link href={`/juego/${g.id}`}>{g.title}</Link>
-                    {g.platform && <small>{g.platform}</small>}
+                    {(g.platform || g.fromIgdb) && <small>{[g.platform, g.fromIgdb ? "nota de IGDB" : null].filter(Boolean).join(" · ")}</small>}
                   </span>
-                  <span className={styles.score} data-top={g.metacritic >= 90 || undefined}>
-                    <span className="sr-only">Metacritic </span>
+                  <span className={styles.score} data-top={g.score >= 90 || undefined} data-fuente={g.fromIgdb ? "igdb" : "metacritic"}>
+                    <span className="sr-only">{g.fromIgdb ? "Crítica en IGDB " : "Metacritic "}</span>
                     <span className="num" data-score>
-                      {g.metacritic}
+                      {g.score}
                     </span>
                   </span>
                 </li>
               ))}
             </ol>
           ) : (
-            <p className={styles.empty}>Ninguno de tus pendientes tiene nota de Metacritic todavía.</p>
+            <p className={styles.empty}>Ninguno de tus pendientes tiene nota de la crítica todavía.</p>
           )}
-          <p className={styles.note}>Las de mejor nota en Metacritic entre tus pendientes.</p>
+          <p className={styles.note}>Las de mejor nota de la crítica entre tus pendientes: la de Metacritic o, si no la apuntaste, la de IGDB.</p>
         </section>
 
         <section className={`window ${styles.panel}`} aria-labelledby="h-familias">
@@ -295,10 +298,10 @@ export function StatsView() {
 
       <div className={styles.duo}>
         <section className={`window ${styles.panel}`} aria-labelledby="h-nota">
-          <h2 id="h-nota">Nota en Metacritic</h2>
+          <h2 id="h-nota">Nota de la crítica</h2>
           {s.metacritic.withData > 0 && (
             <>
-              <div className={styles.cols} role="img" aria-label={`Juegos por nota de Metacritic: ${s.metacritic.buckets.map((b) => `${b.label} ${b.titles}`).join(", ")}`}>
+              <div className={styles.cols} role="img" aria-label={`Juegos por nota de la crítica: ${s.metacritic.buckets.map((b) => `${b.label} ${b.titles}`).join(", ")}`}>
                 {s.metacritic.buckets.map((b) => (
                   <div key={b.label} className={styles.col}>
                     <b className="num">{b.titles}</b>
@@ -315,8 +318,8 @@ export function StatsView() {
           )}
           <p className={styles.note}>
             {s.metacritic.average != null
-              ? `Media ${formatNumber(s.metacritic.average)} en ${count(s.metacritic.withData, "juego", "juegos")} con nota.`
-              : "Ningún juego tiene nota de Metacritic todavía."}
+              ? `Media ${formatNumber(s.metacritic.average)} en ${count(s.metacritic.withData, "juego", "juegos")} con nota.${igdbNote(s.metacritic.fromIgdb)}`
+              : "Ningún juego tiene nota de la crítica todavía."}
           </p>
         </section>
 

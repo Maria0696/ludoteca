@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { loadDemo } from "./helpers";
+import { criticScore } from "../../src/lib/stats";
+import { loadDemo, openApp, seedDemo } from "./helpers";
 
 /* Estadísticas: lo que cuenta cada sección, con los datos de demostración. */
 
@@ -63,7 +64,7 @@ test("de dónde vienen, géneros, nota y año de salida", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Géneros" })).not.toContainText("º");
   await expect(genres.first().getByRole("link", { name: "Aventura" })).toHaveAttribute("href", "/biblioteca?genero=Aventura");
 
-  await expect(page.getByRole("region", { name: "Nota en Metacritic" })).toContainText(/Media \d+(,\d)? en 22 juegos con nota/);
+  await expect(page.getByRole("region", { name: "Nota de la crítica" })).toContainText(/Media \d+(,\d)? en 22 juegos con nota/);
   await expect(page.getByRole("region", { name: "Año de salida" })).toContainText("El más antiguo: Stardew Valley (2016).");
 
   // Las horas y el gasto, en su ventana, con cuánto falta por anotar.
@@ -71,4 +72,46 @@ test("de dónde vienen, géneros, nota y año de salida", async ({ page }) => {
   await expect(ledger).toContainText("14 de 22 juegos con horas");
   await expect(ledger).toContainText("22 de 22 copias compradas con precio o motivo");
   await expect(page.getByText(/^Lo anotado a mano/)).toHaveCount(0);
+});
+
+test("la nota de la crítica: la de Metacritic si la apuntaste; si no, la de IGDB", () => {
+  expect(criticScore({ metacritic: 88, criticRating: 91 })).toEqual({ score: 88, fromIgdb: false });
+  expect(criticScore({ metacritic: null, criticRating: 91 })).toEqual({ score: 91, fromIgdb: true });
+  expect(criticScore({ metacritic: 0, criticRating: 91 })).toEqual({ score: 0, fromIgdb: false });
+  expect(criticScore({ metacritic: null, criticRating: null })).toBeNull();
+});
+
+test("un juego sin nota de Metacritic cuenta con la de IGDB, en las joyas y en la nota", async ({ page }) => {
+  await seedDemo(page);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          const cursor = tx.objectStore("library").openCursor();
+          cursor.onsuccess = () => {
+            const c = cursor.result;
+            if (!c) return;
+            const value = c.value as { games: Record<string, unknown>[] };
+            for (const g of value.games) {
+              if (g.title === "Baldur's Gate 3") Object.assign(g, { metacritic: null, criticRating: 97 });
+              if (g.title === "Celeste") Object.assign(g, { metacritic: null, criticRating: null });
+            }
+            c.update(value);
+            c.continue();
+          };
+        };
+      }),
+  );
+  await openApp(page, "/estadisticas");
+  const gems = page.getByRole("region", { name: "Joyas por jugar" }).getByRole("listitem");
+  await expect(gems.first()).toContainText("Baldur's Gate 3");
+  await expect(gems.first()).toContainText("nota de IGDB");
+  await expect(gems.first().locator("[data-score]")).toHaveText("97");
+  await expect(gems.nth(1)).not.toContainText("nota de IGDB");
+  await expect(page.getByRole("region", { name: "Nota de la crítica" })).toContainText(/en 21 juegos con nota\. Una es de IGDB, porque no tiene la de Metacritic\./);
 });
