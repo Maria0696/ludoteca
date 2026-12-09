@@ -1,4 +1,4 @@
-import { dlcBases, dlcByGame } from "./dlc";
+import { nesting } from "./collections";
 import { type Copy, type Format, type Game, type GameStatus, type Library, normalizeTitle } from "./model";
 
 export const SORTS = ["anadido", "titulo", "valoracion", "jugado"] as const;
@@ -37,30 +37,39 @@ export interface LibraryEntry {
   copies: Copy[];
   /** Su contenido descargable: va dentro del juego, sin tarjeta propia. */
   dlc: Game[];
+  /** Si es una colección, los juegos que vienen en ella: van dentro, sin tarjeta propia. */
+  included: Game[];
 }
 
 export function activeFilterCount(f: LibraryFilters): number {
   return f.platforms.length + f.formats.length + f.stores.length + f.genres.length + f.statuses.length + (f.favorites ? 1 : 0);
 }
 
-export function buildEntries(library: Library): LibraryEntry[] {
+/**
+ * Una entrada por juego, con lo que va dentro de él. Con `collections: false` los juegos de una colección siguen siendo
+ * entradas propias (Inicio los ve como juegos: se juegan uno a uno); el DLC va dentro siempre.
+ */
+export function buildEntries(library: Library, { collections = true }: { collections?: boolean } = {}): LibraryEntry[] {
   const byGame = new Map<string, Copy[]>();
   for (const c of library.copies) {
     const list = byGame.get(c.gameId);
     if (list) list.push(c);
     else byGame.set(c.gameId, [c]);
   }
-  // El DLC de un juego que tienes no es una entrada: va en la de su juego.
-  const inside = dlcBases(library.games);
-  const dlc = dlcByGame(library.games);
-  return library.games.filter((g) => !inside.has(g.id)).map((game) => ({ game, copies: byGame.get(game.id) ?? [], dlc: dlc.get(game.id) ?? [] }));
+  // Lo que va dentro de un juego (su DLC, los juegos de una colección) no es una entrada: va en la de ese juego.
+  const n = nesting(library.games, library.copies);
+  const inDlc = new Set([...n.dlc.values()].flat().map((g) => g.id));
+  const inside = (g: Game) => (collections ? n.parent.has(g.id) : inDlc.has(g.id));
+  return library.games
+    .filter((g) => !inside(g))
+    .map((game) => ({ game, copies: byGame.get(game.id) ?? [], dlc: n.dlc.get(game.id) ?? [], included: (collections && n.included.get(game.id)) || [] }));
 }
 
 export function filterEntries(entries: LibraryEntry[], f: LibraryFilters): LibraryEntry[] {
   const q = normalizeTitle(f.q);
-  return entries.filter(({ game, copies, dlc }) => {
-    // Buscar un DLC («Not A Hero») encuentra su juego.
-    if (q && ![game, ...dlc].some((g) => normalizeTitle(g.title).includes(q))) return false;
+  return entries.filter(({ game, copies, dlc, included }) => {
+    // Buscar un DLC («Not A Hero») encuentra su juego; uno de una colección («Re:Chain»), su colección.
+    if (q && ![game, ...dlc, ...included].some((g) => normalizeTitle(g.title).includes(q))) return false;
     if (f.statuses.length && !f.statuses.includes(game.status)) return false;
     if (f.favorites && !game.favorite) return false;
     if (f.platforms.length && !copies.some((c) => f.platforms.includes(c.platform))) return false;

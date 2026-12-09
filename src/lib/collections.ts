@@ -17,6 +17,11 @@ export interface Nesting {
   included: Map<string, Game[]>;
 }
 
+/** La marca de una colección: «+4 juegos», «+1 juego». */
+export function includedMark(n: number): string {
+  return `+${n} ${n === 1 ? "juego" : "juegos"}`;
+}
+
 export function nesting(games: Game[], copies: Copy[]): Nesting {
   const byTitle = new Map<string, Game>();
   for (const g of games) {

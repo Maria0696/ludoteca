@@ -108,7 +108,8 @@ export function HomeView() {
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [noticeClosed, closeNotice] = useLocalNoticeClosed();
   const reminding = useBackupReminderDue(library);
-  const entries = useMemo(() => buildEntries(library), [library]);
+  // Los juegos de una colección se juegan uno a uno: aquí siguen siendo juegos (el DLC, no).
+  const entries = useMemo(() => buildEntries(library, { collections: false }), [library]);
   const stats = useMemo(() => computeStats(library), [library]);
 
   // Las partidas guardadas: lo que tienes en marcha, lo último jugado primero.

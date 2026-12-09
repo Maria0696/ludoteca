@@ -2,7 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 import type { CatalogGame, GameCollection } from "../../src/lib/catalog";
 import { nesting } from "../../src/lib/collections";
 import { type Game, type SagaExtra, createCopy, createGame } from "../../src/lib/model";
-import { openApp, seedDemo } from "./helpers";
+import { openApp, seedDemo, seedLibrary } from "./helpers";
 
 /* «Lo tengo en una colección»: los juegos de un recopilatorio que tienes pasan a ser tuyos en la saga. */
 
@@ -71,6 +71,52 @@ test.describe("colecciones en la Biblioteca", () => {
     expect(n.parent.get(remix.id)?.id).toBe(lote.id);
     expect(n.parent.has(finalMix.id)).toBe(false);
     expect(n.included.has(remix.id)).toBe(false);
+  });
+
+  // Una biblioteca para verlo en pantalla: Re Mind sin versionOf, para que vaya al DLC de su pack.
+  const today = new Date().toISOString();
+  const libRemix = { ...remix, genres: ["Rol", "Acción"] };
+  const libKh2 = { ...kh2, status: "completado" as const };
+  const libKh3 = { ...kh3, status: "jugando" as const, lastPlayedAt: today };
+  const libReMind = { ...reMind, versionOf: null };
+  const LIB = [libRemix, finalMix, chain, libKh2, kh3Bundle, libKh3, libReMind, wars, lonely];
+  const LIB_COPIES = [
+    own(remix.id),
+    own(remix.id, "PC"),
+    pack(finalMix.id, IN_REMIX),
+    pack(chain.id, IN_REMIX),
+    pack(kh2.id, IN_REMIX),
+    pack(kh3Bundle.id, "Kingdom Hearts"),
+    pack(kh3.id, kh3Bundle.title),
+    pack(reMind.id, kh3Bundle.title),
+    pack(wars.id, "Star Wars Collection"),
+    own(lonely.id),
+  ];
+
+  test("la colección lleva sus juegos dentro: «+N juegos», no cuentan, y buscar uno encuentra su colección", async ({ page }) => {
+    await seedLibrary(page, { games: LIB, copies: LIB_COPIES });
+    await page.goto("/biblioteca?agrupar=ninguno");
+    // Remix (2 copias), KH III + Re Mind, Star Wars y Hades.
+    await expect(page.getByText("4 títulos · 5 copias")).toBeVisible();
+    const grid = page.getByRole("list", { name: "Juegos" });
+    await expect(grid.getByRole("link", { name: /Re:Chain/ })).toHaveCount(0);
+    await expect(grid.getByRole("link", { name: /^Kingdom Hearts III(?! \+)/ })).toHaveCount(0);
+    await expect(grid.getByRole("link", { name: /^Kingdom Hearts HD 1\.5/ })).toContainText("+3 juegos");
+    const bundle = grid.getByRole("link", { name: /^Kingdom Hearts III \+ Re Mind/ });
+    await expect(bundle).toContainText("+1 juego");
+    await expect(bundle).toContainText("+1 DLC");
+    await expect(grid.getByRole("link", { name: /^Star Wars/ })).not.toContainText("juego");
+
+    await page.getByRole("searchbox", { name: /Buscar/ }).first().fill("re:chain");
+    await expect(grid.getByRole("link")).toHaveCount(1);
+    await expect(grid.getByRole("link", { name: /^Kingdom Hearts HD 1\.5/ })).toBeVisible();
+
+    await page.goto("/biblioteca?vista=lista&agrupar=ninguno");
+    await expect(page.getByRole("row", { name: /Kingdom Hearts HD 1\.5/ })).toContainText("Rol, Acción · +3 juegos");
+
+    // Inicio los sigue viendo como juegos.
+    await page.goto("/");
+    await expect(page.getByLabel("Partidas guardadas").getByText("Kingdom Hearts III", { exact: true })).toBeVisible();
   });
 });
 
@@ -253,8 +299,11 @@ test("si IGDB no sabe en qué colección viene, se elige a mano con qué juego t
   await expect(page.getByText("«Kingdom Hearts II Final Mix» añadido a tu biblioteca")).toBeVisible();
   await expect(versionsOf(page, "Kingdom Hearts II")).toContainText("Pendiente");
 
+  // En la biblioteca va dentro del juego que elegiste: su tarjeta lo cuenta.
   await openApp(page, "/biblioteca?agrupar=ninguno");
-  await page.getByRole("link", { name: /^Kingdom Hearts II Final Mix/ }).first().click();
+  await expect(page.getByRole("link", { name: /^Kingdom Hearts II Final Mix/ })).toHaveCount(0);
+  await page.getByRole("link", { name: /^Kingdom Hearts 3D: Dream Drop Distance/ }).filter({ hasText: "+1 juego" }).click();
+  await page.getByRole("list", { name: "Incluye" }).getByRole("link", { name: "Kingdom Hearts II Final Mix" }).click();
   // Con su ficha de IGDB, y su copia en un pack con el juego que elegiste.
   await expect(page.getByText("Sora vuelve.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Inventario" })).toContainText("Kingdom Hearts 3D: Dream Drop Distance");

@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { createDemoLibrary } from "../../src/lib/demo";
+import type { Copy, Game } from "../../src/lib/model";
 import { FORMAT } from "../../src/lib/repo/local";
 
 /**
@@ -143,4 +144,25 @@ export function contrastRatio(fg: string, bg: string): number {
   };
   const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Deja en el navegador una biblioteca hecha a mano (sin deseos, extras ni resúmenes del año). */
+export async function seedLibrary(page: Page, data: { games: Game[]; copies: Copy[] }) {
+  await page.goto("/offline.html");
+  await page.evaluate(() => localStorage.setItem("ludoteca:titulo-visto", new Intl.DateTimeFormat("sv-SE").format(new Date())));
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open("ludoteca", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("library");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("library", "readwrite");
+          tx.objectStore("library").put(value, "data");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { ...data, wishlist: [], extras: [], wraps: [], format: 2 },
+  );
 }

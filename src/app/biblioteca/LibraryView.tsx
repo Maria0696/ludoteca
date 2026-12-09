@@ -21,6 +21,7 @@ import {
   sortEntries,
   storeOf,
 } from "@/lib/filters";
+import { includedMark } from "@/lib/collections";
 import { copiesSummary, formatNumber, relativeDay } from "@/lib/format";
 import { type Copy, type Format, type GameStatus, GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
 import { formatHours } from "@/lib/recommend";
@@ -458,7 +459,7 @@ export function LibraryView() {
                   </span>
                 </div>
                 {tableGroups.map((g) => {
-                  const rows = g.entries.map(({ game, copies, dlc }) => (
+                  const rows = g.entries.map(({ game, copies, dlc, included }) => (
                     <div key={`${g.key}-${game.id}`} className={styles.row} role="row" style={led(ARCADE_STATUS[game.status].color)} data-picked={picked.has(game.id) || undefined}>
                       <span role="cell">
                         <label className={styles.pick}>
@@ -475,7 +476,11 @@ export function LibraryView() {
                       </span>
                       <span role="cell" className={styles.rowTitle}>
                         <Link href={`/juego/${game.id}`}>{game.title}</Link>
-                        <small>{[game.genres.slice(0, 2).join(", "), dlc.length ? `+${dlc.length} DLC` : ""].filter(Boolean).join(" · ") || " "}</small>
+                        <small>
+                          {[game.genres.slice(0, 2).join(", "), included.length ? includedMark(included.length) : "", dlc.length ? `+${dlc.length} DLC` : ""]
+                            .filter(Boolean)
+                            .join(" · ") || " "}
+                        </small>
                       </span>
                       <span role="cell" className={styles.hideNarrow}>
                         {copiesSummary(copies)}

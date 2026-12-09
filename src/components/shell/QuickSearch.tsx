@@ -25,7 +25,8 @@ export function QuickSearch({ className }: { className?: string }) {
     const n = normalizeTitle(q);
     if (!n) return [];
     return entries
-      .filter((e) => normalizeTitle(e.game.title).includes(n))
+      // Uno de una colección o un DLC encuentra el juego dentro del que va, como en la Biblioteca.
+      .filter((e) => [e.game, ...e.dlc, ...e.included].some((g) => normalizeTitle(g.title).includes(n)))
       .sort((a, b) => Number(!normalizeTitle(a.game.title).startsWith(n)) - Number(!normalizeTitle(b.game.title).startsWith(n)))
       .slice(0, 6);
   }, [entries, q]);
