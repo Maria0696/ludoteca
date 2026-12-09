@@ -147,6 +147,14 @@
   text-transform: uppercase;
   clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
 }
+/* El número de ofertas y «Y N más» entre las tarjetas son solo del móvil. */
+.offerFlag .offerFlagCount,
+.offerMore {
+  display: none;
+}
+.offerRail {
+  min-width: 0;
+}
 .offerCards {
   display: flex;
   flex-wrap: wrap;
@@ -258,26 +266,124 @@
     transition: none;
   }
 }
-/* En el móvil, de arriba abajo: la franja, las tarjetas y «Ver deseos». */
+/*
+ * En el móvil, una tira que no se come la pantalla: arriba «¡N ofertas!» y «Ver deseos», y debajo las tarjetas en una
+ * fila que se desliza de lado (carátula, título y precio), con «Y N más» al final.
+ */
 @media (max-width: 899px) {
   .offerBanner {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 0 16px 14px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "flag foot" "rail rail";
+    gap: 8px 12px;
+    margin: 0 0 6px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
   }
   .offerFlag {
-    margin: 0 0 0 -16px;
+    grid-area: flag;
+    justify-self: start;
+    margin: 0 0 0 var(--gutter);
   }
   .offerFlag span {
-    height: 40px;
-    font-size: 24px;
+    height: 36px;
+    padding: 0 22px 0 14px;
+    font-size: 22px;
   }
-  .offerCard {
-    flex-basis: 100%;
-    max-width: none;
+  .offerFlag .offerFlagWide {
+    display: none;
+  }
+  .offerFlag .offerFlagCount {
+    display: flex;
   }
   .offerFoot {
-    grid-auto-flow: column;
-    justify-content: space-between;
-    align-items: center;
+    grid-area: foot;
+    padding-right: var(--gutter);
+  }
+  .offerFoot p {
+    display: none;
+  }
+  .offerGo {
+    padding: 0;
+    background: none;
+    color: #fff;
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-decoration: underline;
+    text-transform: none;
+    text-underline-offset: 4px;
+    transform: none;
+  }
+  .offerGo::after {
+    content: "\00a0›" / "";
+  }
+  .offerGo:active {
+    transform: scale(0.96);
+  }
+  .offerRail {
+    grid-area: rail;
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+    padding: 0 var(--gutter) 4px;
+  }
+  .offerRail::-webkit-scrollbar {
+    display: none;
+  }
+  .offerCards {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+  .offerCard,
+  .offerMore {
+    flex: none;
+    scroll-snap-align: start;
+    background: #0a0910b3;
+    box-shadow: inset 0 0 0 2px #ffdd3355;
+  }
+  .offerCard {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 10px;
+    width: 260px;
+    max-width: none;
+    padding: 8px 10px 8px 8px;
+  }
+  .offerCover {
+    width: 40px;
+  }
+  .offerTitle {
+    overflow: hidden;
+    font-size: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .offerPrice strong {
+    font-size: 22px;
+  }
+  /* En la tira, lo justo: el precio de antes, la tienda y hasta cuándo, en Deseos. */
+  .offerPrice s,
+  .offerPrice :global(.sr-only),
+  .offerMeta {
+    display: none;
+  }
+  .offerMore {
+    display: grid;
+    place-items: center;
+    width: 120px;
+    padding: 8px;
+    color: #fff;
+    font-family: var(--heavy);
+    font-size: 20px;
+    letter-spacing: 0.03em;
+    text-align: center;
+    text-decoration: none;
+    text-transform: uppercase;
   }
 }

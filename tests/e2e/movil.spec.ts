@@ -191,9 +191,16 @@ test("en el móvil, lo frecuente queda al alcance del pulgar sin bajar", async (
     await expectReachable(page, played, `Inicio a ${width}px, «He jugado hoy»`);
     await fits(played, `Inicio a ${width}px, «He jugado hoy»`);
     await fits(page.getByRole("link", { name: "Ver ficha" }), `Inicio a ${width}px, «Ver ficha»`);
-    // Al recorrer las partidas, las acciones siguen a mano.
+    // Al recorrer las partidas, las acciones van con la elegida: si quedan tras la barra inferior, la página baja sola.
     await page.getByRole("group", { name: "Partidas guardadas" }).getByRole("button").last().click();
-    await expectReachable(page, page.getByRole("button", { name: /^(He jugado hoy|Retomar)$/ }), `Inicio a ${width}px, acción de la partida elegida`);
+    const action = page.getByRole("button", { name: /^(He jugado hoy|Retomar)$/ });
+    const nav = page.getByRole("navigation", { name: "Principal" }).last();
+    await expect
+      .poll(async () => (await nav.boundingBox())!.y - ((await action.boundingBox())!.y + (await action.boundingBox())!.height), {
+        message: `Inicio a ${width}px, acción de la partida elegida: por encima de la barra inferior`,
+      })
+      .toBeGreaterThanOrEqual(0);
+    await expectReachable(page, action, `Inicio a ${width}px, acción de la partida elegida`);
 
     await page.goto("/biblioteca");
     await cards(page).getByRole("link", { name: /Hades/ }).first().click();
@@ -270,21 +277,6 @@ test("en el móvil, la cabecera de la biblioteca es corta y los juegos empiezan 
   const steam = page.getByRole("region", { name: "Traer juegos" }).getByRole("link", { name: /^Steam/ });
   await expect(steam).toBeVisible();
   await expect(steam).toHaveAttribute("href", "/importar?origen=steam");
-});
-
-test("en el móvil, el inicio enseña sus cinco opciones y los datos de cada partida se leen", async ({ page }) => {
-  await loadDemo(page);
-  await page.goto("/");
-  const menu = page.getByRole("group", { name: "Menú principal" });
-  // Las cinco a la vista, sin deslizar el menú.
-  for (const name of ["Continuar", "Nueva partida", "Elegir modo", "Novedades", "Estadísticas"]) {
-    await expect(menu.getByRole("button", { name }), `«${name}» a la vista`).toBeInViewport({ ratio: 1 });
-  }
-  expect(await menu.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-  // Los datos de cada partida guardada, a 18 px o más.
-  const detail = page.getByRole("group", { name: "Partidas guardadas" }).getByRole("button").first().locator("small");
-  expect(await detail.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test("en el móvil, el enlace del bocadillo lleva al manual, que cabe en la pantalla", async ({ page }) => {

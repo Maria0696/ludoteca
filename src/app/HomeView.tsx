@@ -69,29 +69,38 @@ function OffersNotice({ library }: { library: Library }) {
   return (
     <section className={styles.offerBanner} aria-label="Ofertas en tu lista de deseos">
       <p className={styles.offerFlag}>
-        <span>{alerts.length === 1 ? "¡Oferta!" : "¡Ofertas!"}</span>
+        <span className={alerts.length > 1 ? styles.offerFlagWide : undefined}>{alerts.length === 1 ? "¡Oferta!" : "¡Ofertas!"}</span>
+        {/* En el móvil, con el número: las tarjetas se deslizan y no se ven todas. */}
+        {alerts.length > 1 && <span className={styles.offerFlagCount}>¡{alerts.length} ofertas!</span>}
       </p>
-      <ul className={styles.offerCards}>
-        {shown.map(({ wish, offer }) => (
-          <li key={wish.id} className={styles.offerCard}>
-            <Cover src={wish.coverUrl} title={wish.title} sizes="56px" className={styles.offerCover} />
-            <div className={styles.offerBody}>
-              <h3 className={styles.offerTitle}>{wish.title}</h3>
-              <p className={styles.offerPrice}>
-                <strong className="num">{formatMoney(offer.amount)}</strong>
-                <span className="sr-only">, antes</span>
-                <s className="num">{formatMoney(offer.regular)}</s>
-                <span className={styles.offerPct}>−{offer.percent} %</span>
-              </p>
-              <p className={styles.offerMeta}>
-                {[offer.store, offer.until ? untilLabel(offer.until, now) : null, wish.targetPrice != null ? `objetivo ${formatMoney(wish.targetPrice)}` : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <div className={styles.offerRail}>
+        <ul className={styles.offerCards}>
+          {shown.map(({ wish, offer }) => (
+            <li key={wish.id} className={styles.offerCard}>
+              <Cover src={wish.coverUrl} title={wish.title} sizes="56px" className={styles.offerCover} />
+              <div className={styles.offerBody}>
+                <h3 className={styles.offerTitle}>{wish.title}</h3>
+                <p className={styles.offerPrice}>
+                  <strong className="num">{formatMoney(offer.amount)}</strong>
+                  <span className="sr-only">, antes</span>
+                  <s className="num">{formatMoney(offer.regular)}</s>
+                  <span className={styles.offerPct}>−{offer.percent} %</span>
+                </p>
+                <p className={styles.offerMeta}>
+                  {[offer.store, offer.until ? untilLabel(offer.until, now) : null, wish.targetPrice != null ? `objetivo ${formatMoney(wish.targetPrice)}` : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {alerts.length > shown.length && (
+          <Link href="/deseos" className={styles.offerMore}>
+            Y {alerts.length - shown.length} más
+          </Link>
+        )}
+      </div>
       <div className={styles.offerFoot}>
         {alerts.length > shown.length && <p>Y {alerts.length - shown.length} más</p>}
         <Link href="/deseos" className={styles.offerGo}>
