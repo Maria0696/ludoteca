@@ -1,4 +1,4 @@
-import { type Format, type GameStatus, type Library, GAME_STATUSES, PLATFORM_FAMILIES } from "./model";
+import { type Format, type Game, type GameStatus, type Library, GAME_STATUSES, PLATFORM_FAMILIES } from "./model";
 import { finishDates } from "./runs";
 
 /*
@@ -21,12 +21,12 @@ export interface CollectionStats {
   finishedByMonth: number[];
   /** El último juego con fecha de fin, sea del año que sea. */
   lastFinished: { id: string; title: string; finishedAt: string } | null;
-  /** Los pendientes con mejor nota de Metacritic. */
-  gems: { id: string; title: string; metacritic: number; platform: string | null }[];
+  /** Los pendientes con mejor nota de la crítica (ver `criticScore`); `fromIgdb`, si es la de IGDB. */
+  gems: { id: string; title: string; score: number; fromIgdb: boolean; platform: string | null }[];
   /** Géneros con más títulos. */
   genres: { genre: string; titles: number }[];
-  /** Títulos por tramo de nota de Metacritic: menos de 50, de 50 a 59… y 90 o más. */
-  metacritic: { buckets: { label: string; titles: number }[]; average: number | null; withData: number };
+  /** Títulos por tramo de nota de la crítica (ver `criticScore`): menos de 50, de 50 a 59… y 90 o más; `fromIgdb`, cuántos con la de IGDB. */
+  metacritic: { buckets: { label: string; titles: number }[]; average: number | null; withData: number; fromIgdb: number };
   /** Títulos por década de salida, de la más antigua a la más nueva. */
   decades: { decade: number; titles: number }[];
   oldest: { title: string; year: number } | null;
@@ -49,6 +49,13 @@ export interface CollectionStats {
   spend: { total: number; withData: number; missing: number; regalo: number; gratis: number; pack: number; desconocido: number };
   wishlist: number;
   lentOut: number;
+}
+
+/** La nota de la crítica de un juego: la de Metacritic si la apuntaste; si no, la media de la crítica que trae IGDB. */
+export function criticScore(g: Pick<Game, "metacritic" | "criticRating">): { score: number; fromIgdb: boolean } | null {
+  if (g.metacritic != null) return { score: g.metacritic, fromIgdb: false };
+  if (g.criticRating != null) return { score: g.criticRating, fromIgdb: true };
+  return null;
 }
 
 export function computeStats(library: Library, today = new Date()): CollectionStats {
@@ -79,6 +86,7 @@ export function computeStats(library: Library, today = new Date()): CollectionSt
   const buckets = ["<50", "50", "60", "70", "80", "90+"].map((label) => ({ label, titles: 0 }));
   let mcSum = 0;
   let mcWith = 0;
+  let mcFromIgdb = 0;
   const decadeMap = new Map<number, number>();
   let oldest: { title: string; date: string } | null = null;
   let pendingQuick = 0;
@@ -95,10 +103,12 @@ export function computeStats(library: Library, today = new Date()): CollectionSt
       if (!lastFinished || end > lastFinished.finishedAt) lastFinished = { id: g.id, title: g.title, finishedAt: end };
     }
     for (const genre of g.genres) genreMap.set(genre, (genreMap.get(genre) ?? 0) + 1);
-    if (g.metacritic != null) {
-      buckets[g.metacritic < 50 ? 0 : Math.min(5, Math.floor(g.metacritic / 10) - 4)].titles++;
-      mcSum += g.metacritic;
+    const critic = criticScore(g);
+    if (critic) {
+      buckets[critic.score < 50 ? 0 : Math.min(5, Math.floor(critic.score / 10) - 4)].titles++;
+      mcSum += critic.score;
       mcWith++;
+      if (critic.fromIgdb) mcFromIgdb++;
     }
     if (g.releaseDate) {
       const decade = Math.floor(Number(g.releaseDate.slice(0, 4)) / 10) * 10;
@@ -152,8 +162,11 @@ export function computeStats(library: Library, today = new Date()): CollectionSt
   const firstPlatform = new Map<string, string>();
   for (const c of library.copies) if (!firstPlatform.has(c.gameId)) firstPlatform.set(c.gameId, c.platform);
   const gems = library.games
-    .flatMap((g) => (g.status === "pendiente" && !g.endless && g.metacritic != null ? [{ id: g.id, title: g.title, metacritic: g.metacritic, platform: firstPlatform.get(g.id) ?? null }] : []))
-    .sort((a, b) => b.metacritic - a.metacritic || a.title.localeCompare(b.title, "es"))
+    .flatMap((g) => {
+      const critic = g.status === "pendiente" && !g.endless ? criticScore(g) : null;
+      return critic ? [{ id: g.id, title: g.title, ...critic, platform: firstPlatform.get(g.id) ?? null }] : [];
+    })
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, "es"))
     .slice(0, 6);
 
   spend.total = Math.round(spend.total * 100) / 100;
@@ -171,7 +184,7 @@ export function computeStats(library: Library, today = new Date()): CollectionSt
     genres: byCount([...genreMap.entries()])
       .slice(0, 8)
       .map(([genre, titles]) => ({ genre, titles })),
-    metacritic: { buckets, average: mcWith ? Math.round((mcSum / mcWith) * 10) / 10 : null, withData: mcWith },
+    metacritic: { buckets, average: mcWith ? Math.round((mcSum / mcWith) * 10) / 10 : null, withData: mcWith, fromIgdb: mcFromIgdb },
     decades: [...decadeMap.entries()].sort((a, b) => a[0] - b[0]).map(([decade, titles]) => ({ decade, titles })),
     oldest: oldest ? { title: oldest.title, year: Number(oldest.date.slice(0, 4)) } : null,
     endless,
