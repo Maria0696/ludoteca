@@ -36,6 +36,7 @@ export function ContentsPicker({
   host,
   copy,
   toasterId,
+  inSheet = false,
   onDone,
 }: {
   source: ContentSource;
@@ -45,6 +46,8 @@ export function ContentsPicker({
   copy: { platform: string; format: Format };
   /** Dónde sale el aviso con «Deshacer», si el diálogo que la contiene sigue abierto (ver `AppToaster`). */
   toasterId?: string;
+  /** Dentro de un diálogo normal (Deseos), no en el cofre: sin su panel y con sus colores. */
+  inSheet?: boolean;
   /** Tras «Añadir N» o «No tengo ninguno». */
   onDone: () => void;
 }) {
@@ -106,7 +109,7 @@ export function ContentsPicker({
   const packs = rows.filter((r) => r.group === "packs").length;
 
   return (
-    <section className={`${styles.form} ${styles.picker}`} aria-labelledby={headId}>
+    <section className={`${styles.form} ${styles.picker}${inSheet ? ` ${styles.pickerSheet}` : ""}`} aria-labelledby={headId}>
       <div className={styles.head}>
         <h2 id={headId}>¿Tienes también algo de esto?</h2>
       </div>

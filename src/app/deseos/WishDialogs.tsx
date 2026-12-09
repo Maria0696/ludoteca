@@ -2,9 +2,10 @@
 
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TitleWithCatalog } from "@/components/game/CatalogSearch";
+import { ContentsPicker, type FoundContents, fetchContents } from "@/components/game/ContentsPicker";
 import { PlatformField } from "@/components/game/PlatformField";
 import { Cover } from "@/components/ui/Cover";
 import { Dialog } from "@/components/ui/Dialog";
@@ -13,7 +14,7 @@ import { findSameTitle } from "@/lib/filters";
 import { refreshLaunch } from "@/lib/launch-sync";
 import { DateInput } from "@/components/ui/DateInput";
 import { formatDate, formatMoney, isoToDmy, parseDecimal, parseDmy } from "@/lib/format";
-import { type Format, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, normalizeTitle, todayIso } from "@/lib/model";
+import { type Format, type Game, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, newId, normalizeTitle, todayIso } from "@/lib/model";
 import { EA, EPIC, ESHOP, STEAM, UBISOFT, storePrices } from "@/lib/price-watch";
 import { PLATFORM_STORES, PRICE_STORES, sameStore, storeFormat } from "@/lib/store-links";
 import { useLibrary } from "@/lib/store";
@@ -444,6 +445,11 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
   const existing = findSameTitle(library, wish.title);
   const [asCopy, setAsCopy] = useState(Boolean(existing));
   const [submitted, setSubmitted] = useState(false);
+  // Segundo paso: si el juego es nuevo y de IGDB, lo que trae, para marcar, en el mismo diálogo.
+  const [asking, setAsking] = useState(false);
+  const [contents, setContents] = useState<{ found: FoundContents; host: Game; copy: { platform: string; format: Format } } | null>(null);
+  const ask = useRef<AbortController | null>(null);
+  useEffect(() => () => ask.current?.abort(), []);
   const priceValue = parseDecimal(price);
   const parsedDate = parseDmy(date);
   const dateError = parsedDate.ok ? null : parsedDate.error;
@@ -457,117 +463,142 @@ export function ConvertDialog({ wish, onClose }: { wish: WishItem; onClose: () =
       title={`Pasar «${wish.title}» a la biblioteca`}
       initialFocus="#conv-platform"
       footer={
-        <>
-          <button type="button" className="btn" onClick={onClose}>
-            Cancelar
-          </button>
-          <button type="submit" form="convert-form" className="btn btn-ink">
-            Pasar a la biblioteca
-          </button>
-        </>
+        contents ? undefined : (
+          <>
+            <button type="button" className="btn" onClick={onClose}>
+              Cancelar
+            </button>
+            <button type="submit" form="convert-form" className="btn btn-ink" disabled={asking}>
+              {asking ? "Pasando…" : "Pasar a la biblioteca"}
+            </button>
+          </>
+        )
       }
     >
-      <form
-        id="convert-form"
-        noValidate
-        className={styles.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          setSubmitted(true);
-          if (platformError || priceError || !parsedDate.ok) return;
-          const game = actions.convertWish(
-            wish.id,
-            { platform: platform.trim(), format, pricePaid: priceValue, store: store.trim() || null, acquiredAt: parsedDate.iso },
-            asCopy ? existing?.id : undefined,
-          );
-          toast(`«${game.title}» ya está en tu biblioteca`, {
-            description: "Notas, géneros, carátula y precio se han conservado.",
-            action: { label: "Ver ficha", onClick: () => router.push(`/juego/${game.id}`) },
-          });
-          onClose();
-        }}
-      >
-        <div className={styles.convertHead}>
-          <Cover src={wish.coverUrl} title={wish.title} className={styles.convertCover} />
-          <p className="muted">
-            Se conservan la carátula, los géneros y las notas
-            {wish.targetPrice != null ? ", y el precio objetivo se guarda en las notas" : ""}. El deseo sale de la lista.
-          </p>
-        </div>
-        {existing && (
-          <div className="field">
-            <span className="label" id="conv-existing">
-              Ya tienes «{existing.title}»
-            </span>
-            <div className="segmented" role="radiogroup" aria-labelledby="conv-existing">
-              <button type="button" role="radio" aria-checked={asCopy} onClick={() => setAsCopy(true)}>
-                Añadir como otra copia
-              </button>
-              <button type="button" role="radio" aria-checked={!asCopy} onClick={() => setAsCopy(false)}>
-                Crear un juego aparte
-              </button>
-            </div>
+      {contents ? (
+        <ContentsPicker
+          source={contents.found.source}
+          baseIgdbId={contents.found.baseIgdbId}
+          items={contents.found.items}
+          host={contents.host}
+          copy={contents.copy}
+          inSheet
+          onDone={onClose}
+        />
+      ) : (
+        <form
+          id="convert-form"
+          noValidate
+          className={styles.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (asking) return;
+            setSubmitted(true);
+            if (platformError || priceError || !parsedDate.ok) return;
+            const copy = { platform: platform.trim(), format };
+            const game = actions.convertWish(
+              wish.id,
+              { ...copy, pricePaid: priceValue, store: store.trim() || null, acquiredAt: parsedDate.iso },
+              asCopy ? existing?.id : undefined,
+            );
+            toast(`«${game.title}» ya está en tu biblioteca`, {
+              description: "Notas, géneros, carátula y precio se han conservado.",
+              action: { label: "Ver ficha", onClick: () => router.push(`/juego/${game.id}`) },
+            });
+            const isNew = !asCopy || !existing;
+            if (!isNew || wish.igdbId == null) return onClose();
+            setAsking(true);
+            const controller = new AbortController();
+            ask.current = controller;
+            void fetchContents(wish.igdbId, controller.signal).then((found) => {
+              if (controller.signal.aborted) return;
+              if (found) setContents({ found, host: game, copy });
+              else onClose();
+            });
+          }}
+        >
+          <div className={styles.convertHead}>
+            <Cover src={wish.coverUrl} title={wish.title} className={styles.convertCover} />
+            <p className="muted">
+              Se conservan la carátula, los géneros y las notas
+              {wish.targetPrice != null ? ", y el precio objetivo se guarda en las notas" : ""}. El deseo sale de la lista.
+            </p>
           </div>
-        )}
-        <div className={styles.cols}>
-          <div className="field">
-            <label htmlFor="conv-platform">Plataforma</label>
-            <PlatformField id="conv-platform" value={platform} onChange={setPlatform} invalid={submitted && !!platformError} />
-            {submitted && platformError && <p className="error">{platformError}</p>}
-          </div>
-          <div className="field">
-            <span className="label" id="conv-format">
-              Formato
-            </span>
-            <div className="segmented" role="radiogroup" aria-labelledby="conv-format">
-              {(["fisico", "digital"] as const).map((f) => (
-                <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => setFormat(f)}>
-                  {f === "fisico" ? "Físico" : "Digital"}
+          {existing && (
+            <div className="field">
+              <span className="label" id="conv-existing">
+                Ya tienes «{existing.title}»
+              </span>
+              <div className="segmented" role="radiogroup" aria-labelledby="conv-existing">
+                <button type="button" role="radio" aria-checked={asCopy} onClick={() => setAsCopy(true)}>
+                  Añadir como otra copia
                 </button>
-              ))}
+                <button type="button" role="radio" aria-checked={!asCopy} onClick={() => setAsCopy(false)}>
+                  Crear un juego aparte
+                </button>
+              </div>
+            </div>
+          )}
+          <div className={styles.cols}>
+            <div className="field">
+              <label htmlFor="conv-platform">Plataforma</label>
+              <PlatformField id="conv-platform" value={platform} onChange={setPlatform} invalid={submitted && !!platformError} />
+              {submitted && platformError && <p className="error">{platformError}</p>}
+            </div>
+            <div className="field">
+              <span className="label" id="conv-format">
+                Formato
+              </span>
+              <div className="segmented" role="radiogroup" aria-labelledby="conv-format">
+                {(["fisico", "digital"] as const).map((f) => (
+                  <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => setFormat(f)}>
+                    {f === "fisico" ? "Físico" : "Digital"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="conv-price">Precio pagado (€)</label>
+              <input
+                id="conv-price"
+                className="input num"
+                inputMode="decimal"
+                value={price}
+                aria-invalid={submitted && priceError ? true : undefined}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+              {submitted && priceError && <p className="error">{priceError}</p>}
+            </div>
+            <div className="field">
+              <label htmlFor="conv-store">Tienda</label>
+              <input
+                id="conv-store"
+                className="input"
+                value={store}
+                aria-describedby={stores.length > 1 ? "conv-store-hint" : undefined}
+                onChange={(e) => setStore(e.target.value)}
+              />
+              {stores.length > 1 && (
+                <p className="hint" id="conv-store-hint">
+                  La más barata de tu lista. Cámbiala si lo compraste en otra.
+                </p>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="conv-date">Fecha de compra</label>
+              <DateInput
+                id="conv-date"
+                className="input"
+                value={date}
+                aria-invalid={submitted && dateError ? true : undefined}
+                pickClassName="btn btn-icon"
+                onChange={setDate}
+              />
+              {submitted && dateError && <p className="error">{dateError}</p>}
             </div>
           </div>
-          <div className="field">
-            <label htmlFor="conv-price">Precio pagado (€)</label>
-            <input
-              id="conv-price"
-              className="input num"
-              inputMode="decimal"
-              value={price}
-              aria-invalid={submitted && priceError ? true : undefined}
-              onChange={(e) => setPrice(e.target.value)}
-            />
-            {submitted && priceError && <p className="error">{priceError}</p>}
-          </div>
-          <div className="field">
-            <label htmlFor="conv-store">Tienda</label>
-            <input
-              id="conv-store"
-              className="input"
-              value={store}
-              aria-describedby={stores.length > 1 ? "conv-store-hint" : undefined}
-              onChange={(e) => setStore(e.target.value)}
-            />
-            {stores.length > 1 && (
-              <p className="hint" id="conv-store-hint">
-                La más barata de tu lista. Cámbiala si lo compraste en otra.
-              </p>
-            )}
-          </div>
-          <div className="field">
-            <label htmlFor="conv-date">Fecha de compra</label>
-            <DateInput
-              id="conv-date"
-              className="input"
-              value={date}
-              aria-invalid={submitted && dateError ? true : undefined}
-              pickClassName="btn btn-icon"
-              onChange={setDate}
-            />
-            {submitted && dateError && <p className="error">{dateError}</p>}
-          </div>
-        </div>
-      </form>
+        </form>
+      )}
     </Dialog>
   );
 }

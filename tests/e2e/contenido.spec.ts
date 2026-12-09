@@ -151,7 +151,11 @@ const infinite = { ...createGame({ title: "BioShock Infinite: The Complete Editi
 const deseo = fullWish({ title: "BioShock 2 Remastered", igdbId: 2, platform: "PS4" });
 
 /** IGDB simulado: la búsqueda y lo que trae cada juego; cuenta cuántas veces se pregunta qué trae. */
-async function withCatalog(page: Page, contents: (id: number) => object | Promise<object> = (id) => ({ json: { ok: true, ...CONTENTS[id] } })) {
+async function withCatalog(
+  page: Page,
+  contents: (id: number) => object | Promise<object> = (id) => ({ json: { ok: true, ...CONTENTS[id] } }),
+  { wishlist = [] }: { wishlist?: WishItem[] } = {},
+) {
   const asked = { count: 0 };
   await page.route("**/api/catalogo?*", (route) => {
     const q = (new URL(route.request().url()).searchParams.get("q") ?? "").toLowerCase();
@@ -161,7 +165,7 @@ async function withCatalog(page: Page, contents: (id: number) => object | Promis
     asked.count++;
     return route.fulfill(await contents(Number(new URL(route.request().url()).searchParams.get("id"))));
   });
-  await seedLibrary(page, { games: [infinite], copies: [createCopy(infinite.id, { platform: "PS4", format: "fisico" })], wishlist: [deseo] });
+  await seedLibrary(page, { games: [infinite], copies: [createCopy(infinite.id, { platform: "PS4", format: "fisico" })], wishlist: [deseo, ...wishlist] });
   await page.goto("/biblioteca?agrupar=ninguno");
   return asked;
 }
@@ -278,4 +282,41 @@ test("otra copia de un juego que ya tienes, o un título escrito a mano, no preg
   await page.waitForTimeout(500);
   expect(asked.count).toBe(0);
   await expect(picker(page)).toHaveCount(0);
+});
+
+/** En Deseos, «Ya lo tengo» del deseo `title` y «Pasar a la biblioteca». */
+async function convertInWishlist(page: Page, title: string) {
+  await page.goto("/deseos");
+  await page.locator("section[aria-label='Deseos'] > ul > li").filter({ hasText: title }).getByRole("button", { name: "Ya lo tengo" }).click();
+  const dialog = page.getByRole("dialog", { name: `Pasar «${title}» a la biblioteca` });
+  await dialog.getByRole("button", { name: "Pasar a la biblioteca" }).click();
+  return dialog;
+}
+
+test("«Ya lo tengo» de un deseo de IGDB pregunta qué más trae", async ({ page }) => {
+  await withCatalog(page, undefined, { wishlist: [fullWish({ title: "Batman: Arkham Knight", igdbId: 501, platform: "PS4" })] });
+  const dialog = await convertInWishlist(page, "Batman: Arkham Knight");
+  await expect(page.getByText("«Batman: Arkham Knight» ya está en tu biblioteca")).toBeVisible();
+  const list = dialog.getByRole("region", { name: "¿Tienes también algo de esto?" });
+  const dlc = list.getByRole("group", { name: "Historias y expansiones" });
+  await expect(dlc).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Pasar a la biblioteca" })).toHaveCount(0);
+  await dlc.getByRole("checkbox").first().check();
+  // Fuera del cofre conserva su botón amarillo.
+  await expect(list.getByRole("button", { name: "Añadir 1" })).toHaveCSS("background-color", "rgb(255, 221, 51)");
+  await list.getByRole("button", { name: "Añadir 1" }).click();
+  await expect(page.getByText("1 DLC añadido a Batman: Arkham Knight")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/biblioteca?agrupar=ninguno");
+  await expect(page.getByRole("list", { name: "Juegos" }).getByRole("link", { name: /^Batman: Arkham Knight/ })).toContainText("+1 DLC");
+});
+
+test("«Ya lo tengo» como otra copia de un juego que ya tienes no pregunta", async ({ page }) => {
+  const asked = await withCatalog(page, undefined, {
+    wishlist: [fullWish({ title: "BioShock Infinite: The Complete Edition", igdbId: 3, platform: "PC" })],
+  });
+  const dialog = await convertInWishlist(page, "BioShock Infinite: The Complete Edition");
+  await expect(page.getByText("«BioShock Infinite: The Complete Edition» ya está en tu biblioteca")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(asked.count).toBe(0);
 });
