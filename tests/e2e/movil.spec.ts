@@ -458,8 +458,11 @@ test("en el móvil, Deseos filtra con una hoja, como la biblioteca, y el primer 
   await sheet.getByRole("button", { name: "Alta" }).click();
   await sheet.getByRole("button", { name: /^Ver \d+ deseos?$/ }).click();
   await expect(sheet).toBeHidden();
-  for (const text of await wishes.getByRole("listitem").allInnerTexts()) expect(text).toContain("prioridad alta");
+  // La lista se rehace al cerrar la hoja: se espera a que queden solo los de prioridad alta.
   await expect(page.getByRole("button", { name: "Filtros · 1" })).toBeVisible();
+  await expect
+    .poll(async () => (await wishes.getByRole("listitem").allInnerTexts()).filter((text) => !text.includes("prioridad alta")))
+    .toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 

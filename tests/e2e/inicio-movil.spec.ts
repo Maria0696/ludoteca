@@ -101,11 +101,13 @@ test("en el móvil, «He jugado hoy» y «Ver ficha» van justo debajo de la par
     await expect(slots.nth(index)).toHaveAttribute("aria-pressed", "true");
     const action = page.getByRole("button", { name: /^(He jugado hoy|Retomar)$/ });
     const sheet = page.getByRole("link", { name: "Ver ficha" });
-    const slot = (await slots.nth(index).boundingBox())!;
-    for (const target of [action, sheet]) {
-      const box = (await target.boundingBox())!;
-      expect(box.y, `partida ${index + 1}: debajo de ella`).toBeGreaterThanOrEqual(slot.y + slot.height);
-      expect(box.y, `partida ${index + 1}: pegado a ella`).toBeLessThanOrEqual(slot.y + slot.height + 24);
+    // Medidos a la vez: mientras la página baja sola, dos medidas por separado no casan.
+    const gaps = await slots
+      .nth(index)
+      .evaluate((el, targets) => targets.map((t) => t!.getBoundingClientRect().top - el.getBoundingClientRect().bottom), [await action.elementHandle(), await sheet.elementHandle()]);
+    for (const gap of gaps) {
+      expect(gap, `partida ${index + 1}: debajo de ella`).toBeGreaterThanOrEqual(0);
+      expect(gap, `partida ${index + 1}: pegado a ella`).toBeLessThanOrEqual(24);
     }
     // Si al elegirla quedaban tras la barra inferior, la página baja sola hasta ellos.
     await expect
