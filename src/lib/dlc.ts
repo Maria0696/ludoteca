@@ -40,13 +40,18 @@ export function dlcBases(games: Game[]): Map<string, Game> {
   return bases;
 }
 
+/** Por fecha de salida y, sin ella, por título: el orden de lo que va dentro de un juego. */
+export function byRelease(a: Game, b: Game): number {
+  const key = (g: Game) => `${g.releaseDate ?? "9999"}|${g.title}`;
+  return key(a).localeCompare(key(b), "es");
+}
+
 /** Los DLC de cada juego, por el id del juego: por fecha de salida y, sin ella, por título. */
 export function dlcByGame(games: Game[]): Map<string, Game[]> {
   const byId = new Map(games.map((g) => [g.id, g]));
   const byGame = new Map<string, Game[]>();
   for (const [id, base] of dlcBases(games)) byGame.set(base.id, [...(byGame.get(base.id) ?? []), byId.get(id)!]);
-  const key = (g: Game) => `${g.releaseDate ?? "9999"}|${g.title}`;
-  for (const list of byGame.values()) list.sort((a, b) => key(a).localeCompare(key(b), "es"));
+  for (const list of byGame.values()) list.sort(byRelease);
   return byGame;
 }
 
