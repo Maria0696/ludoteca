@@ -104,3 +104,14 @@ export type GameCollection = { collection: CatalogGame; games: CatalogGame[] };
 export type CollectionsResponse =
   | { ok: true; collections: GameCollection[] }
   | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };
+
+/** Qué es un juego para saber qué trae: una colección (sus juegos), una edición o un juego (su DLC), o nada que buscar. */
+export type ContentSource = "coleccion" | "edicion" | "juego" | "nada";
+
+/**
+ * Respuesta de /api/catalogo/contenido: lo que trae un juego. `baseIgdbId` es el juego de su DLC (él mismo, o el original
+ * si es una edición); en una colección, null.
+ */
+export type ContentsResponse =
+  | { ok: true; source: ContentSource; baseIgdbId: number | null; items: CatalogGame[] }
+  | { ok: false; reason: "no-autorizado" | "no-configurado" | "error"; message: string };

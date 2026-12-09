@@ -74,6 +74,9 @@ test("sin sesión, la API del catálogo responde 401", async ({ request }) => {
   const ficha = await request.get("/api/catalogo/ficha?id=1");
   expect(ficha.status()).toBe(401);
   expect(await ficha.json()).toMatchObject({ ok: false, reason: "no-autorizado" });
+  const contenido = await request.get("/api/catalogo/contenido?id=1");
+  expect(contenido.status()).toBe(401);
+  expect(await contenido.json()).toMatchObject({ ok: false, reason: "no-autorizado" });
 });
 
 test("sin sesión, las rutas de Steam responden 401", async ({ request }) => {
