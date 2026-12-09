@@ -195,6 +195,25 @@ export function nextInGroups(groups: StopGroup[]): Game | null {
   return null;
 }
 
+/** Una parada vecina en la ficha: un juego tuyo (el primero de sus versiones) o uno de la saga que no tienes. */
+export type Neighbour = { kind: "juego"; game: Game } | { kind: "falta"; extra: SagaExtra };
+
+/** Las paradas de antes y de después del juego en la cronología de su saga (con las versiones juntas). */
+export function storyNeighbours(game: Game, games: Game[], extras: SagaExtra[] = []): { name: string; position: number; total: number; prev: Neighbour | null; next: Neighbour | null } | null {
+  const story = game.sagaHidden ? undefined : buildStories(games, extras).find((s) => s.name === storyOf(game));
+  if (!story) return null;
+  const groups = storyGroups(story, "historia");
+  const at = groups.findIndex((g) => membersOf(g).some((s) => s.kind === "juego" && s.id === game.id));
+  if (at < 0) return null;
+  const pick = (g: StopGroup | undefined): Neighbour | null => {
+    if (!g) return null;
+    const own = ownedIn(g)[0];
+    if (own) return { kind: "juego", game: own };
+    return g.lead.kind === "falta" ? { kind: "falta", extra: g.lead.extra } : null;
+  };
+  return { name: story.name, position: at + 1, total: groups.length, prev: pick(groups[at - 1]), next: pick(groups[at + 1]) };
+}
+
 /** Tus juegos en la cronología de la saga (el de todas sus paradas): para el puesto y «Siguiente». */
 export function orderStory(story: Story, order: StoryOrder): Game[] {
   return storyStops(story, order).flatMap((s) => (s.kind === "juego" ? [s.game] : []));

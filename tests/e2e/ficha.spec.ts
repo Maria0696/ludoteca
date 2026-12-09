@@ -1,7 +1,9 @@
 import { type Page, expect, test } from "@playwright/test";
 import { STAGES, currentStage, keeperLine, progressPercent, reachedStages } from "../../src/app/juego/[id]/progress";
+import { createDemoLibrary } from "../../src/lib/demo";
 import { isoToDmy, parseDmy } from "../../src/lib/format";
 import type { Copy, Game } from "../../src/lib/model";
+import { FORMAT } from "../../src/lib/repo/local";
 import { addGame, cards, contrastRatio, loadDemo, openApp } from "./helpers";
 
 const base = { status: "pendiente", completed100: false, rating: null, hoursPlayed: null, lengthHours: null, startedAt: null, finishedAt: null, pastRuns: [], lastPlayedAt: null } as unknown as Game;
@@ -56,13 +58,13 @@ test("jugar hoy supera niveles y el 100 % da un trofeo que se conserva", async (
   await cards(page).getByRole("link", { name: /Tunic/ }).click();
   await expect(page.getByRole("button", { name: "Tu copia, conseguido" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Primera partida, pendiente" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tus récords" }).getByText("PC", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tus copias" }).getByRole("button", { name: /^PC Digital/ })).toBeVisible();
 
   await page.getByRole("button", { name: /He jugado hoy/ }).click();
   await expect(page.getByText("¡Nivel superado: Primera partida!")).toBeVisible();
   await expect(page.getByRole("button", { name: "Primera partida, conseguido" })).toBeVisible();
 
-  // Pulsar un nivel lleva a su misión y la resalta.
+  // Pulsar un nivel lleva a su línea de «Tu partida» y la resalta.
   await page.getByRole("button", { name: /^Tu nota, / }).click();
   await expect(page.locator('[data-stage="4"][data-selected]')).toBeVisible();
 
@@ -73,7 +75,7 @@ test("jugar hoy supera niveles y el 100 % da un trofeo que se conserva", async (
 
   await page.reload();
   await expect(page.getByRole("img", { name: "Trofeo del 100 %" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tus récords" }).getByText("Al 100 %")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Marcador" }).getByText("Al 100 %")).toBeVisible();
   await expect(page.getByText(/Este trofeo se queda para siempre/)).toBeVisible();
   // Al recargar no se repite la celebración.
   await expect(page.getByText(/Has completado Tunic del todo/)).toHaveCount(0);
@@ -99,8 +101,8 @@ test("marcar el 100 % pasa el juego a Completado; quitarlo no le cambia el estad
   await expect(page.getByRole("img", { name: "Trofeo del 100 %" })).toBeVisible();
   await expect(status.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("button", { name: "Terminado, conseguido" })).toBeVisible();
-  // Terminado implica empezado: «Empieza la aventura» también queda marcada.
-  await expect(page.getByRole("region", { name: "Misiones" }).getByRole("checkbox", { name: "Empieza la aventura" })).toHaveAttribute("aria-checked", "true");
+  // Terminado implica empezado: «Empezado» también queda marcada.
+  await expect(page.getByRole("region", { name: "Tu partida" }).getByRole("checkbox", { name: "Empezado" })).toHaveAttribute("aria-checked", "true");
 
   // Quitar el 100 % no lo devuelve a otro estado: sigue terminado.
   await page.getByRole("button", { name: "Al 100 %", exact: true }).click();
@@ -108,18 +110,18 @@ test("marcar el 100 % pasa el juego a Completado; quitarlo no le cambia el estad
   await expect(status.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
 });
 
-test("anotar la fecha de «Termina la historia» pasa el juego a Completado con esa fecha y marca el inicio", async ({ page }) => {
+test("anotar la fecha de «Terminado» pasa el juego a Completado con esa fecha y marca el inicio", async ({ page }) => {
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Celeste", platform: "PC" });
   await cards(page).getByRole("link", { name: /Celeste/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Celeste" })).toBeVisible({ timeout: 20_000 });
   const status = page.getByRole("radiogroup", { name: "Estado" });
-  const quests = page.getByRole("region", { name: "Misiones" });
+  const quests = page.getByRole("region", { name: "Tu partida" });
   await expect(status.getByRole("radio", { name: "Pendiente" })).toHaveAttribute("aria-checked", "true");
 
   await quests.getByRole("button", { name: "Terminado: añadir" }).click();
-  await quests.getByLabel("Terminado", { exact: true }).fill("3/10/2025");
-  await quests.getByLabel("Terminado", { exact: true }).press("Enter");
+  await quests.getByRole("textbox", { name: "Terminado", exact: true }).fill("3/10/2025");
+  await quests.getByRole("textbox", { name: "Terminado", exact: true }).press("Enter");
   await expect(status.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("«Celeste» pasa a Completado")).toBeVisible();
   // Se queda la fecha anotada, no la de hoy, también tras recargar.
@@ -127,12 +129,12 @@ test("anotar la fecha de «Termina la historia» pasa el juego a Completado con 
   await expect(quests.getByRole("button", { name: "Terminado: 3 oct 2025. Editar" })).toBeVisible();
   await expect(status.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
   // Sin fecha de inicio, empieza el mismo día que termina: no se puede empezar después.
-  const started = quests.getByRole("checkbox", { name: "Empieza la aventura" });
+  const started = quests.getByRole("checkbox", { name: "Empezado" });
   await expect(started).toHaveAttribute("aria-checked", "true");
   await expect(quests.getByRole("button", { name: "Empezado: 3 oct 2025. Editar" })).toBeVisible();
 
   // Desmarcar su casilla borra la fecha de fin; el inicio se queda, así que vuelve a Jugando.
-  const finished = quests.getByRole("checkbox", { name: "Termina la historia" });
+  const finished = quests.getByRole("checkbox", { name: "Terminado" });
   await expect(finished).toHaveAttribute("aria-checked", "true");
   await finished.click();
   await expect(finished).toHaveAttribute("aria-checked", "false");
@@ -148,13 +150,13 @@ test("las casillas de empezar y terminar se marcan y desmarcan; las de datos son
   await cards(page).getByRole("link", { name: /Tunic/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Tunic" })).toBeVisible({ timeout: 20_000 });
   const status = page.getByRole("radiogroup", { name: "Estado" });
-  const quests = page.getByRole("region", { name: "Misiones" });
+  const quests = page.getByRole("region", { name: "Tu partida" });
   // Solo empezar, terminar y el 100 % se pulsan; copia, horas, nota y diario se marcan solos con su dato.
   await expect(quests.getByRole("checkbox")).toHaveCount(3);
-  const started = quests.getByRole("checkbox", { name: "Empieza la aventura" });
-  const finished = quests.getByRole("checkbox", { name: "Termina la historia" });
+  const started = quests.getByRole("checkbox", { name: "Empezado" });
+  const finished = quests.getByRole("checkbox", { name: "Terminado" });
 
-  // Marcar «Empieza la aventura» anota hoy y lo pone en Jugando; desmarcarla la borra y vuelve a Pendiente.
+  // Marcar «Empezado» anota hoy y lo pone en Jugando; desmarcarla la borra y vuelve a Pendiente.
   await started.click();
   await expect(started).toHaveAttribute("aria-checked", "true");
   await expect(quests.getByRole("button", { name: "Empezado: añadir" })).toHaveCount(0);
@@ -166,14 +168,14 @@ test("las casillas de empezar y terminar se marcan y desmarcan; las de datos son
   await expect(status.getByRole("radio", { name: "Pendiente" })).toHaveAttribute("aria-checked", "true");
   // Escribir la fecha de inicio hace lo mismo que marcar la casilla.
   await quests.getByRole("button", { name: "Empezado: añadir" }).click();
-  await quests.getByLabel("Empezado", { exact: true }).fill("1/10/2025");
-  await quests.getByLabel("Empezado", { exact: true }).press("Enter");
+  await quests.getByRole("textbox", { name: "Empezado", exact: true }).fill("1/10/2025");
+  await quests.getByRole("textbox", { name: "Empezado", exact: true }).press("Enter");
   await expect(status.getByRole("radio", { name: "Jugando" })).toHaveAttribute("aria-checked", "true");
 
   await page.getByRole("button", { name: /He jugado hoy/ }).click();
   await expect(status.getByRole("radio", { name: "Jugando" })).toHaveAttribute("aria-checked", "true");
 
-  // Marcar «Termina la historia» anota hoy y lo completa; desmarcarla lo devuelve a Jugando.
+  // Marcar «Terminado» anota hoy y lo completa; desmarcarla lo devuelve a Jugando.
   await finished.click();
   await expect(finished).toHaveAttribute("aria-checked", "true");
   await expect(status.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
@@ -186,7 +188,7 @@ test("las casillas de empezar y terminar se marcan y desmarcan; las de datos son
   await expect(finished).toHaveAttribute("aria-checked", "true");
 
   // La casilla del 100 % hace lo mismo que su botón; al 100 %, desmarcar el final no le quita el completado.
-  await quests.getByRole("checkbox", { name: "Consíguelo al 100 %" }).click();
+  await quests.getByRole("checkbox", { name: "Al 100 %" }).click();
   await page.getByText(/Has completado Tunic del todo/).click();
   await expect(page.getByRole("img", { name: "Trofeo del 100 %" })).toBeVisible();
   await finished.click();
@@ -194,7 +196,7 @@ test("las casillas de empezar y terminar se marcan y desmarcan; las de datos son
   await expect(status.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
 });
 
-test("el nombre y los estados van en una sola línea, y los recuadros igualados", async ({ page }) => {
+test("el nombre y los estados van en una sola línea, y las ventanas alineadas", async ({ page }) => {
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "The Legend of Zelda: Tears of the Kingdom", platform: "Switch", format: "Físico" });
   await cards(page).getByRole("link", { name: /Tears of the Kingdom/ }).click();
@@ -207,14 +209,15 @@ test("el nombre y los estados van en una sola línea, y los recuadros igualados"
   const tops = await page.getByRole("radiogroup", { name: "Estado" }).getByRole("radio").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
 
-  const left = await page.getByRole("region", { name: "Misiones" }).boundingBox();
-  const right = await page.getByRole("region", { name: "Tus récords" }).locator("xpath=..").boundingBox();
-  expect(Math.round(left!.height)).toBe(Math.round(right!.height));
-
-  // El inventario va entre la carátula y las misiones.
-  const inventoryBox = await page.getByRole("region", { name: "Inventario" }).boundingBox();
-  expect(inventoryBox!.y).toBeLessThan(left!.y);
-  expect(Math.round(inventoryBox!.x)).toBe(Math.round(left!.x));
+  // Tu partida y tus copias, a la par; encima, el marcador a todo el ancho.
+  const left = await page.getByRole("region", { name: "Tu partida" }).boundingBox();
+  const right = await page.getByRole("region", { name: "Tus copias" }).boundingBox();
+  expect(Math.round(left!.y)).toBe(Math.round(right!.y));
+  expect(right!.x).toBeGreaterThan(left!.x + left!.width);
+  const score = await page.getByRole("region", { name: "Marcador" }).boundingBox();
+  expect(score!.y + score!.height).toBeLessThan(left!.y);
+  expect(Math.round(score!.x)).toBe(Math.round(left!.x));
+  expect(Math.round(score!.x + score!.width)).toBe(Math.round(right!.x + right!.width));
 
   // Los recuadros de abajo se alinean con los de arriba.
   const techBox = await page.getByRole("region", { name: "Ficha técnica" }).boundingBox();
@@ -232,9 +235,10 @@ test("la nota de Metacritic se apunta a mano, junto a la tuya, y se conserva", a
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Hades", platform: "Switch" });
   await cards(page).getByRole("link", { name: /Hades/ }).click();
-  const records = page.getByRole("region", { name: "Tus récords" });
-  await expect(records.getByRole("listitem").nth(3)).toContainText("Tu nota");
-  await expect(records.getByRole("listitem").nth(4)).toContainText("Metacritic");
+  const records = page.getByRole("region", { name: "Marcador" });
+  await expect(records).toContainText("Metacritic");
+  const names = await records.locator("dt").allTextContents();
+  expect(names.indexOf("Metacritic")).toBe(names.indexOf("Tu nota") + 1);
 
   await records.getByRole("button", { name: "Nota de Metacritic: añadir" }).click();
   await records.getByLabel("Nota de Metacritic").fill("120");
@@ -245,10 +249,10 @@ test("la nota de Metacritic se apunta a mano, junto a la tuya, y se conserva", a
   await expect(records.getByText("Escribe un número entero.")).toBeVisible();
   await records.getByLabel("Nota de Metacritic").fill("93");
   await records.getByLabel("Nota de Metacritic").press("Enter");
-  await expect(records.getByRole("button", { name: /^Nota de Metacritic: 93 \/ 100/ })).toBeVisible();
+  await expect(records.getByRole("button", { name: "Nota de Metacritic: 93. Editar" })).toBeVisible();
 
   await page.reload();
-  await expect(records.getByRole("button", { name: /^Nota de Metacritic: 93 \/ 100/ })).toBeVisible();
+  await expect(records.getByRole("button", { name: "Nota de Metacritic: 93. Editar" })).toBeVisible();
 
   // Se puede borrar dejándola en blanco.
   await records.getByRole("button", { name: /^Nota de Metacritic: 93/ }).click();
@@ -275,8 +279,8 @@ test("la fecha se escribe como día/mes/año, se elige en el calendario y una ma
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Celeste", platform: "PC" });
   await cards(page).getByRole("link", { name: /Celeste/ }).click();
-  const quests = page.getByRole("region", { name: "Misiones" });
-  const finished = quests.getByLabel("Terminado", { exact: true });
+  const quests = page.getByRole("region", { name: "Tu partida" });
+  const finished = quests.getByRole("textbox", { name: "Terminado", exact: true });
   const saved = quests.getByRole("button", { name: "Terminado: 3 oct 2025. Editar" });
 
   // Siempre día/mes/año, sea cual sea el idioma del navegador.
@@ -323,11 +327,11 @@ test("la nota de la crítica llega con las sugerencias y se puede traer después
     );
   });
 
-  const record = page.getByRole("region", { name: "Tus récords" }).getByRole("listitem").filter({ hasText: "Crítica IGDB" });
+  const record = page.getByRole("region", { name: "Marcador" }).locator("dl > div").filter({ hasText: "Crítica IGDB" });
 
   await openApp(page, "/biblioteca");
   await addFromCatalog(page, "Con crítica");
-  await expect(record).toContainText("91 / 100");
+  await expect(record).toContainText("91 /100");
 
   await page.goto("/biblioteca");
   await addFromCatalog(page, "Sin crítica");
@@ -339,10 +343,10 @@ test("la nota de la crítica llega con las sugerencias y se puede traer después
   await expect(search).toHaveText("Reintentar");
   byId = catalog([{ ...game, igdbId: 2, title: "Sin crítica", criticRating: 84 }]);
   await search.click();
-  await expect(record).toContainText("84 / 100");
+  await expect(record).toContainText("84 /100");
 
   await page.reload();
-  await expect(record).toContainText("84 / 100");
+  await expect(record).toContainText("84 /100");
 });
 
 test("la ficha técnica llega con las sugerencias y solo rellena huecos", async ({ page }) => {
@@ -461,11 +465,11 @@ test("«Para elegir» trae de IGDB solo lo que falta y distingue un fallo de un 
   await expect(panel.getByRole("button", { name: /^Duración total.*12,5 h/ })).toBeVisible();
 });
 
-test("un juego escrito a mano no enseña la fila de la crítica: no hay nota que buscar", async ({ page }) => {
+test("un juego escrito a mano no enseña la casilla de la crítica: no hay nota que buscar", async ({ page }) => {
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Celeste", platform: "PC" });
   await cards(page).getByRole("link", { name: /Celeste/ }).click();
-  const records = page.getByRole("region", { name: "Tus récords" });
+  const records = page.getByRole("region", { name: "Marcador" });
   await expect(records).toContainText("Tu nota");
   await expect(records).not.toContainText("Crítica IGDB");
 });
@@ -642,12 +646,19 @@ test("«Deshacer» un cambio de estado no se lleva lo que editaste después", as
   await expect(page.getByRole("button", { name: /^Horas jugadas: 99 h/ })).toBeVisible();
 });
 
-test("en el ordenador, «Ficha técnica» y «Más datos» se ven abiertos, sin botón de plegar", async ({ page }) => {
+test("«Ficha técnica» y «Más datos» llegan abiertas y se pueden plegar", async ({ page }) => {
   await loadDemo(page);
   await page.goto("/biblioteca");
   await cards(page).getByRole("link", { name: /Stardew/ }).first().click();
-  await expect(page.getByRole("region", { name: "Ficha técnica" }).getByText("Desarrolladora")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(Mostrar|Ocultar) (Ficha técnica|Más datos)$/ })).toHaveCount(0);
+  const sheet = page.getByRole("region", { name: "Ficha técnica" });
+  await expect(sheet.getByText("Desarrolladora")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Más datos" }).getByText("Géneros")).toBeVisible();
+
+  await sheet.getByRole("button", { name: "Ocultar Ficha técnica" }).click();
+  await expect(sheet.getByText("Desarrolladora")).toBeHidden();
+  await expect(sheet.getByRole("heading", { name: "Ficha técnica" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Mostrar Ficha técnica" }).click();
+  await expect(sheet.getByText("Desarrolladora")).toBeVisible();
 });
 
 
@@ -684,4 +695,134 @@ test("el tipo de juego se ve al buscar, llega a la ficha y se trae de IGDB si fa
   await sheet.getByRole("combobox", { name: "Tipo" }).selectOption("remaster");
   await page.reload();
   await expect(sheet.getByRole("combobox", { name: "Tipo" })).toHaveValue("remaster");
+});
+
+/**
+ * La demo con Zelda en la saga «Hyrule»: antes, Breath of the Wild (no lo tienes); después, Inside (sí, completado).
+ * Con 20 logros de Steam, la mitad conseguidos, y las plataformas en las que salió. Abre su ficha.
+ */
+async function openZeldaInSaga(page: Page) {
+  const lib = createDemoLibrary();
+  const zelda = lib.games.find((g) => g.title.startsWith("The Legend of Zelda"))!;
+  const inside = lib.games.find((g) => g.title === "Inside")!;
+  Object.assign(zelda, { saga: "Hyrule", sagaOrder: 2, steamAppId: 999, platforms: ["Switch", "Switch 2"] });
+  Object.assign(inside, { saga: "Hyrule", sagaOrder: 3 });
+  const now = new Date().toISOString();
+  lib.extras = [{ id: "x1", saga: "Hyrule", title: "The Legend of Zelda: Breath of the Wild", sagaOrder: 1, igdbId: 7346, createdAt: now, updatedAt: now }];
+  lib.settings = { steamId: "76561198000000000" };
+  lib.achievements = [
+    {
+      id: "a1",
+      gameId: zelda.id,
+      steamAppId: 999,
+      total: 20,
+      unlocked: 10,
+      // Del 3 % al 79 %; los impares, conseguidos: el más raro de los tuyos es «Logro 2», con el 7 %.
+      items: Array.from({ length: 20 }, (_, i) => ({
+        api: `a${i}`,
+        name: `Logro ${i + 1}`,
+        description: null,
+        hidden: false,
+        percent: 3 + i * 4,
+        unlockedAt: i % 2 === 1 ? "2026-03-01T10:00:00Z" : null,
+        icon: null,
+      })),
+      checkedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+  await page.goto("/offline.html");
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("library");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.objectStore("library").put(value, "data");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { ...lib, format: FORMAT },
+  );
+  await openApp(page, `/juego/${zelda.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: /Tears of the Kingdom/ })).toBeVisible();
+}
+
+test("«Tu saga» enseña el juego de antes y el de después; el que no tienes se apunta en deseos", async ({ page }) => {
+  await openZeldaInSaga(page);
+  // En la cabecera, la saga es una línea bajo el título, con tus juegos.
+  await expect(page.getByRole("link", { name: "Saga Hyrule: juego 1 de 2" })).toBeVisible();
+
+  const saga = page.getByRole("region", { name: /^Tu saga · Hyrule/ });
+  await expect(saga).toContainText("parada 2 de 3");
+  const before = saga.getByRole("listitem").filter({ hasText: "Anterior" });
+  const after = saga.getByRole("listitem").filter({ hasText: "Siguiente" });
+  await expect(before).toContainText("The Legend of Zelda: Breath of the Wild");
+  await expect(before).toContainText("No lo tienes");
+  await expect(after.getByRole("link", { name: "Inside" })).toBeVisible();
+  await expect(after).toContainText("Completado");
+
+  await before.getByRole("button", { name: "Añadir «The Legend of Zelda: Breath of the Wild» a tu lista de deseos" }).click();
+  await expect(page.getByText("«The Legend of Zelda: Breath of the Wild» añadido a tu lista de deseos")).toBeVisible();
+  const unwish = before.getByRole("button", { name: "Quitar «The Legend of Zelda: Breath of the Wild» de tu lista de deseos" });
+  await expect(unwish).toHaveAttribute("aria-pressed", "true");
+  await expect(before).toContainText("En tus deseos");
+  await unwish.click();
+  await expect(before).toContainText("No lo tienes");
+
+  await after.getByRole("link", { name: "Inside" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inside" })).toBeVisible();
+});
+
+test("los logros enseñan seis hasta pedir el resto, y cuál de los tuyos es el más raro", async ({ page }) => {
+  await openZeldaInSaga(page);
+  await expect(page.getByRole("region", { name: "Marcador" }).locator("dl > div").filter({ hasText: "Logros" })).toContainText("10 /20");
+
+  const panel = page.getByRole("region", { name: "Logros" });
+  await expect(panel).toContainText("Tu logro más raro: «Logro 2», solo lo tiene el 7 % de los jugadores");
+  await expect(panel.getByRole("list", { name: "Te faltan" }).getByRole("listitem")).toHaveCount(6);
+  await expect(panel.getByRole("list", { name: "Conseguidos" })).toHaveCount(0);
+
+  await panel.getByRole("button", { name: "Ver los 20" }).click();
+  await expect(panel.getByRole("list", { name: "Te faltan" }).getByRole("listitem")).toHaveCount(10);
+  await expect(panel.getByRole("list", { name: "Conseguidos" }).getByRole("listitem")).toHaveCount(10);
+  await panel.getByRole("button", { name: "Ver menos" }).click();
+  await expect(panel.getByRole("list", { name: "Te faltan" }).getByRole("listitem")).toHaveCount(6);
+
+  // Solo los conseguidos: también seis, y luego el resto.
+  await panel.getByRole("radio", { name: /^Conseguidos/ }).click();
+  await expect(panel.getByRole("list", { name: "Conseguidos" }).getByRole("listitem")).toHaveCount(6);
+  await panel.getByRole("button", { name: "Ver los 10" }).click();
+  await expect(panel.getByRole("list", { name: "Conseguidos" }).getByRole("listitem")).toHaveCount(10);
+});
+
+test("la ficha técnica dice en qué plataformas salió", async ({ page }) => {
+  await openZeldaInSaga(page);
+  const sheet = page.getByRole("region", { name: "Ficha técnica" });
+  await expect(sheet.locator("div").filter({ has: page.getByText("Salió en", { exact: true }) }).last()).toContainText("Switch · Switch 2");
+});
+
+test("«Tus copias» dice cuánto pagaste y a cuánto sale la hora jugada", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/biblioteca");
+  await cards(page).getByRole("link", { name: /Hades/ }).first().click();
+  const copies = page.getByRole("region", { name: "Tus copias" });
+  // 24,99 € entre 41 horas: 0,61 € la hora. Con una sola copia no hace falta decir «en total».
+  await expect(copies).toContainText("Pagaste 24,99 € · 0,61 € por hora jugada");
+
+  // Sin horas no hay precio por hora; un regalo no suma.
+  await page.getByRole("button", { name: /^Horas jugadas/ }).click();
+  await page.getByLabel("Horas jugadas").fill("");
+  await page.getByLabel("Horas jugadas").press("Enter");
+  await expect(copies).toContainText("Pagaste 24,99 €");
+  await expect(copies).not.toContainText("por hora jugada");
+  await copies.getByRole("button", { name: /^Precio: 24,99/ }).click();
+  await copies.getByLabel("Precio").fill("");
+  await copies.getByLabel("Precio").press("Enter");
+  await copies.getByLabel("Cómo lo conseguiste").selectOption({ label: "Regalo" });
+  await expect(copies).not.toContainText("Pagaste");
 });

@@ -204,11 +204,25 @@ test("en el móvil, lo frecuente queda al alcance del pulgar sin bajar", async (
 
     await page.goto("/biblioteca");
     await cards(page).getByRole("link", { name: /Hades/ }).first().click();
-    // Los cinco estados a la vista, sin desplazar la fila, y del tamaño de un dedo.
+    // El estado es un botón con el elegido; al tocarlo, los cinco estados se abren debajo, del tamaño de un dedo.
+    const statusButton = page.getByRole("button", { name: /^Estado: / });
+    await expectReachable(page, statusButton, `Ficha a ${width}px, botón del estado`);
+    await statusButton.click();
+    // Al abrirse, la página sube lo justo para que el último estado quede encima de la barra.
+    const lastStatus = page.getByRole("radiogroup", { name: "Estado" }).getByRole("radio").last();
+    await expect
+      .poll(async () => (await nav.boundingBox())!.y - ((await lastStatus.boundingBox())!.y + (await lastStatus.boundingBox())!.height), {
+        message: `Ficha a ${width}px, la lista de estados abierta: por encima de la barra inferior`,
+      })
+      .toBeGreaterThanOrEqual(0);
     for (const radio of await page.getByRole("radiogroup", { name: "Estado" }).getByRole("radio").all()) {
       await expectReachable(page, radio, `Ficha a ${width}px, estado «${await radio.textContent()}»`);
       expect((await radio.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    await statusButton.click();
+    // Favorito, 100 % y Rejugar (o los que haya), en una sola fila.
+    const actionTops = await page.locator("header").last().getByRole("button", { name: /^(Favorito|100 %|Al 100 %|Rejugar)$/ }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(actionTops).size, `Ficha a ${width}px, acciones en una fila`).toBe(1);
     await expectReachable(page, page.getByRole("button", { name: /Inserta moneda/ }), `Ficha a ${width}px, «Inserta moneda»`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
@@ -444,8 +458,11 @@ test("en el móvil, Deseos filtra con una hoja, como la biblioteca, y el primer 
   await sheet.getByRole("button", { name: "Alta" }).click();
   await sheet.getByRole("button", { name: /^Ver \d+ deseos?$/ }).click();
   await expect(sheet).toBeHidden();
-  for (const text of await wishes.getByRole("listitem").allInnerTexts()) expect(text).toContain("prioridad alta");
+  // La lista se rehace al cerrar la hoja: se espera a que queden solo los de prioridad alta.
   await expect(page.getByRole("button", { name: "Filtros · 1" })).toBeVisible();
+  await expect
+    .poll(async () => (await wishes.getByRole("listitem").allInnerTexts()).filter((text) => !text.includes("prioridad alta")))
+    .toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
@@ -487,22 +504,39 @@ test("en el móvil, la tabla de la biblioteca enseña los títulos enteros", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test("en el móvil, «Ficha técnica» y «Más datos» empiezan plegados y se abren al tocarlos", async ({ page }) => {
+test("en el móvil, «Ficha técnica» y «Más datos» llegan abiertas y se pliegan al tocarlas", async ({ page }) => {
   await loadDemo(page);
   await page.goto("/biblioteca");
   await cards(page).getByRole("link", { name: /Stardew/ }).first().click();
   const sheet = page.getByRole("region", { name: "Ficha técnica" });
-  await expect(sheet.getByRole("heading", { name: "Ficha técnica" })).toBeVisible();
-  const toggle = sheet.getByRole("button", { name: "Mostrar Ficha técnica" });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(sheet.getByText("Desarrolladora")).toBeHidden();
-  await toggle.click();
   await expect(sheet.getByText("Desarrolladora")).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Ocultar Ficha técnica" })).toHaveAttribute("aria-expanded", "true");
+  const toggle = sheet.getByRole("button", { name: "Ocultar Ficha técnica" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(sheet.getByText("Desarrolladora")).toBeHidden();
+  await expect(sheet.getByRole("heading", { name: "Ficha técnica" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Mostrar Ficha técnica" })).toHaveAttribute("aria-expanded", "false");
   const more = page.getByRole("region", { name: "Más datos" });
-  await expect(more.getByRole("button", { name: /Eliminar/ })).toBeHidden();
-  await more.getByRole("button", { name: "Mostrar Más datos" }).click();
   await expect(more.getByRole("button", { name: /Eliminar/ })).toBeVisible();
+  await more.getByRole("button", { name: "Ocultar Más datos" }).click();
+  await expect(more.getByRole("button", { name: /Eliminar/ })).toBeHidden();
+});
+
+test("en el móvil, el estado es un botón que abre la lista debajo y se cierra al elegir", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto("/biblioteca");
+  await cards(page).getByRole("link", { name: /Hades/ }).first().click();
+  const button = page.getByRole("button", { name: "Estado: Jugando" });
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  // Las cinco pastillas del ordenador no salen en el móvil.
+  await expect(page.getByRole("radiogroup", { name: "Estado" })).toHaveCount(0);
+  await button.click();
+  const list = page.getByRole("radiogroup", { name: "Estado" });
+  await expect(list.getByRole("radio", { name: "Jugando" })).toHaveAttribute("aria-checked", "true");
+  expect((await list.boundingBox())!.y).toBeGreaterThan((await button.boundingBox())!.y);
+  await list.getByRole("radio", { name: "Pausado" }).click();
+  await expect(page.getByRole("radiogroup", { name: "Estado" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Estado: Pausado" })).toBeFocused();
 });
 
 test("en el móvil, el campo del perfil de Steam va a lo ancho y se lee entero", async ({ page }) => {

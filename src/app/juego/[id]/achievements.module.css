@@ -118,3 +118,33 @@
     grid-column: 1 / -1;
   }
 }
+/* Tu logro más raro: una línea bajo el progreso. */
+.rarest {
+  font-family: var(--font-term);
+  font-size: var(--size-body);
+  color: var(--muted);
+}
+.rarest b {
+  color: var(--paper);
+  font-weight: 400;
+}
+/* «Ver los 197»: el resto de logros, al pedirlos. */
+.more {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--gold);
+  background: none;
+  color: var(--gold);
+  font-family: var(--font-term);
+  font-size: var(--size-body);
+  cursor: pointer;
+}
+.more:hover {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+.more:focus-visible {
+  outline: 3px solid var(--white);
+  outline-offset: 2px;
+}

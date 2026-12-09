@@ -1,18 +1,17 @@
 "use client";
 
-import { ArrowLeftRight, ImageUp, Infinity as InfinityIcon, Plus, Search, Trash2, Trophy } from "lucide-react";
+import { ArrowLeftRight, ImageUp, Infinity as InfinityIcon, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { TROPHY_URL } from "@/components/pixel/sprites";
 import { daysBetween } from "@/lib/backup-reminder";
 import type { CatalogGame, CatalogResponse } from "@/lib/catalog";
-import { formatDate, formatNumber, priceText, relativeDay } from "@/lib/format";
+import { formatDate, formatNumber, relativeDay } from "@/lib/format";
 import { NO_STORY, storyOf } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
 import {
   type Copy,
   type Game,
   type GameType,
-  FORMAT_LABEL,
   GAME_TYPES,
   MODE_LABEL,
   MOOD_LABEL,
@@ -27,11 +26,6 @@ import { progressPercent } from "./progress";
 type Update = (patch: Partial<Game>) => void;
 
 const RECORD_COLORS = ["#ff6b6b", "#ffb13d", "#ffe45c", "#5dff8b", "#57e6ff", "#a79bff", "#ff7ad9", "#f4f4f5"];
-
-const copyLine = (c: Copy) =>
-  [FORMAT_LABEL[c.format], c.edition, priceText(c), c.store, c.acquiredAt ? formatDate(c.acquiredAt) : null]
-    .filter(Boolean)
-    .join(" · ");
 
 function Meter({ percent, cells }: { percent: number; cells: number }) {
   return (
@@ -64,38 +58,41 @@ function Objective({
   stage,
   selected,
   title,
+  value,
   onToggle,
   children,
 }: {
   done: boolean;
   stage: number;
   selected: number | null;
-  title: React.ReactNode;
+  title: string;
+  /** El dato, a la derecha de la línea (casi siempre se cambia al tocarlo). */
+  value?: React.ReactNode;
   /** Si se puede marcar a mano, la casilla es un botón: marcar y desmarcar. Su título dice qué marca. */
   onToggle?: () => void;
+  /** Lo que va debajo: la duración, la nota en rayas, el diario. */
   children?: React.ReactNode;
 }) {
   return (
     <li className={styles.objective} data-done={done || undefined} data-selected={selected === stage || undefined} data-stage={stage}>
       {onToggle ? (
-        <button type="button" role="checkbox" className={styles.check} aria-checked={done} aria-label={typeof title === "string" ? title : undefined} onClick={onToggle} />
+        <button type="button" role="checkbox" className={styles.check} aria-checked={done} aria-label={title} onClick={onToggle} />
       ) : (
         <span className={styles.check} role="img" aria-label={done ? "Conseguido" : "Pendiente"} />
       )}
-      <div>
-        <b>{title}</b>
-        {children}
-      </div>
+      <span className={styles.objectiveName}>{title}</span>
+      {value != null && <span className={styles.objectiveValue}>{value}</span>}
+      {children && <div className={styles.objectiveMore}>{children}</div>}
     </li>
   );
 }
 
-export function Quests({
+/** Tu partida, de principio a fin: cada línea es una parada del mapa, con su dato al lado. */
+export function Journey({
   game,
   copies,
   selected,
   update,
-  onAddCopy,
   onToggle100,
   onFinish,
   onStart,
@@ -105,127 +102,94 @@ export function Quests({
   copies: Copy[];
   selected: number | null;
   update: Update;
-  onAddCopy: () => void;
   onToggle100: () => void;
   /** Anotar la fecha de fin también lo pasa a Completado. */
   onFinish: (date: string | null) => void;
   /** Anotar la fecha de inicio también lo pone en Jugando. */
   onStart: (date: string | null) => void;
-  /** «He jugado hoy»: la misión final de un juego sin final. */
+  /** «He jugado hoy»: la parada final de un juego sin final. */
   onPlayToday: () => void;
 }) {
   const percent = progressPercent(game);
-  const platforms = [...new Set(copies.map((c) => c.platform))];
   const hours = game.hoursPlayed != null ? `${formatNumber(game.hoursPlayed)} h` : null;
+  // El día que lo conseguiste, según lo que has apuntado; no cuándo lo metiste en la app.
+  const firstOwned = copies.flatMap((c) => c.acquiredAt ?? []).sort()[0];
   const shared = { selected };
   return (
-    <div className={styles.quests}>
-      <div>
-        <h2 className={styles.questHead}>Misión principal</h2>
-        <ol>
-          <Objective {...shared} stage={1} done={copies.length > 0} title={platforms.length ? `Consigue tu copia de ${platforms.join(" y ")}` : "Consigue tu copia"}>
-            {copies.length === 0 && (
-              <button type="button" className={styles.add} onClick={onAddCopy}>
-                <Plus aria-hidden />
-                Añadir copia
-              </button>
-            )}
-            {copies.map((c) => (
-              <p key={c.id}>{copyLine(c)}</p>
-            ))}
-          </Objective>
-          <Objective
-            {...shared}
-            stage={2}
-            done={Boolean(game.startedAt)}
-            title="Empieza la aventura"
-            onToggle={() => onStart(game.startedAt ? null : todayIso())}
-          >
-            <Editable kind="date" label="Empezado" value={game.startedAt} display={game.startedAt ? formatDate(game.startedAt) : null} empty="Anotar fecha" onSave={onStart} />
-          </Objective>
-          {game.endless ? (
-            // Sin final no hay meta de horas ni historia que terminar: se suman horas y partidas.
-            <>
-              <Objective {...shared} stage={3} done={(game.hoursPlayed ?? 0) > 0} title="Suma horas de juego">
-                <div className={styles.experience}>
-                  <Editable kind="number" label="Horas jugadas" value={game.hoursPlayed} display={hours} empty="Anotar horas" max={100000} step={0.5} onSave={(v) => update({ hoursPlayed: v })} />
-                </div>
-              </Objective>
-              <Objective {...shared} stage={5} done={Boolean(game.lastPlayedAt)} title="Echa una partida" onToggle={onPlayToday}>
-                <Editable
-                  kind="date"
-                  label="Última partida"
-                  value={game.lastPlayedAt}
-                  display={game.lastPlayedAt ? formatDate(game.lastPlayedAt) : null}
-                  empty="Anotar fecha"
-                  onSave={(v) => update({ lastPlayedAt: v })}
-                />
-              </Objective>
-            </>
-          ) : (
-            <>
-              <Objective
-                {...shared}
-                stage={3}
-                done={percent === 100 || Boolean(game.finishedAt)}
-                title={game.lengthHours ? `Juega ${formatNumber(game.lengthHours)} horas` : "Juega hasta el final"}
-              >
-                <div className={styles.experience}>
-                  <Editable kind="number" label="Horas jugadas" value={game.hoursPlayed} display={hours} empty="Anotar horas" max={100000} step={0.5} onSave={(v) => update({ hoursPlayed: v })} />
-                  {percent != null && <Meter percent={percent} cells={14} />}
-                  {!game.lengthHours && (
-                    <Editable kind="number" label="Duración del juego" value={game.lengthHours} display={null} empty="Anotar duración" max={100000} step={0.5} onSave={(v) => update({ lengthHours: v })} />
-                  )}
-                </div>
-              </Objective>
-              <Objective {...shared} stage={5} done={Boolean(game.finishedAt)} title="Termina la historia" onToggle={() => onFinish(game.finishedAt ? null : todayIso())}>
-                <Editable kind="date" label="Terminado" value={game.finishedAt} display={game.finishedAt ? formatDate(game.finishedAt) : null} empty="Anotar fecha" onSave={onFinish} />
-              </Objective>
-            </>
-          )}
-        </ol>
-      </div>
-      <div>
-        <h2 className={styles.questHead}>Misiones secundarias</h2>
-        <ol>
-          <Objective
-            {...shared}
-            stage={4}
-            done={game.rating != null}
-            title={
-              game.rating != null ? (
-                <>
-                  Dale nota: <Editable kind="number" label="Tu valoración" value={game.rating} display={formatNumber(game.rating)} empty="" max={10} step={0.5} onSave={(v) => update({ rating: v })} />
-                </>
-              ) : (
-                "Dale nota"
-              )
-            }
-          >
-            <Ticks value={game.rating} onChange={(v) => update({ rating: v })} />
-          </Objective>
-          <Objective {...shared} stage={-1} done={Boolean(game.notes)} title="Escribe en tu diario">
-            <Editable kind="multiline" label="Notas" value={game.notes} display={game.notes ?? null} empty="Escribir" onSave={(v) => update({ notes: v })} />
-          </Objective>
-          <Objective {...shared} stage={6} done={game.completed100} title="Consíguelo al 100 %" onToggle={onToggle100}>
-            {game.completed100 ? (
-              <div className={styles.trophyRow}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- dibujo de píxeles propio */}
-                <img src={TROPHY_URL} alt="" />
-                <button type="button" className={styles.action} aria-pressed="true" onClick={onToggle100}>
-                  Conseguido
-                </button>
-              </div>
+    <>
+      <h2 id="tu-partida" className={styles.panelHead}>
+        Tu partida
+      </h2>
+      <ol className={styles.journey}>
+        <Objective {...shared} stage={0} done title="En tu ludoteca" value={firstOwned ? formatDate(firstOwned) : "---"} />
+        <Objective
+          {...shared}
+          stage={2}
+          done={Boolean(game.startedAt)}
+          title="Empezado"
+          onToggle={() => onStart(game.startedAt ? null : todayIso())}
+          value={<Editable kind="date" label="Empezado" value={game.startedAt} display={game.startedAt ? formatDate(game.startedAt) : null} empty="Anotar fecha" onSave={onStart} />}
+        />
+        <Objective
+          {...shared}
+          stage={3}
+          done={(game.hoursPlayed ?? 0) > 0}
+          title="Horas jugadas"
+          value={<Editable kind="number" label="Horas jugadas" value={game.hoursPlayed} display={hours} empty="Anotar horas" max={100000} step={0.5} onSave={(v) => update({ hoursPlayed: v })} />}
+        >
+          {/* Sin final no hay meta de horas: solo se suman. */}
+          {!game.endless &&
+            (game.lengthHours ? (
+              <span className={styles.objectiveNote}>
+                Dura unas {formatNumber(game.lengthHours)} h{percent != null && <Meter percent={percent} cells={14} />}
+              </span>
             ) : (
-              <button type="button" className={styles.action} aria-pressed="false" onClick={onToggle100}>
-                <Trophy aria-hidden />
-                Marcar
-              </button>
-            )}
-          </Objective>
-        </ol>
-      </div>
-    </div>
+              <Editable kind="number" label="Duración del juego" value={game.lengthHours} display={null} empty="Anotar duración" max={100000} step={0.5} onSave={(v) => update({ lengthHours: v })} />
+            ))}
+        </Objective>
+        {game.endless ? (
+          <Objective
+            {...shared}
+            stage={5}
+            done={Boolean(game.lastPlayedAt)}
+            title="Última partida"
+            onToggle={onPlayToday}
+            value={<Editable kind="date" label="Última partida" value={game.lastPlayedAt} display={game.lastPlayedAt ? formatDate(game.lastPlayedAt) : null} empty="Anotar fecha" onSave={(v) => update({ lastPlayedAt: v })} />}
+          />
+        ) : (
+          <Objective
+            {...shared}
+            stage={5}
+            done={Boolean(game.finishedAt)}
+            title="Terminado"
+            onToggle={() => onFinish(game.finishedAt ? null : todayIso())}
+            value={<Editable kind="date" label="Terminado" value={game.finishedAt} display={game.finishedAt ? formatDate(game.finishedAt) : null} empty="Anotar fecha" onSave={onFinish} />}
+          />
+        )}
+        <Objective
+          {...shared}
+          stage={4}
+          done={game.rating != null}
+          title="Tu nota"
+          value={<Editable kind="number" label="Tu valoración" value={game.rating} display={game.rating != null ? `${formatNumber(game.rating)} / 10` : null} empty="Añadir" max={10} step={0.5} onSave={(v) => update({ rating: v })} />}
+        >
+          <Ticks value={game.rating} onChange={(v) => update({ rating: v })} />
+        </Objective>
+        <Objective {...shared} stage={-1} done={Boolean(game.notes)} title="Tu diario">
+          <Editable kind="multiline" label="Notas" value={game.notes} display={game.notes ?? null} empty="Escribir" onSave={(v) => update({ notes: v })} />
+        </Objective>
+        <Objective
+          {...shared}
+          stage={6}
+          done={game.completed100}
+          title="Al 100 %"
+          onToggle={onToggle100}
+          // eslint-disable-next-line @next/next/no-img-element -- dibujo de píxeles propio
+          value={game.completed100 ? <img className={styles.objectiveTrophy} src={TROPHY_URL} alt="Trofeo" /> : null}
+        />
+      </ol>
+      <Laps game={game} />
+    </>
   );
 }
 
@@ -233,7 +197,12 @@ export function Quests({
 function CriticRating({ game, update }: { game: Game; update: Update }) {
   const [lookup, setLookup] = useState<"idle" | "loading" | "none" | "error">("idle");
 
-  if (game.criticRating != null) return <>{game.criticRating} / 100</>;
+  if (game.criticRating != null)
+    return (
+      <>
+        {game.criticRating} <small>/100</small>
+      </>
+    );
   if (!game.igdbId) return <>---</>;
   if (lookup === "none") return <>Sin nota</>;
 
@@ -259,11 +228,24 @@ function CriticRating({ game, update }: { game: Game; update: Update }) {
   );
 }
 
-export function Records({ game, copies, update }: { game: Game; copies: Copy[]; update: Update }) {
+/** Las cifras del juego, cada una una sola vez, como el marcador de una recreativa. */
+export function Scoreboard({ game, achievements, update }: { game: Game; achievements?: { unlocked: number; total: number }; update: Update }) {
   const percent = progressPercent(game);
-  // El día que lo conseguiste, según lo que has apuntado; no cuándo lo metiste en la app.
-  const firstOwned = copies.flatMap((c) => c.acquiredAt ?? []).sort()[0];
-  const rows: { name: string; value: React.ReactNode; stage?: number }[] = [
+  const cells: { name: string; value: React.ReactNode; gold?: boolean }[] = [
+    ...(game.completed100
+      ? [
+          {
+            name: "Trofeo",
+            gold: true,
+            value: (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element -- dibujo de píxeles propio */}
+                <img src={TROPHY_URL} alt="" /> Al 100 %
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       name: "Última partida",
       value: <Editable kind="date" label="Última partida" value={game.lastPlayedAt} display={game.lastPlayedAt ? relativeDay(game.lastPlayedAt) : null} empty="Añadir" onSave={(v) => update({ lastPlayedAt: v })} />,
@@ -280,7 +262,17 @@ export function Records({ game, copies, update }: { game: Game; copies: Copy[]; 
           "---"
         ),
     },
-    { name: "Tu nota", value: game.rating != null ? `${formatNumber(game.rating)} / 10` : "---" },
+    {
+      name: "Tu nota",
+      value:
+        game.rating != null ? (
+          <>
+            {formatNumber(game.rating)} <small>/10</small>
+          </>
+        ) : (
+          "---"
+        ),
+    },
     {
       name: "Metacritic",
       value: (
@@ -288,7 +280,7 @@ export function Records({ game, copies, update }: { game: Game; copies: Copy[]; 
           kind="number"
           label="Nota de Metacritic"
           value={game.metacritic}
-          display={game.metacritic != null ? `${game.metacritic} / 100` : null}
+          display={game.metacritic != null ? `${game.metacritic}` : null}
           empty="Añadir"
           max={100}
           integer
@@ -296,33 +288,32 @@ export function Records({ game, copies, update }: { game: Game; copies: Copy[]; 
         />
       ),
     },
-    // Sin nota ni catálogo de donde traerla, la fila solo diría «---».
+    // Sin nota ni catálogo de donde traerla, la casilla solo diría «---».
     ...(game.criticRating != null || game.igdbId ? [{ name: "Crítica IGDB", value: <CriticRating game={game} update={update} /> }] : []),
-    ...copies.map((c) => ({ name: c.platform, value: [FORMAT_LABEL[c.format], priceText(c)].filter(Boolean).join(" · ") })),
-    { name: "En tu ludoteca", value: firstOwned ? formatDate(firstOwned) : "---", stage: 0 },
+    ...(achievements && achievements.total > 0
+      ? [
+          {
+            name: "Logros",
+            value: (
+              <>
+                {achievements.unlocked} <small>/{achievements.total}</small>
+              </>
+            ),
+          },
+        ]
+      : []),
   ];
   return (
-    <>
-      <h2 className={styles.recordsHead}>Tus récords</h2>
-      <ol className={styles.records}>
-        {game.completed100 && (
-          <li className={styles.record} data-gold style={{ color: "#ffd76a" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- dibujo de píxeles propio */}
-            <img src={TROPHY_URL} alt="" />
-            <span>Trofeo</span>
-            <span className={styles.recordValue}>Al 100 %</span>
-          </li>
-        )}
-        {rows.map((row, i) => (
-          <li key={i} className={styles.record} style={{ color: RECORD_COLORS[i % RECORD_COLORS.length], animationDelay: `${i * 70}ms` }} data-stage={row.stage}>
-            <span>{i + 1}.</span>
-            <span>{row.name}</span>
-            <span className={styles.recordValue}>{row.value}</span>
-          </li>
+    <section className={`${styles.window} ${styles.score}`} aria-label="Marcador">
+      <dl>
+        {cells.map((cell, i) => (
+          <div key={cell.name} data-gold={cell.gold || undefined} style={{ color: cell.gold ? "#ffd76a" : RECORD_COLORS[i % RECORD_COLORS.length], animationDelay: `${i * 70}ms` }}>
+            <dt>{cell.name}</dt>
+            <dd>{cell.value}</dd>
+          </div>
         ))}
-      </ol>
-      <Laps game={game} />
-    </>
+      </dl>
+    </section>
   );
 }
 
@@ -516,6 +507,18 @@ export function TechSheet({ game, update }: { game: Game; update: Update }) {
       </div>
       <dl className={styles.stats}>
         {text("Desarrolladora", "developer")}
+        {/* Dónde salió, según IGDB: en las que lo tienes ya lo dicen tus copias. */}
+        <Row label="Salió en">
+          <div className={styles.fieldLine}>
+            {game.platforms?.length ? (
+              <span>{game.platforms.join(" · ")}</span>
+            ) : game.igdbId != null ? (
+              <FillFromIgdb igdbId={game.igdbId} what="plataformas" update={update} read={(found) => (found.platforms.length ? { platforms: found.platforms } : null)} />
+            ) : (
+              <span>---</span>
+            )}
+          </div>
+        </Row>
         {text("Franquicia", "franchise")}
         {/* La saga dentro de la franquicia, para la pantalla Sagas (Star Wars Jedi dentro de Star Wars). */}
         {text("Saga", "saga", stories)}

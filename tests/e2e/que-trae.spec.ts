@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { canAskContents } from "../../src/lib/contents";
 import { type Copy, type Game, type GameType, createCopy, createGame } from "../../src/lib/model";
 import { seedLibrary } from "./helpers";
@@ -151,14 +151,14 @@ test("mientras busca, el botón dice «Buscando…» y no abre dos hojas", async
 test("con varias copias, eliges en cuál entra", async ({ page }) => {
   const pc = createCopy(arkham.id, { platform: "PC", format: "digital" });
   await onDetail(page, { games: [arkham], copies: [ps4(arkham), pc], open: arkham });
-  await page.getByRole("group", { name: "Tus copias" }).getByRole("button", { name: "PC, Digital" }).click();
+  await page.getByRole("region", { name: "Tus copias" }).getByRole("button", { name: /^PC Digital/ }).click();
   await askIn(page).click();
   const dialog = sheet(page, "Batman: Arkham Knight");
   await expect(dialog.getByRole("radiogroup", { name: "Entra en" }).getByRole("radio", { name: "PC · Digital" })).toHaveAttribute("aria-checked", "true");
   await dialog.getByRole("checkbox", { name: "Season of Infamy" }).check();
   await dialog.getByRole("button", { name: "Añadir 1" }).click();
   await page.getByRole("region", { name: "Contenido descargable" }).getByRole("link", { name: /Season of Infamy/ }).click();
-  await expect(page.getByRole("region", { name: "Inventario" })).toContainText("PC");
+  await expect(page.getByRole("region", { name: "Tus copias" })).toContainText("PC");
 });
 
 test("con una sola copia no hay que elegir", async ({ page }) => {
@@ -180,38 +180,44 @@ test("en una colección, el botón va en «Incluye»", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Incluye" })).toContainText("BioShock Remastered");
 });
 
-test("en el móvil, el botón se ve con la ventana plegada y no tapa «Mostrar»", async ({ page }) => {
+test("en el móvil, el botón se ve también con la ventana plegada y no tapa «Ocultar» ni «Mostrar»", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await onDetail(page, { games: [arkham, family], copies: [ps4(arkham), ps4(family)], open: arkham });
   const win = page.getByRole("region", { name: "Contenido descargable" });
-  const toggle = win.getByRole("button", { name: "Mostrar Contenido descargable" });
-  await expect(toggle).toBeVisible();
   const ask = askIn(page);
-  await expect(ask).toBeVisible();
-  const a = (await ask.boundingBox())!;
-  const t = (await toggle.boundingBox())!;
-  const overlap = a.x < t.x + t.width && t.x < a.x + a.width && a.y < t.y + t.height && t.y < a.y + a.height;
-  expect(overlap).toBe(false);
+  const overlap = async (toggle: Locator) => {
+    await expect(toggle).toBeVisible();
+    await expect(ask).toBeVisible();
+    const a = (await ask.boundingBox())!;
+    const t = (await toggle.boundingBox())!;
+    return a.x < t.x + t.width && t.x < a.x + a.width && a.y < t.y + t.height && t.y < a.y + a.height;
+  };
+  // Llega abierta; plegada, el botón sigue a la vista.
+  expect(await overlap(win.getByRole("button", { name: "Ocultar Contenido descargable" }))).toBe(false);
+  await win.getByRole("button", { name: "Ocultar Contenido descargable" }).click();
+  expect(await overlap(win.getByRole("button", { name: "Mostrar Contenido descargable" }))).toBe(false);
   await expect(win.getByText("1 DLC · 0 superados")).toBeHidden();
 });
 
 /** ¿Se pisan el botón «¿Qué trae?» y el de plegar de su ventana? */
 async function overlapsToggle(page: Page, region: string) {
   const win = page.getByRole("region", { name: region });
-  const toggle = win.getByRole("button", { name: `Mostrar ${region}` });
+  const toggle = win.getByRole("button", { name: new RegExp(`^(Mostrar|Ocultar) ${region}$`) });
   await expect(toggle).toBeVisible();
   const a = (await askIn(page, region).boundingBox())!;
   const t = (await toggle.boundingBox())!;
   return a.x < t.x + t.width && t.x < a.x + a.width && a.y < t.y + t.height && t.y < a.y + a.height;
 }
 
-test("en el móvil y la tableta, «¿Qué trae?» no queda debajo de «Mostrar»", async ({ page }) => {
+test("en el móvil, la tableta y el ordenador, «¿Qué trae?» no queda debajo de «Ocultar»", async ({ page }) => {
   const bioshock = game("BioShock: The Collection", 9, "bundle");
   await page.setViewportSize({ width: 390, height: 844 });
   await onDetail(page, { games: [bioshock, arkham], copies: [ps4(bioshock), ps4(arkham)], open: bioshock });
   expect(await overlapsToggle(page, "Incluye")).toBe(false);
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto(`/juego/${arkham.id}`);
+  expect(await overlapsToggle(page, "Contenido descargable")).toBe(false);
+  await page.setViewportSize({ width: 1440, height: 900 });
   expect(await overlapsToggle(page, "Contenido descargable")).toBe(false);
 });
 

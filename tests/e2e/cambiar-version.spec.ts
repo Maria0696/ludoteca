@@ -196,7 +196,7 @@ test("en la ficha, «Cambiar de versión» pasa el juego a la Director's Cut sin
   // Lo suyo sigue: jugando, 41 h y su copia.
   await expect(page.getByRole("radio", { name: "Jugando" })).toBeChecked();
   await expect(page.getByText("41 h").first()).toBeVisible();
-  await expect(page.getByRole("region", { name: "Inventario" })).toContainText("Switch");
+  await expect(page.getByRole("region", { name: "Tus copias" })).toContainText("Switch");
 
   // En la saga: la Director's Cut es la tuya y el juego base, «no lo tienes», en la misma parada.
   await reloadApp(page);

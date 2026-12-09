@@ -7,7 +7,7 @@ import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCar
 import { SteamChooser } from "@/components/ui/StoreChooser";
 import { chooseSteamForGame, syncAchievements, usePendingSteamGames, useSteamProfilePrivate } from "@/lib/achievement-sync";
 import { completion, missingSorted, unlockedSorted } from "@/lib/achievements";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import type { Copy, Game } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
@@ -16,6 +16,9 @@ import styles from "./achievements.module.css";
 
 /** Qué logros se ven: todos (los que faltan y luego los conseguidos), solo los que faltan o solo los conseguidos. */
 type Show = "todos" | "faltan" | "conseguidos";
+
+/** Cuántos logros se ven hasta pedir el resto: con cientos, la ficha no se hace interminable. */
+const FEW = 6;
 
 export const PRIVATE_HINT = "Steam no deja ver tus logros. En tu perfil de Steam → Editar perfil → Privacidad, pon «Detalles de juego» en Público.";
 
@@ -50,6 +53,7 @@ export function AchievementsPanel({ game }: { game: Game }) {
   const pending = usePendingSteamGames().has(game.id);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [show, setShow] = useState<Show>("todos");
+  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
 
@@ -129,6 +133,12 @@ export function AchievementsPanel({ game }: { game: Game }) {
 
   const missing = missingSorted(rec.items);
   const got = unlockedSorted(rec.items);
+  // Los que se ven: primero los que faltan y luego los conseguidos, solo los primeros hasta pedir el resto.
+  const listed = (show === "conseguidos" ? 0 : missing.length) + (show === "faltan" ? 0 : got.length);
+  const missingShown = show === "conseguidos" ? [] : all ? missing : missing.slice(0, FEW);
+  const gotShown = show === "faltan" ? [] : all ? got : got.slice(0, Math.max(0, FEW - missingShown.length));
+  // El conseguido que menos gente tiene.
+  const rarest = got.filter((a) => a.percent != null).sort((a, b) => a.percent! - b.percent!)[0];
   const options: [Show, string, number][] = [
     ["todos", "Todos", rec.items.length],
     ["faltan", "Te faltan", missing.length],
@@ -157,6 +167,11 @@ export function AchievementsPanel({ game }: { game: Game }) {
           </div>
         </div>
       )}
+      {rarest && (
+        <p className={styles.rarest}>
+          Tu logro más raro: <b>«{rarest.name}»</b>, solo lo tiene el {formatNumber(rarest.percent!)} % de los jugadores
+        </p>
+      )}
       {missing.length > 0 && got.length > 0 && (
         <div className={`segmented ${styles.show}`} role="radiogroup" aria-label="Qué logros ver">
           {options.map(([value, label, n]) => (
@@ -166,30 +181,35 @@ export function AchievementsPanel({ game }: { game: Game }) {
           ))}
         </div>
       )}
-      {missing.length > 0 && show !== "conseguidos" && (
+      {missingShown.length > 0 && (
         <section className={styles.group} aria-labelledby="logros-faltan">
           <h3 id="logros-faltan" className={styles.groupHead}>
             Te faltan {missing.length}
             {missing.some((a) => a.percent != null) && <small> · del más raro al más común</small>}
           </h3>
           <ul className={achievementGrid} aria-label="Te faltan">
-            {missing.map((a) => (
+            {missingShown.map((a) => (
               <AchievementCard key={a.api} item={a} locked hidden={a.hidden && !revealed.has(a.api)} onReveal={() => setRevealed((s) => new Set(s).add(a.api))} />
             ))}
           </ul>
         </section>
       )}
-      {got.length > 0 && show !== "faltan" && (
+      {gotShown.length > 0 && (
         <section className={styles.group} aria-labelledby="logros-conseguidos">
           <h3 id="logros-conseguidos" className={styles.groupHead}>
             Conseguidos {got.length}
           </h3>
           <ul className={achievementGrid} aria-label="Conseguidos">
-            {got.map((a) => (
+            {gotShown.map((a) => (
               <AchievementCard key={a.api} item={a} meta={<span className="num">{formatDate(a.unlockedAt)}</span>} />
             ))}
           </ul>
         </section>
+      )}
+      {listed > FEW && (
+        <button type="button" className={styles.more} aria-expanded={all} onClick={() => setAll((a) => !a)}>
+          {all ? "Ver menos" : `Ver los ${listed}`}
+        </button>
       )}
     </>
   );
