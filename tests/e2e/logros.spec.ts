@@ -5,14 +5,17 @@ import {
   achievementTotals,
   achievementsOfYear,
   completion,
+  manualRecord,
   mergeAchievements,
   missingSorted,
   nearlyDone,
+  pastedNames,
   rarityTier,
 } from "../../src/lib/achievements";
+import { formatDate } from "../../src/lib/format";
 import { computeYear } from "../../src/lib/anuario";
 import { createBackup, parseBackup, planImport, resolveImport } from "../../src/lib/backup";
-import { type Achievement, type GameAchievements, type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
+import { type Achievement, type GameAchievements, type Library, createCopy, createGame, emptyLibrary, todayIso } from "../../src/lib/model";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
 import { gamesVisible, parsePercents, parsePlayer, parseSchema, parseSummary } from "../../src/lib/steam-achievements";
 import { openAjustes, openApp } from "./helpers";
@@ -589,4 +592,142 @@ test("en la ficha se eligen los logros que se ven: todos, los que te faltan o lo
   await expect(missing.getByRole("listitem")).toHaveCount(2);
   await pick.getByRole("radio", { name: /Todos/ }).click();
   await expect(got).toBeVisible();
+});
+
+/* Logros apuntados a mano: los juegos que no son de Steam (PlayStation, Switch…). */
+
+test("una lista pegada: sin viñetas ni números, sin vacíos ni repetidos (tampoco los que ya hay)", () => {
+  expect(pastedNames("1. Primeros pasos\n- Rey de la colina\n\n• Coleccionista\nprimeros pasos\n  Platino  \n2) Ya estaba", ["Ya estaba"])).toEqual([
+    "Primeros pasos",
+    "Rey de la colina",
+    "Coleccionista",
+    "Platino",
+  ]);
+});
+
+test("los logros a mano llevan sus cuentas, y los conseguidos sin fecha no cuentan en ningún año", () => {
+  const game = createGame({ title: "Astro Bot" });
+  const rec = manualRecord(game.id, [item("a", null, "2026-03-01T12:00:00.000Z"), { ...item("b", null, stamp), undated: true }, item("c", null)]);
+  expect([rec.steamAppId, rec.total, rec.unlocked]).toEqual([null, 3, 2]);
+  expect(achievementsOfYear([rec], [game], 2026).count).toBe(1);
+  // Todos conseguidos, pero uno sin fecha: no se sabe cuándo llegó al 100 %.
+  const full = manualRecord(game.id, [item("a", null, "2026-03-01T12:00:00.000Z"), { ...item("b", null, stamp), undated: true }]);
+  expect(achievementsOfYear([full], [game], 2026).completed).toEqual([]);
+});
+
+test("en un juego que no es de Steam, los logros se apuntan a mano: uno a uno, se marcan, se cambian y se borran", async ({ page }) => {
+  const astro = createGame({ title: "Astro Bot" });
+  await seed(page, { ...emptyLibrary(), games: [astro], copies: [createCopy(astro.id, { platform: "PS5", format: "fisico" })] });
+  await openApp(page, `/juego/${astro.id}`);
+  const panel = page.getByRole("region", { name: "Logros" });
+  await expect(panel).toContainText("Apunta sus logros o trofeos a mano");
+  await expect(panel).not.toContainText("Steam");
+
+  // «Añadir y otro» deja el diálogo abierto, con el nombre vacío.
+  await panel.getByRole("button", { name: "Añadir logro" }).click();
+  const dialog = page.getByRole("dialog", { name: "Añadir un logro a «Astro Bot»" });
+  await expect(dialog.getByLabel("Nombre")).toBeFocused();
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(dialog.getByText("Escribe su nombre.")).toBeVisible();
+  await dialog.getByLabel("Nombre").fill("Primeros pasos");
+  await dialog.getByLabel("Descripción (si quieres)").fill("Termina el primer mundo");
+  await dialog.getByRole("button", { name: "Añadir y otro" }).click();
+  await expect(dialog.getByLabel("Nombre")).toHaveValue("");
+  await expect(dialog.getByLabel("Nombre")).toBeFocused();
+  await dialog.getByLabel("Nombre").fill("Platino");
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(panel).toContainText("0 de 2 · 0 %");
+  await expect(panel.getByRole("list", { name: "Te faltan" })).toContainText("Termina el primer mundo");
+
+  // Marcarlo: pasa a conseguidos con la fecha de hoy.
+  await panel.getByRole("checkbox", { name: "Conseguido: Primeros pasos" }).check();
+  await expect(panel).toContainText("1 de 2 · 50 %");
+  const got = panel.getByRole("list", { name: "Conseguidos" });
+  await expect(got).toContainText("Primeros pasos");
+  await expect(got).toContainText(formatDate(todayIso()));
+
+  // Cambiarlo: sin fecha, cuenta como tuyo pero dice «Sin fecha».
+  await got.getByRole("button", { name: "Cambiar «Primeros pasos»" }).click();
+  const edit = page.getByRole("dialog", { name: "Cambiar logro" });
+  await edit.getByLabel("Cuándo lo conseguiste").fill("");
+  await edit.getByRole("button", { name: "Guardar" }).click();
+  await expect(got).toContainText("Sin fecha");
+  await expect(got.getByRole("button", { name: "Cambiar «Primeros pasos»" })).toBeFocused();
+
+  // Borrarlo y deshacerlo.
+  await got.getByRole("button", { name: "Cambiar «Primeros pasos»" }).click();
+  await edit.getByRole("button", { name: "Borrar" }).click();
+  await expect(panel).toContainText("0 de 1 · 0 %");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(panel).toContainText("1 de 2 · 50 %");
+  await expect.poll(async () => (await stored(page)).achievements.map((a) => [a.steamAppId, a.total, a.unlocked])).toEqual([[null, 2, 1]]);
+});
+
+test("«Pegar una lista» mete todos de una vez; con «Ya los tengo todos», conseguidos y sin fecha", async ({ page }) => {
+  const astro = createGame({ title: "Astro Bot" });
+  await seed(page, { ...emptyLibrary(), games: [astro], copies: [createCopy(astro.id, { platform: "PS5", format: "fisico" })] });
+  await openApp(page, `/juego/${astro.id}`);
+  const panel = page.getByRole("region", { name: "Logros" });
+  await panel.getByRole("button", { name: "Pegar una lista" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pegar logros de «Astro Bot»" });
+  await dialog.getByLabel("Un logro por línea").fill("1. Primeros pasos\n2. Rey de la colina\n3. Platino\nPlatino");
+  await expect(dialog).toContainText("Entran 3; 1 repetido se queda fuera.");
+  await dialog.getByLabel(/Ya los tengo todos/).check();
+  await dialog.getByRole("button", { name: "Añadir 3" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("3 logros añadidos a Astro Bot")).toBeVisible();
+  await expect(panel).toContainText("3 de 3 · 100 %");
+  await expect(panel.getByRole("list", { name: "Conseguidos" }).getByText("Sin fecha")).toHaveCount(3);
+  await expect(panel.getByRole("button", { name: "Pegar una lista" })).toBeFocused();
+
+  // Sin perfil de Steam, la página de Logros ya no está vacía: el juego, con «a mano».
+  await page.goto("/logros");
+  const list = page.getByRole("list", { name: "Tus juegos con logros" });
+  await expect(list.getByRole("link", { name: /Astro Bot/ })).toContainText("100 % · a mano");
+  await expect(page.getByText("Aún no hay logros")).toHaveCount(0);
+});
+
+test("sin logros, la página de Logros explica las dos formas de tenerlos", async ({ page }) => {
+  await seed(page, emptyLibrary());
+  await openApp(page, "/logros");
+  await expect(page.getByText("Apunta los de tus juegos a mano desde su ficha")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ir a Ajustes" })).toBeVisible();
+});
+
+test("un juego de PC con logros a mano no se enlaza con Steam ni Steam los pisa", async ({ page }) => {
+  const hades = createGame({ title: "Hades" });
+  const linked = createGame({ title: "Celeste", steamAppId: 504230 });
+  const byHand = (id: string) => record(id, [item("a", null, stamp)], { steamAppId: null });
+  await seedFresh(page, {
+    ...emptyLibrary(),
+    games: [hades, linked],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital" }), createCopy(linked.id, { platform: "PC", format: "digital" })],
+    achievements: [byHand(hades.id), byHand(linked.id)],
+    settings: { steamId: STEAM_ID },
+  });
+  const asked = await fakeSteam(page, { search: [{ appId: 1145360, title: "Hades", amount: 6.12 }], games: { "504230": HADES_LOGROS } });
+  await openApp(page, `/juego/${hades.id}`);
+  const panel = page.getByRole("region", { name: "Logros" });
+  await expect(panel).toContainText("1 de 1 · 100 %");
+  await expect(panel.getByRole("button", { name: "Añadir logro" })).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(asked.search).toEqual([]);
+  expect(asked.logros).toEqual([]);
+  expect((await stored(page)).achievements.map((a) => a.steamAppId)).toEqual([null, null]);
+});
+
+test("un juego de PC sin Steam también se puede apuntar a mano", async ({ page }) => {
+  const inside = createGame({ title: "Inside" });
+  await seed(page, { ...emptyLibrary(), games: [inside], copies: [createCopy(inside.id, { platform: "PC", format: "digital" })] });
+  await openApp(page, `/juego/${inside.id}`);
+  const panel = page.getByRole("region", { name: "Logros" });
+  await expect(panel).toContainText("Guarda tu perfil de Steam para ver sus logros");
+  await panel.getByRole("button", { name: "Apuntar a mano" }).click();
+  const dialog = page.getByRole("dialog", { name: "Añadir un logro a «Inside»" });
+  await dialog.getByLabel("Nombre").fill("Final secreto");
+  await dialog.getByLabel("Lo tengo").check();
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(panel).toContainText("1 de 1 · 100 %");
+  await expect(panel).not.toContainText("Guarda tu perfil de Steam");
 });

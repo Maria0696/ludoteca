@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Cover } from "@/components/ui/Cover";
 import { syncAchievements, useLastAchievementCheck, useSteamProfilePrivate } from "@/lib/achievement-sync";
-import { achievementTotals, completion, nearlyDone } from "@/lib/achievements";
+import { achievementTotals, completion, isManual, nearlyDone } from "@/lib/achievements";
 import { checkedLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { PRIVATE_HINT } from "../juego/[id]/AchievementsPanel";
@@ -15,8 +15,8 @@ import styles from "./logros.module.css";
 const left = (n: number) => (n === 1 ? "te falta 1" : `te faltan ${n}`);
 
 /**
- * Todos tus juegos con logros de Steam, para elegir cuál completar: primero los que están más cerca del 100 %, luego
- * los que aún no has empezado y los completos al final. Cada uno lleva a su ficha.
+ * Todos tus juegos con logros (los de Steam y los apuntados a mano), para elegir cuál completar: primero los que están
+ * más cerca del 100 %, luego los que aún no has empezado y los completos al final. Cada uno lleva a su ficha.
  */
 export function AchievementsView() {
   const { library, actions } = useLibrary();
@@ -71,10 +71,13 @@ export function AchievementsView() {
         </p>
       )}
 
-      {!steamId ? (
+      {list.length === 0 && !steamId ? (
         <div className="empty">
-          <h2>Falta tu perfil de Steam</h2>
-          <p>Guárdalo en Ajustes y la app mirará los logros de tus juegos de Steam una vez al día.</p>
+          <h2>Aún no hay logros</h2>
+          <p>
+            Apunta los de tus juegos a mano desde su ficha, en «Logros». Los de Steam llegan solos si guardas tu perfil en
+            Ajustes.
+          </p>
           <Link className="btn btn-sticker" href="/ajustes?apartado=traer">
             Ir a Ajustes
           </Link>
@@ -82,7 +85,10 @@ export function AchievementsView() {
       ) : list.length === 0 ? (
         <div className="empty">
           <h2>Aún no hay logros</h2>
-          <p>Los de tus juegos de Steam salen aquí en cuanto se miren. Pulsa el botón de recargar para mirarlos ya.</p>
+          <p>
+            Los de tus juegos de Steam salen aquí en cuanto se miren: pulsa el botón de recargar para mirarlos ya. Los de los
+            demás juegos se apuntan a mano desde su ficha.
+          </p>
         </div>
       ) : (
         <section className="window">
@@ -101,6 +107,7 @@ export function AchievementsView() {
                     </span>
                     <span className={`${styles.meta} num`}>
                       {pct} %{missing > 0 ? ` · ${left(missing)}` : ""}
+                      {isManual(a) ? " · a mano" : ""}
                     </span>
                   </Link>
                 </li>

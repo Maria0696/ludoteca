@@ -294,7 +294,7 @@ export function GameDetail({ id }: { id: string }) {
 
         {story && <StoryPanel game={game} />}
 
-        {hasAchievementsPanel(game, copies, achievements?.total) && (
+        {hasAchievementsPanel(achievements) && (
           <Foldable label="Logros" labelledBy="logros">
             <AchievementsPanel game={game} />
           </Foldable>
