@@ -50,7 +50,7 @@
   color: var(--white);
   overflow-wrap: anywhere;
 }
-/* La pegatina: dorada y algo torcida si es rarísimo, celeste si es raro, solo el marco si es común. */
+/* La pegatina, siempre rellena: dorada y algo torcida si es rarísimo, celeste si es raro, lila clara si es común. */
 .tier {
   padding: 2px 8px 1px;
   font-size: var(--size-note);
@@ -67,8 +67,8 @@
   color: var(--window);
 }
 .tier[data-tier="comun"] {
-  box-shadow: inset 0 0 0 2px var(--line);
-  color: var(--muted);
+  background: var(--muted);
+  color: var(--window);
 }
 .desc {
   display: -webkit-box;
