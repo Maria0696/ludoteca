@@ -100,11 +100,13 @@
   }
 }
 
-/* Al pie de un logro apuntado a mano: «Conseguido» y «Cambiar». */
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  margin-top: 2px;
+/* En la esquina de un logro apuntado a mano, el lápiz para cambiarlo; el nombre le deja sitio. */
+.card[data-editable] {
+  position: relative;
+  padding-right: 48px;
+}
+.corner {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
