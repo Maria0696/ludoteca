@@ -769,7 +769,7 @@
 }
 .dlcList li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px 16px;
   padding: 8px 0 8px 12px;
@@ -787,6 +787,7 @@
   color: var(--soft);
 }
 .missingMark {
+  grid-column: 2 / -1;
   color: var(--soft);
   font-family: var(--term);
   font-size: var(--size-note);
@@ -819,6 +820,55 @@
 }
 .dlcStatus {
   min-height: 44px;
+}
+/* La papelera de cada fila: borra de la biblioteca (con «Deshacer»). */
+.dlcDelete {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid transparent;
+  background: none;
+  color: var(--soft);
+  cursor: pointer;
+}
+.dlcDelete svg {
+  width: 20px;
+  height: 20px;
+}
+.dlcDelete:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+/* «Contenido»: sus dos apartados, «Juegos» y «DLC», cada uno con su título pequeño en oro. */
+.contentPart {
+  display: grid;
+  gap: 12px;
+}
+.contentPart .dlcSummary {
+  margin: 0;
+}
+.partHead {
+  margin: 0;
+  color: var(--gold);
+  font-family: var(--arcade);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+/* En el móvil, el nombre en su línea y, debajo, el estado y la papelera. */
+@media (max-width: 599px) {
+  .dlcList li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .dlcList li > .dlcName {
+    grid-column: 1 / -1;
+  }
+  .dlcList li[data-missing] .missingMark {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
 }
 .panelTop {
   display: flex;
