@@ -318,6 +318,28 @@ export const settingsSchema = z.object({ steamId: z.string().regex(/^\d{17}$/).n
 
 export type Game = z.infer<typeof gameSchema>;
 export type Copy = z.infer<typeof copySchema>;
+
+/**
+ * El nombre de cada copia para elegir entre ellas («PC · Digital»), por su id. Si dos coinciden, llevan además su tienda,
+ * su edición o su servicio («PC · Digital · Steam»); y si aun así son iguales, su puesto («PC · Digital · 2.ª copia»).
+ */
+export function copyLabels(copies: Copy[]): Map<string, string> {
+  const base = (c: Copy) => `${c.platform} · ${FORMAT_LABEL[c.format]}`;
+  const count = (labels: string[], l: string) => labels.filter((x) => x === l).length;
+  const bases = copies.map(base);
+  const detailed = copies.map((c, i) => {
+    if (count(bases, bases[i]) === 1) return bases[i];
+    const extra = [c.store, c.edition, c.subscriptionService].filter(Boolean).join(" · ");
+    return extra ? `${bases[i]} · ${extra}` : bases[i];
+  });
+  return new Map(
+    copies.map((c, i) => {
+      if (count(detailed, detailed[i]) === 1) return [c.id, detailed[i]];
+      const nth = detailed.slice(0, i + 1).filter((l) => l === detailed[i]).length;
+      return [c.id, `${detailed[i]} · ${nth}.ª copia`];
+    }),
+  );
+}
 export type PriceRecord = z.infer<typeof priceRecordSchema>;
 export type WishItem = z.infer<typeof wishSchema>;
 export type SagaExtra = z.infer<typeof sagaExtraSchema>;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ContentsPicker, type FoundContents, askContents } from "@/components/game/ContentsPicker";
 import { Dialog } from "@/components/ui/Dialog";
 import { contentRows } from "@/lib/contents";
-import { type Copy, FORMAT_LABEL, type Game } from "@/lib/model";
+import { type Copy, type Game, copyLabels } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import styles from "./adventure.module.css";
 import { saveContents } from "./useIgdbContents";
@@ -35,6 +35,7 @@ export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy
   const trigger = useRef<HTMLButtonElement>(null);
   // Salir de la ficha mientras busca: la respuesta que llegue tarde ya no abre nada.
   useEffect(() => () => ask.current?.abort(), []);
+  const labels = copyLabels(copies);
   const copy = copies.find((c) => c.id === chosenId) ?? copies.find((c) => c.id === copyId) ?? copies[0];
 
   async function lookUp() {
@@ -82,7 +83,7 @@ export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy
                   <div className="segmented" role="radiogroup" aria-labelledby="que-trae-copia">
                     {copies.map((c) => (
                       <button key={c.id} type="button" role="radio" aria-checked={c.id === copy.id} onClick={() => setChosenId(c.id)}>
-                        {c.platform} · {FORMAT_LABEL[c.format]}
+                        {labels.get(c.id)}
                       </button>
                     ))}
                   </div>
@@ -93,7 +94,7 @@ export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy
                 baseIgdbId={sheet.found.baseIgdbId}
                 items={sheet.found.items}
                 host={game}
-                copy={{ platform: copy.platform, format: copy.format }}
+                copy={{ platform: copy.platform, format: copy.format, store: copy.store }}
                 inSheet
                 autoFocus
                 onDone={close}

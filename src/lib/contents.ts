@@ -92,7 +92,7 @@ export function contentEntries(
   host: Pick<Game, "title">,
   baseIgdbId: number | null,
   rows: ContentRow[],
-  copy: { platform: string; format: Format },
+  copy: { platform: string; format: Format; store?: string | null },
 ): { game: NewGameInput; copy: NewCopyInput }[] {
   // Lo de una colección y el DLC de una edición vienen con ella; el DLC de un juego normal se compró aparte.
   const pack = source === "coleccion" || source === "edicion";
