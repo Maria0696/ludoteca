@@ -11,9 +11,12 @@ import type { Copy, Format, Game, GameType, Library, NewCopyInput, NewGameInput,
 /** Lo que no trae nada dentro: no se pregunta qué trae. */
 const NO_CONTENTS: GameType[] = ["dlc", "expansion", "pack", "update"];
 
+/** Si puede traer algo dentro (DLC, juegos): todo menos un DLC, una expansión, un pack o una actualización. */
+export const mayContain = (game: Pick<Game, "gameType">): boolean => !(game.gameType && NO_CONTENTS.includes(game.gameType));
+
 /** Si en la ficha se puede preguntar qué trae: de IGDB, que pueda traer algo y con una copia donde guardarlo. */
 export function canAskContents(game: Game, copies: Copy[]): boolean {
-  return game.igdbId != null && !(game.gameType && NO_CONTENTS.includes(game.gameType)) && copies.length > 0;
+  return game.igdbId != null && mayContain(game) && copies.length > 0;
 }
 
 /** Un juego del catálogo, como juego nuevo de tu biblioteca (pendiente). */

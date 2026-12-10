@@ -306,6 +306,19 @@
 .foldable > .panelTop {
   padding-right: 100px;
 }
+/* En el móvil, el título va solo en su línea (al lado de «Ocultar») y los botones, debajo, uno junto al otro. */
+@media (max-width: 899px) {
+  .foldable > .panelTop {
+    padding-right: 0;
+  }
+  .foldable > .panelTop > h2 {
+    flex-basis: 100%;
+    padding-right: 100px;
+  }
+  .panelActions {
+    flex-wrap: nowrap;
+  }
+}
 .talkName {
   position: absolute;
   left: 12px;
@@ -610,7 +623,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   gap: 30px;
-  align-items: start;
+  /* Las dos ventanas, del mismo alto: si una crece (una copia abierta), la otra la acompaña. */
+  align-items: stretch;
 }
 .columns > .panel {
   align-content: start;
@@ -711,6 +725,22 @@
   gap: 8px 14px;
 }
 
+/* Los botones junto al título de una ventana («¿Qué trae?», «Añadir a mano»). */
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+/* «Añadir a mano»: su nombre, qué es y en qué copia entra. */
+.byHand {
+  display: grid;
+  gap: 18px;
+}
+.byHand .into {
+  margin: 0;
+}
+
 /* «¿Qué trae?»: con varias copias, en cuál entra lo marcado; y lo que dice cuando no hay nada que añadir. */
 .into {
   display: flex;
@@ -745,8 +775,36 @@
   padding: 8px 0 8px 12px;
   box-shadow: inset 3px 0 0 var(--sc);
 }
-.dlcList li + li {
+.dlcList li + li,
+.dlcList + .dlcList li:first-child {
   border-top: 2px dashed var(--line);
+}
+/* Lo que trae según IGDB y no tienes: apagado, con «No lo tienes» en lugar del estado. */
+.dlcList li[data-missing] {
+  --sc: var(--line);
+}
+.dlcList li[data-missing] .dlcName {
+  color: var(--soft);
+}
+.missingMark {
+  color: var(--soft);
+  font-family: var(--term);
+  font-size: var(--size-note);
+  text-align: right;
+}
+.morePacks {
+  justify-self: start;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--white);
+  font: inherit;
+  font-size: var(--size-body);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
 }
 .dlcName {
   font-size: var(--size-body);

@@ -160,6 +160,8 @@ test("Estadísticas: las cifras grandes no se parten ni se salen a ningún ancho
   await page.getByRole("button", { name: /^Horas jugadas/ }).click();
   await page.getByLabel("Horas jugadas").fill("12345");
   await page.getByLabel("Horas jugadas").press("Enter");
+  // Las copias llegan plegadas: se abre la suya.
+  await page.getByRole("region", { name: "Tus copias" }).getByRole("button", { name: / (Físico|Digital)/ }).first().click();
   await page.getByRole("button", { name: /^Precio/ }).click();
   await page.getByLabel("Precio").fill("12345,67");
   await page.getByLabel("Precio").press("Enter");

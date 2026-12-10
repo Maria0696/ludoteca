@@ -1,8 +1,8 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { canAskContents } from "../../src/lib/contents";
-import { type Copy, type Game, type GameType, createCopy, createGame } from "../../src/lib/model";
+import { type Copy, type Game, type GameType, type WishItem, createCopy, createGame } from "../../src/lib/model";
 import { seedLibrary } from "./helpers";
-import { CONTENTS } from "./igdb-contents";
+import { CONTENTS, cat, fullWish } from "./igdb-contents";
 
 /* En la ficha, «¿Qué trae?»: lo que trae un juego que ya tienes, de IGDB, para marcar lo que tengas. */
 
@@ -37,14 +37,20 @@ const family = game("Batman: Arkham Knight - A Matter of Family", 11, "dlc", { v
 /** Siembra la biblioteca, simula lo que trae cada juego y abre la ficha de `open`. Cuenta las peticiones. */
 async function onDetail(
   page: Page,
-  { games, copies, open, contents = (id) => ({ json: { ok: true, ...CONTENTS[id] } }) }: { games: Game[]; copies: Copy[]; open: Game; contents?: (id: number) => object | Promise<object> },
+  {
+    games,
+    copies,
+    wishlist = [],
+    open,
+    contents = (id) => ({ json: { ok: true, ...CONTENTS[id] } }),
+  }: { games: Game[]; copies: Copy[]; wishlist?: WishItem[]; open: Game; contents?: (id: number) => object | Promise<object> },
 ) {
   const asked = { count: 0 };
   await page.route("**/api/catalogo/contenido?*", async (route) => {
     asked.count++;
     return route.fulfill(await contents(Number(new URL(route.request().url()).searchParams.get("id"))));
   });
-  await seedLibrary(page, { games, copies });
+  await seedLibrary(page, { games, copies, wishlist });
   await page.goto(`/juego/${open.id}`);
   await expect(page.getByRole("heading", { level: 1, name: open.title })).toBeVisible();
   return asked;
@@ -77,24 +83,123 @@ test("cerrar la hoja con la X no añade nada", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cerrar" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(dlcWindow(page)).toContainText("1 DLC");
-  await expect(dlcWindow(page)).not.toContainText("Season of Infamy");
+  await expect(dlcWindow(page).getByRole("list", { name: "Contenido descargable" })).not.toContainText("Season of Infamy");
+  await expect(dlcWindow(page).getByRole("list", { name: "No lo tienes" })).toContainText("Season of Infamy");
 });
 
-test("sin DLC apuntado, la ventana sale pequeña con el botón; en un DLC o sin IGDB, no", async ({ page }) => {
+test("un DLC no tiene ventana de DLC; un juego sin IGDB, sí, para añadirlo a mano", async ({ page }) => {
   const loose = game("Juego sin IGDB", null);
   await onDetail(page, { games: [arkham, family, loose], copies: [ps4(arkham), ps4(family), ps4(loose)], open: family });
   await expect(page.getByRole("button", { name: "¿Qué trae?" })).toHaveCount(0);
   await expect(dlcWindow(page)).toHaveCount(0);
   await page.goto(`/juego/${loose.id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Juego sin IGDB" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "¿Qué trae?" })).toHaveCount(0);
-  await expect(dlcWindow(page)).toHaveCount(0);
+  await expect(dlcWindow(page)).toContainText("Ninguno apuntado. Añade a mano lo que tengas.");
+  await expect(dlcWindow(page).getByRole("button", { name: "¿Qué trae?" })).toHaveCount(0);
+  await expect(dlcWindow(page).getByRole("button", { name: "Añadir a mano" })).toBeVisible();
 });
 
-test("un juego sin DLC apuntado enseña la ventana pequeña con el botón", async ({ page }) => {
+test("la ventana enseña sola lo que trae según IGDB: lo tuyo con su estado y lo demás, «No lo tienes»", async ({ page }) => {
+  const wish = fullWish({ title: "Batman: Arkham Knight - Season of Infamy", igdbId: 12 });
+  await onDetail(page, { games: [arkham, family], copies: [ps4(arkham), ps4(family)], wishlist: [wish], open: arkham });
+  const win = dlcWindow(page);
+  await expect(win.getByText("Tienes 1 DLC de 2 · 0 superados")).toBeVisible();
+  await expect(win.getByRole("list", { name: "Contenido descargable" }).getByRole("combobox", { name: `Estado de ${family.title}` })).toBeVisible();
+  // Lo que no tienes, sin estado; si lo deseas, lo dice.
+  const missing = win.getByRole("list", { name: "No lo tienes" }).getByRole("listitem");
+  await expect(missing).toHaveCount(1);
+  await expect(missing).toContainText("Season of Infamy · expansión");
+  await expect(missing).toContainText("En tus deseos");
+  await expect(missing.getByRole("combobox")).toHaveCount(0);
+  // Los packs (trajes, extras), plegados.
+  await expect(win.getByRole("list", { name: "Packs que no tienes" })).toHaveCount(0);
+  await win.getByRole("button", { name: "Ver los 3 packs (trajes, extras)" }).click();
+  const packs = win.getByRole("list", { name: "Packs que no tienes" }).getByRole("listitem");
+  await expect(packs).toHaveCount(3);
+  await expect(packs.first()).toContainText("No lo tienes");
+  await win.getByRole("button", { name: "Ocultar los packs" }).click();
+  await expect(packs).toHaveCount(0);
+});
+
+test("lo de IGDB se pregunta una vez y se recuerda; «¿Qué trae?» lo pone al día", async ({ page }) => {
+  const extra = cat(16, "Batman: Arkham Knight - Nueva historia", "dlc");
+  let withExtra = false;
+  const asked = await onDetail(page, {
+    games: [arkham],
+    copies: [ps4(arkham)],
+    open: arkham,
+    contents: (id) =>
+      new Promise((done) => setTimeout(() => done({ json: { ok: true, ...CONTENTS[id], items: [...CONTENTS[id].items, ...(withExtra ? [extra] : [])] } }), 800)),
+  });
+  const win = dlcWindow(page);
+  await expect(win).toContainText("Mirando en IGDB qué tiene…");
+  await expect(win.getByText("No tienes ninguno de los 2 DLC.")).toBeVisible();
+  await page.reload();
+  await expect(win.getByText("No tienes ninguno de los 2 DLC.")).toBeVisible();
+  expect(asked.count).toBe(1);
+
+  withExtra = true;
+  await askIn(page).click();
+  await sheet(page, "Batman: Arkham Knight").getByRole("button", { name: "No tengo ninguno" }).click();
+  await expect(win.getByText("No tienes ninguno de los 3 DLC.")).toBeVisible();
+  await expect(win.getByRole("list", { name: "No lo tienes" })).toContainText("Nueva historia");
+  expect(asked.count).toBe(2);
+});
+
+test("«Añadir a mano» apunta un DLC que IGDB no tiene dentro del juego; «Deshacer» lo quita", async ({ page }) => {
   await onDetail(page, { games: [arkham], copies: [ps4(arkham)], open: arkham });
-  await expect(dlcWindow(page)).toContainText("Ninguno apuntado. Mira en IGDB qué tiene y marca lo que tengas.");
-  await expect(dlcWindow(page).getByRole("button", { name: "¿Qué trae?" })).toBeVisible();
+  const win = dlcWindow(page);
+  await win.getByRole("button", { name: "Añadir a mano" }).click();
+  const dialog = page.getByRole("dialog", { name: "Añadir a «Batman: Arkham Knight»" });
+  await expect(dialog.getByLabel("Nombre")).toBeFocused();
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(dialog.getByText("Escribe su nombre.")).toBeVisible();
+  await dialog.getByLabel("Nombre").fill("Misión de un fan");
+  await dialog.getByRole("radiogroup", { name: "Qué es" }).getByRole("radio", { name: "Expansión" }).click();
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("«Misión de un fan» añadido a Batman: Arkham Knight")).toBeVisible();
+  await expect(win.getByText("Tienes 1 DLC de 3 · 0 superados")).toBeVisible();
+  const own = win.getByRole("list", { name: "Contenido descargable" });
+  await expect(own).toContainText("Misión de un fan · expansión");
+  await expect(win.getByRole("button", { name: "Añadir a mano" })).toBeFocused();
+
+  // Va dentro del juego: su ficha vuelve a él, con su copia en la misma plataforma.
+  await own.getByRole("link", { name: "Misión de un fan" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Misión de un fan" })).toBeVisible();
+  await expect(page.getByRole("link", { name: `DLC de «${arkham.title}»` })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tus copias" })).toContainText("PS4");
+  await page.goBack();
+  await win.getByRole("button", { name: "Añadir a mano" }).click();
+  await dialog.getByLabel("Nombre").fill("Otra cosa");
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(own).toContainText("Otra cosa · DLC");
+  await page.getByRole("listitem").filter({ hasText: "«Otra cosa» añadido" }).getByRole("button", { name: "Deshacer" }).click();
+  await expect(own).not.toContainText("Otra cosa");
+});
+
+test("sin IGDB o en una colección, lo añadido a mano va «En un pack con» el juego", async ({ page }) => {
+  const loose = game("Juego sin IGDB", null);
+  const bioshock = game("BioShock: The Collection", 9, "bundle");
+  await onDetail(page, { games: [loose, bioshock], copies: [ps4(loose), ps4(bioshock)], open: loose });
+  await dlcWindow(page).getByRole("button", { name: "Añadir a mano" }).click();
+  const dialog = page.getByRole("dialog", { name: "Añadir a «Juego sin IGDB»" });
+  await dialog.getByLabel("Nombre").fill("Capítulo extra");
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(dlcWindow(page).getByRole("list", { name: "Contenido descargable" })).toContainText("Capítulo extra");
+
+  // En una colección se puede apuntar un juego: entra en «Incluye».
+  await page.goto(`/juego/${bioshock.id}`);
+  const inc = page.getByRole("region", { name: "Incluye" });
+  await inc.getByRole("button", { name: "Añadir a mano" }).click();
+  const more = page.getByRole("dialog", { name: "Añadir a «BioShock: The Collection»" });
+  await expect(more.getByRole("radiogroup", { name: "Qué es" }).getByRole("radio", { name: "Juego" })).toHaveAttribute("aria-checked", "true");
+  await more.getByLabel("Nombre").fill("BioShock 2: Minerva's Den");
+  await more.getByRole("button", { name: "Añadir", exact: true }).click();
+  const list = inc.getByRole("list", { name: "Incluye" });
+  await expect(list).toContainText("BioShock 2: Minerva's Den");
+  await list.getByRole("link", { name: "BioShock 2: Minerva's Den" }).click();
+  await expect(page.getByRole("link", { name: `En «${bioshock.title}»` })).toBeVisible();
 });
 
 const askIn = (page: Page, region = "Contenido descargable") => page.getByRole("region", { name: region }).getByRole("button", { name: "¿Qué trae?" });
@@ -138,7 +243,8 @@ test("mientras busca, el botón dice «Buscando…» y no abre dos hojas", async
   await expect(busy).toBeDisabled();
   await busy.click({ force: true });
   await expect(sheet(page, "Batman: Arkham Knight")).toHaveCount(1);
-  expect(asked.count).toBe(1);
+  // Una pregunta al abrir la ficha (la lista de la ventana) y otra al pedirlo: no dos.
+  expect(asked.count).toBe(2);
   await sheet(page, "Batman: Arkham Knight").getByRole("button", { name: "No tengo ninguno" }).click();
 
   // Si sales de la ficha mientras busca, la respuesta tardía no abre nada.
@@ -171,8 +277,9 @@ test("con una sola copia no hay que elegir", async ({ page }) => {
 test("en una colección, el botón va en «Incluye»", async ({ page }) => {
   const bioshock = game("BioShock: The Collection", 9, "bundle");
   await onDetail(page, { games: [bioshock], copies: [ps4(bioshock)], open: bioshock });
-  await expect(page.getByRole("region", { name: "Contenido descargable" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Incluye" })).toContainText("Ninguno apuntado");
+  // Lo que trae según IGDB: sus juegos, en «Incluye»; sus packs, en «Contenido descargable» (sin los botones).
+  await expect(page.getByRole("region", { name: "Incluye" })).toContainText("No tienes ninguno de los 3 juegos.");
+  await expect(page.getByRole("region", { name: "Contenido descargable" }).getByRole("button", { name: "¿Qué trae?" })).toHaveCount(0);
   await askIn(page, "Incluye").click();
   const dialog = sheet(page, "BioShock: The Collection");
   await expect(dialog.getByRole("checkbox", { name: "BioShock Remastered" })).toBeChecked();
@@ -196,7 +303,7 @@ test("en el móvil, el botón se ve también con la ventana plegada y no tapa «
   expect(await overlap(win.getByRole("button", { name: "Ocultar Contenido descargable" }))).toBe(false);
   await win.getByRole("button", { name: "Ocultar Contenido descargable" }).click();
   expect(await overlap(win.getByRole("button", { name: "Mostrar Contenido descargable" }))).toBe(false);
-  await expect(win.getByText("1 DLC · 0 superados")).toBeHidden();
+  await expect(win.getByText(/0 superados/)).toBeHidden();
 });
 
 /** ¿Se pisan el botón «¿Qué trae?» y el de plegar de su ventana? */

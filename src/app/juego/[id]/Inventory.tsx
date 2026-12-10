@@ -242,10 +242,10 @@ export function Copies({
   const { actions } = useLibrary();
   const { details, detailsShown } = useAddGame();
   const arrived = details.gameId === gameId;
-  // Hasta que toques una: la que llega del cofre (o la primera), una sola copia abierta; con varias, cada una en su línea.
-  // Lo del cofre se recuerda al llegar, porque después el aviso se borra.
+  // Las copias llegan plegadas, cada una en su línea; solo se abre sola la que llega del cofre con «Apuntar detalles»
+  // (o la primera). Lo del cofre se recuerda al llegar, porque después el aviso se borra.
   const [chosen, setChosen] = useState<string | null | undefined>(() => (arrived ? (details.copyId ?? FIRST) : undefined));
-  const openId = chosen === FIRST ? (copies[0]?.id ?? null) : chosen !== undefined ? chosen : copies.length === 1 ? copies[0].id : null;
+  const openId = chosen === FIRST ? (copies[0]?.id ?? null) : chosen ?? null;
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (openId) onCurrentCopy?.(openId);

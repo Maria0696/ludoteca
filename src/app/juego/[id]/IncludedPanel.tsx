@@ -1,35 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import type { ContentRow } from "@/lib/contents";
 import type { Game } from "@/lib/model";
 import styles from "./adventure.module.css";
-import { NONE_YET } from "./DlcPanel";
-import { StatusList } from "./StatusList";
+import { InsideList, type InsideWords } from "./InsideList";
+import type { IgdbContents } from "./useIgdbContents";
+
+const games = (n: number) => `${n} ${n === 1 ? "juego" : "juegos"}`;
+const WORDS: InsideWords = { label: "Incluye", count: games, total: games, nothing: "IGDB no sabe qué juegos trae." };
 
 /**
- * Los juegos que vienen en una colección: cada uno con su estado; su nombre, entero, lleva a su ficha. `action` va junto
- * al título («¿Qué trae?»); sin juegos dentro, la ventana solo invita a preguntarlo.
+ * Los juegos que vienen en una colección: los tuyos, cada uno con su estado y su nombre, entero, llevando a su ficha; y los
+ * que trae según IGDB y no tienes. `action` va junto al título («¿Qué trae?», «Añadir a mano»).
  */
-export function IncludedPanel({ included, action }: { included: Game[]; action?: React.ReactNode }) {
-  const done = included.filter((g) => g.status === "completado").length;
+export function IncludedPanel({ included, missing, igdb, action }: { included: Game[]; missing: ContentRow[]; igdb: IgdbContents | null; action?: React.ReactNode }) {
   return (
     <>
       <div className={styles.panelTop}>
         <h2 id="incluye" className={styles.panelHead}>
           Incluye
         </h2>
-        {action}
+        {action && <div className={styles.panelActions}>{action}</div>}
       </div>
-      {included.length === 0 ? (
-        <p className={styles.dlcSummary}>{NONE_YET}</p>
-      ) : (
-        <>
-          <p className={styles.dlcSummary}>
-            {included.length} {included.length === 1 ? "juego" : "juegos"} · {done} {done === 1 ? "superado" : "superados"}
-          </p>
-          <StatusList label="Incluye" items={included} name={(g) => <Link href={`/juego/${g.id}`}>{g.title}</Link>} />
-        </>
-      )}
+      <InsideList owned={included} missing={missing} igdb={igdb} canAdd={!!action} words={WORDS} name={(g) => <Link href={`/juego/${g.id}`}>{g.title}</Link>} />
     </>
   );
 }
