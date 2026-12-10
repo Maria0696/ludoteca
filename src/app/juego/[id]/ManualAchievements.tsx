@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardPaste, ImageUp, Pencil, Plus, Trophy } from "lucide-react";
+import { ClipboardPaste, ImageUp, Plus, Trophy } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DateInput } from "@/components/ui/DateInput";
@@ -18,8 +18,8 @@ import { iconFromFile, isIconSource } from "./iconFile";
  * imagen, su nombre, su % y su fecha), pero los escribes tú, de uno en uno o pegando una lista.
  */
 
-/** Qué diálogo de los logros a mano está abierto: apuntar uno o pegar una lista. */
-export type ManualDialog = "uno" | "lista";
+/** Qué diálogo de los logros a mano está abierto: apuntar uno, pegar una lista o cambiar uno (por su `api`). */
+export type ManualDialog = "uno" | "lista" | { edit: string };
 
 /** Un día (AAAA-MM-DD) como momento del logro: a mediodía, para que en ningún huso cambie de día. */
 const atNoon = (iso: string) => `${iso}T12:00:00.000Z`;
@@ -38,42 +38,20 @@ function useSaveManual(game: Game, rec: GameAchievements | undefined) {
  * «Añadir logro» y «Pegar una lista». Solo los botones: los diálogos los abre el panel, para que sigan abiertos aunque
  * los botones cambien de sitio (al entrar el primer logro pasan de la ventana vacía a junto al progreso).
  */
-export function ManualTools({ addLabel = "Añadir logro", onOpen }: { addLabel?: string; onOpen: (d: ManualDialog) => void }) {
+export function ManualTools({ addLabel = "Añadir logro", quiet = false, onOpen }: { addLabel?: string; quiet?: boolean; onOpen: (d: ManualDialog) => void }) {
+  // Junto al progreso, discretos, como «Mirados hace…» en los de Steam; en la ventana vacía, a la vista.
+  const look = quiet ? `btn btn-sm btn-quiet ${styles.quietTool}` : adventure.add;
   return (
     <div className={styles.tools}>
-      <button type="button" className={adventure.add} data-manual-tool="uno" onClick={() => onOpen("uno")}>
+      <button type="button" className={look} data-manual-tool="uno" onClick={() => onOpen("uno")}>
         <Plus aria-hidden />
         {addLabel}
       </button>
-      <button type="button" className={adventure.add} data-manual-tool="lista" onClick={() => onOpen("lista")}>
+      <button type="button" className={look} data-manual-tool="lista" onClick={() => onOpen("lista")}>
         <ClipboardPaste aria-hidden />
         Pegar una lista
       </button>
     </div>
-  );
-}
-
-/** En la esquina de cada logro a mano: el lápiz, que abre el editor (para cambiarlo, marcarlo o borrarlo). */
-export function ManualCardActions({ game, rec, item }: { game: Game; rec: GameAchievements; item: Achievement }) {
-  const [editing, setEditing] = useState(false);
-  const editRef = useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      <button ref={editRef} type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.edit}`} aria-label={`Cambiar «${item.name}»`} title="Cambiar" onClick={() => setEditing(true)}>
-        <Pencil aria-hidden />
-      </button>
-      {editing && (
-        <AchievementEditor
-          game={game}
-          rec={rec}
-          item={item}
-          onClose={() => {
-            setEditing(false);
-            requestAnimationFrame(() => editRef.current?.focus());
-          }}
-        />
-      )}
-    </>
   );
 }
 
