@@ -14,6 +14,9 @@ test("cada copia enseña sus datos y se cambian sin abrir ninguna ventana", asyn
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Celeste", platform: "Switch", format: "Físico" });
   const inventory = await openFicha(page, "Celeste");
+  // Las copias llegan plegadas: se abre la que se quiere ver.
+  await expect(copyRow(inventory, "Switch")).toHaveAttribute("aria-expanded", "false");
+  await copyRow(inventory, "Switch").click();
 
   await inventory.getByRole("button", { name: /^Tienda/ }).click();
   await inventory.getByLabel("Tienda").fill("GAME");
@@ -104,6 +107,7 @@ test("«En tu ludoteca» es la fecha de compra apuntada, no el día de meterlo e
   const record = page.getByRole("region", { name: "Tu partida" }).getByRole("listitem").filter({ hasText: "En tu ludoteca" });
   await expect(record).toContainText("---");
 
+  await copyRow(inventory, "Switch 2").click();
   await inventory.getByRole("button", { name: /^Fecha de adquisición/ }).click();
   await inventory.getByLabel("Fecha de adquisición").fill("05/11/2026");
   await inventory.getByLabel("Fecha de adquisición").press("Enter");
@@ -124,6 +128,7 @@ test("un juego sin copias lo dice y deja añadir una", async ({ page }) => {
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Inside", platform: "PS4" });
   const inventory = await openFicha(page, "Inside");
+  await copyRow(inventory, "PS4").click();
   await inventory.getByRole("button", { name: "Eliminar la copia de PS4" }).click();
   await expect(inventory.getByText("Aún no tienes ninguna copia.", { exact: false })).toBeVisible();
   await inventory.getByRole("button", { name: "Añadir copia" }).click();
@@ -134,6 +139,7 @@ test("una copia física no pregunta por caja ni carátula: se dan por hechas; un
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "Celeste", platform: "Switch", format: "Físico" });
   const inventory = await openFicha(page, "Celeste");
+  await copyRow(inventory, "Switch").click();
   await expect(inventory.getByRole("button", { name: /^Tienda/ })).toBeVisible();
   await expect(inventory.getByLabel(/^Tengo caja/)).toHaveCount(0);
   await expect(inventory.getByLabel("Tiene la carátula completa")).toHaveCount(0);

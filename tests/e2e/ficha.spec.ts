@@ -196,7 +196,7 @@ test("las casillas de empezar y terminar se marcan y desmarcan; las de datos son
   await expect(status.getByRole("radio", { name: "Completado" })).toHaveAttribute("aria-checked", "true");
 });
 
-test("el nombre y los estados van en una sola línea, y las ventanas alineadas", async ({ page }) => {
+test("el nombre y los estados van en una sola línea, y las ventanas alineadas y del mismo alto", async ({ page }) => {
   await openApp(page, "/biblioteca");
   await addGame(page, { title: "The Legend of Zelda: Tears of the Kingdom", platform: "Switch", format: "Físico" });
   await cards(page).getByRole("link", { name: /Tears of the Kingdom/ }).click();
@@ -209,10 +209,13 @@ test("el nombre y los estados van en una sola línea, y las ventanas alineadas",
   const tops = await page.getByRole("radiogroup", { name: "Estado" }).getByRole("radio").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
 
-  // Tu partida y tus copias, a la par; encima, el marcador a todo el ancho.
+  // Tu partida y tus copias, a la par y del mismo alto; las copias, recogidas; encima, el marcador a todo el ancho.
+  const copies = page.getByRole("region", { name: "Tus copias" });
+  await expect(copies.getByRole("button", { name: /^Switch Físico/ })).toHaveAttribute("aria-expanded", "false");
   const left = await page.getByRole("region", { name: "Tu partida" }).boundingBox();
-  const right = await page.getByRole("region", { name: "Tus copias" }).boundingBox();
+  const right = await copies.boundingBox();
   expect(Math.round(left!.y)).toBe(Math.round(right!.y));
+  expect(Math.round(left!.height)).toBe(Math.round(right!.height));
   expect(right!.x).toBeGreaterThan(left!.x + left!.width);
   const score = await page.getByRole("region", { name: "Marcador" }).boundingBox();
   expect(score!.y + score!.height).toBeLessThan(left!.y);
@@ -820,6 +823,7 @@ test("«Tus copias» dice cuánto pagaste y a cuánto sale la hora jugada", asyn
   await page.getByLabel("Horas jugadas").press("Enter");
   await expect(copies).toContainText("Pagaste 24,99 €");
   await expect(copies).not.toContainText("por hora jugada");
+  await copies.getByRole("button", { name: / (Físico|Digital)/ }).first().click();
   await copies.getByRole("button", { name: /^Precio: 24,99/ }).click();
   await copies.getByLabel("Precio").fill("");
   await copies.getByLabel("Precio").press("Enter");

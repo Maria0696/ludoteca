@@ -25,6 +25,8 @@ test("añadir un juego, editarlo y conservar los cambios tras recargar", async (
 
   // La copia se rellena en el inventario: precio y estantería, como digital con caja decorativa.
   const inventory = page.getByRole("region", { name: "Tus copias" });
+  // Las copias llegan plegadas: se abre la suya.
+  await inventory.getByRole("button", { name: / (Físico|Digital)/ }).first().click();
   await inventory.getByRole("button", { name: /^Precio/ }).click();
   await inventory.getByLabel("Precio").fill("14,99");
   await inventory.getByLabel("Precio").press("Enter");
@@ -42,6 +44,7 @@ test("añadir un juego, editarlo y conservar los cambios tras recargar", async (
   await expect(page.getByRole("button", { name: /^Horas jugadas: 12 h/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Notas: Me falta el Panteón\./ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tus copias" }).getByText("14,99 €", { exact: false }).first()).toBeVisible();
+  await inventory.getByRole("button", { name: / (Físico|Digital)/ }).first().click();
   await expect(inventory.getByRole("button", { name: /^Precio: 14,99/ })).toBeVisible();
   await expect(inventory.getByRole("button", { name: /^Ubicación: Balda 2/ })).toBeVisible();
   await expect(inventory.getByLabel("Tengo caja (decorativa)")).toBeChecked();

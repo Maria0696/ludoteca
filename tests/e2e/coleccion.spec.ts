@@ -283,6 +283,7 @@ test("desde el ⋯ de un juego que no tienes, «Lo tengo en una colección» mar
   const inventory = page.getByRole("region", { name: "Tus copias" });
   await expect(inventory).toContainText("PS4");
   await expect(inventory).toContainText("Digital");
+  await inventory.getByRole("button", { name: /^PS4 Digital/ }).click();
   await expect(inventory.getByRole("combobox", { name: "Cómo lo conseguiste" })).toHaveValue("pack");
   await expect(inventory).toContainText("Kingdom Hearts HD 1.5 + 2.5 ReMIX");
 });
@@ -333,7 +334,9 @@ test("si IGDB no sabe en qué colección viene, se elige a mano con qué juego t
   await page.getByRole("list", { name: "Incluye" }).getByRole("link", { name: "Kingdom Hearts II Final Mix" }).click();
   // Con su ficha de IGDB, y su copia en un pack con el juego que elegiste.
   await expect(page.getByText("Sora vuelve.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Tus copias" })).toContainText("Kingdom Hearts 3D: Dream Drop Distance");
+  const copies = page.getByRole("region", { name: "Tus copias" });
+  await copies.getByRole("button", { name: / (Físico|Digital)/ }).first().click();
+  await expect(copies).toContainText("Kingdom Hearts 3D: Dream Drop Distance");
 });
 
 test("aunque IGDB conozca colecciones, se puede elegir otro juego tuyo", async ({ page }) => {

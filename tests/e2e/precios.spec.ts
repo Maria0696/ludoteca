@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { addGame, loadDemo, openApp } from "./helpers";
 
 /* El precio de una copia: un importe, o por qué no lo tiene (regalo, gratis, en un pack, no lo sé). */
@@ -7,7 +7,13 @@ async function inventoryOf(page: Page, title: string) {
   await page.goto("/biblioteca?agrupar=ninguno");
   await page.getByRole("link", { name: new RegExp(`^${title}`) }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  return page.getByRole("region", { name: "Tus copias" });
+  return openFirstCopy(page.getByRole("region", { name: "Tus copias" }));
+}
+
+/** Las copias llegan plegadas: abre la primera (su línea empieza por la plataforma y el formato). */
+async function openFirstCopy(inventory: Locator) {
+  await inventory.getByRole("button", { name: / (Físico|Digital)/ }).first().click();
+  return inventory;
 }
 
 test("el precio puede ser un importe, un regalo, gratis, de un pack o no saberse", async ({ page }) => {
@@ -42,6 +48,7 @@ test("el precio puede ser un importe, un regalo, gratis, de un pack o no saberse
   await inventory.getByLabel("En un pack con").press("Enter");
   await expect(inventory.getByRole("button", { name: /^En un pack con: Hades/ })).toBeVisible();
   await page.reload();
+  await openFirstCopy(inventory);
   await expect(how).toHaveValue("pack");
   await expect(inventory.getByRole("button", { name: /^En un pack con: Hades/ })).toBeVisible();
 

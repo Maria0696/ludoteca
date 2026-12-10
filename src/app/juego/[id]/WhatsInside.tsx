@@ -8,6 +8,7 @@ import { contentRows } from "@/lib/contents";
 import { type Copy, FORMAT_LABEL, type Game } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import styles from "./adventure.module.css";
+import { saveContents } from "./useIgdbContents";
 
 /** En la ficha lo pides tú: se espera más que al añadir. */
 const ASK_WAIT_MS = 15_000;
@@ -43,6 +44,8 @@ export function WhatsInside({ game, copies, copyId }: { game: Game; copies: Copy
     ask.current = controller;
     const answer = await askContents(game.igdbId, { signal: controller.signal, waitMs: ASK_WAIT_MS });
     if (!answer) return;
+    // Lo que responde pone al día la lista de la ventana.
+    saveContents(game.igdbId, answer);
     setAsking(false);
     setChosenId(null);
     if (answer.kind !== "found") return setSheet({ kind: answer.kind });

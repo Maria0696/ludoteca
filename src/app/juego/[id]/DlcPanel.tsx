@@ -1,51 +1,62 @@
 "use client";
 
 import Link from "next/link";
-import type { Game } from "@/lib/model";
+import type { ContentRow } from "@/lib/contents";
 import { dlcName } from "@/lib/dlc";
+import type { Game } from "@/lib/model";
 import styles from "./adventure.module.css";
-import { StatusList } from "./StatusList";
-
-/** La ventana sin nada dentro, cuando se puede preguntar qué trae. */
-export const NONE_YET = "Ninguno apuntado. Mira en IGDB qué tiene y marca lo que tengas.";
+import { InsideList, type InsideWords } from "./InsideList";
+import type { IgdbContents } from "./useIgdbContents";
 
 const KIND: Partial<Record<NonNullable<Game["gameType"]>, string>> = { dlc: "DLC", expansion: "expansión", pack: "pack" };
 
+const WORDS: InsideWords = {
+  label: "Contenido descargable",
+  count: (n) => `${n} DLC`,
+  total: (n) => `${n} DLC`,
+  nothing: "IGDB no tiene DLC de este juego.",
+};
+
 /**
- * El contenido descargable de un juego: cada uno con su estado; su nombre lleva a su ficha. `action` va junto al título
- * («¿Qué trae?»); sin DLC apuntado, la ventana solo invita a preguntarlo.
+ * El contenido descargable de un juego: el tuyo, cada uno con su estado y su nombre llevando a su ficha; y el que trae
+ * según IGDB y no tienes. `action` va junto al título («¿Qué trae?», «Añadir a mano»).
  */
-export function DlcPanel({ game, dlc, action }: { game: Game; dlc: Game[]; action?: React.ReactNode }) {
-  const done = dlc.filter((d) => d.status === "completado").length;
+export function DlcPanel({
+  game,
+  dlc,
+  missing,
+  igdb,
+  action,
+}: {
+  game: Game;
+  dlc: Game[];
+  missing: ContentRow[];
+  igdb: IgdbContents | null;
+  action?: React.ReactNode;
+}) {
   return (
     <>
       <div className={styles.panelTop}>
         <h2 id="contenido-descargable" className={styles.panelHead}>
           Contenido descargable
         </h2>
-        {action}
+        {action && <div className={styles.panelActions}>{action}</div>}
       </div>
-      {dlc.length === 0 ? (
-        <p className={styles.dlcSummary}>{NONE_YET}</p>
-      ) : (
-        <>
-          <p className={styles.dlcSummary}>
-            {dlc.length} DLC · {done} {done === 1 ? "superado" : "superados"}
-          </p>
-          <StatusList
-            label="Contenido descargable"
-            items={dlc}
-            name={(d) => (
-              <>
-                <Link href={`/juego/${d.id}`} aria-label={d.title}>
-                  {dlcName(d.title, game.title)}
-                </Link>
-                {d.gameType && KIND[d.gameType] && <small> · {KIND[d.gameType]}</small>}
-              </>
-            )}
-          />
-        </>
-      )}
+      <InsideList
+        owned={dlc}
+        missing={missing}
+        igdb={igdb}
+        canAdd={!!action}
+        words={WORDS}
+        name={(d) => (
+          <>
+            <Link href={`/juego/${d.id}`} aria-label={d.title}>
+              {dlcName(d.title, game.title)}
+            </Link>
+            {d.gameType && KIND[d.gameType] && <small> · {KIND[d.gameType]}</small>}
+          </>
+        )}
+      />
     </>
   );
 }
