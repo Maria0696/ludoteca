@@ -1,11 +1,15 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import { ARCADE_STATUS } from "@/components/ui/StatusMark";
 import { type Game, type GameStatus, GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import styles from "./adventure.module.css";
 
-/** Lo que va dentro de un juego (su DLC, los juegos de una colección): cada uno con su nombre y su estado, que se cambia aquí. */
+/**
+ * Lo que va dentro de un juego (su DLC, los juegos de una colección): cada uno con su nombre y su estado, que se cambia aquí,
+ * y su papelera, que lo borra de la biblioteca con sus copias (con «Deshacer», como desde su ficha).
+ */
 export function StatusList({ label, items, name }: { label: string; items: Game[]; name: (g: Game) => React.ReactNode }) {
   const { actions } = useLibrary();
   return (
@@ -25,6 +29,9 @@ export function StatusList({ label, items, name }: { label: string; items: Game[
               </option>
             ))}
           </select>
+          <button type="button" className={styles.dlcDelete} aria-label={`Borrar «${g.title}»`} title="Borrar" onClick={() => actions.deleteGame(g.id)}>
+            <Trash2 aria-hidden />
+          </button>
         </li>
       ))}
     </ul>

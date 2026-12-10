@@ -119,12 +119,12 @@ test.describe("colecciones en la Biblioteca", () => {
     await expect(page.getByLabel("Partidas guardadas").getByText("Kingdom Hearts III", { exact: true })).toBeVisible();
   });
 
-  test("en la ficha de la colección, «Incluye» con el estado de cada juego; desde uno se vuelve a la colección", async ({ page }) => {
+  test("en la ficha de la colección, «Juegos» con el estado de cada uno; desde uno se vuelve a la colección", async ({ page }) => {
     await seedLibrary(page, { games: LIB, copies: LIB_COPIES });
     await page.goto(`/juego/${remix.id}`);
-    const panel = page.getByRole("region", { name: "Incluye" });
+    const panel = page.getByRole("region", { name: "Juegos" });
     await expect(panel.getByText("3 juegos · 1 superado")).toBeVisible();
-    const list = panel.getByRole("list", { name: "Incluye" });
+    const list = panel.getByRole("list", { name: "Juegos" });
     await expect(list.getByRole("link")).toHaveText([finalMix.title, chain.title, kh2.title]);
     await panel.getByRole("combobox", { name: `Estado de ${chain.title}` }).selectOption("completado");
     await expect(panel.getByText("3 juegos · 2 superados")).toBeVisible();
@@ -133,17 +133,17 @@ test.describe("colecciones en la Biblioteca", () => {
     await page.getByRole("link", { name: `En «${remix.title}»` }).click();
     await expect(page.getByRole("heading", { level: 1, name: remix.title })).toBeVisible();
 
-    // Con juegos y DLC, «Incluye» va antes; el DLC de pack vuelve a su pack.
+    // Con juegos y DLC, «Juegos» va antes; el DLC de pack vuelve a su pack.
     await page.goto(`/juego/${kh3Bundle.id}`);
-    const inc = await page.getByRole("region", { name: "Incluye" }).boundingBox();
-    const dlc = await page.getByRole("region", { name: "Contenido descargable" }).boundingBox();
+    const inc = await page.getByRole("region", { name: "Juegos" }).boundingBox();
+    const dlc = await page.getByRole("region", { name: "DLC" }).boundingBox();
     expect(inc!.y).toBeLessThan(dlc!.y);
     await page.goto(`/juego/${reMind.id}`);
     await expect(page.getByRole("link", { name: `DLC de «${kh3Bundle.title}»` })).toBeVisible();
     // Sin juegos dentro, no hay panel.
     await page.goto(`/juego/${wars.id}`);
     await expect(page.getByRole("heading", { level: 1, name: wars.title })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Incluye" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Juegos" })).toHaveCount(0);
   });
 });
 
@@ -331,7 +331,7 @@ test("si IGDB no sabe en qué colección viene, se elige a mano con qué juego t
   await openApp(page, "/biblioteca?agrupar=ninguno");
   await expect(page.getByRole("link", { name: /^Kingdom Hearts II Final Mix/ })).toHaveCount(0);
   await page.getByRole("link", { name: /^Kingdom Hearts 3D: Dream Drop Distance/ }).filter({ hasText: "+1 juego" }).click();
-  await page.getByRole("list", { name: "Incluye" }).getByRole("link", { name: "Kingdom Hearts II Final Mix" }).click();
+  await page.getByRole("list", { name: "Juegos" }).getByRole("link", { name: "Kingdom Hearts II Final Mix" }).click();
   // Con su ficha de IGDB, y su copia en un pack con el juego que elegiste.
   await expect(page.getByText("Sora vuelve.")).toBeVisible();
   const copies = page.getByRole("region", { name: "Tus copias" });

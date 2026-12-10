@@ -70,9 +70,9 @@ test("en la Biblioteca, el DLC no tiene tarjeta ni cuenta: su juego lleva «+N D
 test("en la ficha, su contenido descargable con el estado de cada uno; desde un DLC se vuelve a su juego", async ({ page }) => {
   await withLibrary(page);
   await page.goto(`/juego/${re7.id}`);
-  const panel = page.getByRole("region", { name: "Contenido descargable" });
+  const panel = page.getByRole("region", { name: "DLC" });
   await expect(panel.getByText("2 DLC · 0 superados")).toBeVisible();
-  const list = panel.getByRole("list", { name: "Contenido descargable" });
+  const list = panel.getByRole("list", { name: "DLC", exact: true });
   await expect(list.getByRole("link")).toHaveText(["End of Zoe", "Not A Hero"]);
   await panel.getByRole("combobox", { name: `Estado de ${hero.title}` }).selectOption("completado");
   await expect(panel.getByText("2 DLC · 1 superado")).toBeVisible();
@@ -85,7 +85,7 @@ test("en la ficha, su contenido descargable con el estado de cada uno; desde un 
   // Un juego de IGDB sin DLC apuntado también tiene su ventana: lo que diga IGDB (aquí no responde) y sus botones.
   await page.goto(`/juego/${hades.id}`);
   await expect(page.getByRole("heading", { level: 1, name: "Hades" })).toBeVisible();
-  const empty = page.getByRole("region", { name: "Contenido descargable" });
+  const empty = page.getByRole("region", { name: "Contenido" });
   await expect(empty).toContainText("IGDB no responde ahora");
   await expect(empty.getByRole("list")).toHaveCount(0);
   await expect(empty.getByRole("button", { name: "¿Qué trae?" })).toBeVisible();

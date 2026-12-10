@@ -22,12 +22,11 @@ import { storyPosition } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
 import { AchievementsPanel, hasAchievementsPanel } from "./AchievementsPanel";
 import { AddByHand } from "./AddByHand";
+import { ContentsPanel } from "./ContentsPanel";
 import styles from "./adventure.module.css";
 import { AdventureMap } from "./AdventureMap";
 import { Celebration } from "./Celebration";
 import { CoverDialog } from "./CoverDialog";
-import { DlcPanel } from "./DlcPanel";
-import { IncludedPanel } from "./IncludedPanel";
 import { Copies } from "./Inventory";
 import { Journey, MorePanel, PlayOptions, Scoreboard, TechSheet } from "./panels";
 import { TROPHY_STAGE, keeperLine, reachedStages, stagesFor } from "./progress";
@@ -143,8 +142,8 @@ export function GameDetail({ id }: { id: string }) {
   const missing = found ? contentRows(found.source, found.items, game, library).filter((r) => !r.owned) : [];
   const missingGames = missing.filter((r) => r.group === "juegos");
   const missingDlc = missing.filter((r) => r.group !== "juegos");
-  // «¿Qué trae?» y «Añadir a mano» van en «Incluye» si es una colección y en «Contenido descargable» si no. Esa ventana
-  // sale siempre (salvo en un DLC, que no trae nada); la otra, si tiene algo.
+  // Todo va en la ventana «Contenido», con «¿Qué trae?» y «Añadir a mano» arriba: el apartado «Juegos» si es una colección
+  // y «DLC» si no salen siempre (salvo en un DLC, que no trae nada); el otro, si tiene algo.
   const isCollection = game.gameType === "bundle" || found?.source === "coleccion" || included.length > 0;
   const canAdd = mayContain(game) && copies.length > 0;
   const tools =
@@ -154,7 +153,7 @@ export function GameDetail({ id }: { id: string }) {
         {canAdd && <AddByHand key={game.id} game={game} copies={copies} copyId={copyId} collection={isCollection} />}
       </>
     ) : null;
-  const showIncluded = included.length > 0 || missingGames.length > 0 || (isCollection && mayContain(game));
+  const showGames = included.length > 0 || missingGames.length > 0 || (isCollection && mayContain(game));
   const showDlc = dlc.length > 0 || missingDlc.length > 0 || (!isCollection && mayContain(game));
   const update = (patch: Parameters<typeof actions.updateGame>[1]) => actions.updateGame(game.id, patch);
 
@@ -280,15 +279,9 @@ export function GameDetail({ id }: { id: string }) {
           <Copies key={details.round} gameId={game.id} copies={copies} hours={game.hoursPlayed} onAdd={() => openAdd({ gameId: game.id })} onCurrentCopy={setCopyId} />
         </div>
 
-        {showIncluded && (
-          <Foldable label="Incluye" labelledBy="incluye">
-            <IncludedPanel included={included} missing={missingGames} igdb={igdb} action={isCollection ? tools : null} />
-          </Foldable>
-        )}
-
-        {showDlc && (
-          <Foldable label="Contenido descargable" labelledBy="contenido-descargable">
-            <DlcPanel game={game} dlc={dlc} missing={missingDlc} igdb={igdb} action={isCollection ? null : tools} />
+        {(showGames || showDlc) && (
+          <Foldable label="Contenido" labelledBy="contenido-del-juego">
+            <ContentsPanel game={game} included={included} dlc={dlc} missingGames={missingGames} missingDlc={missingDlc} igdb={igdb} showGames={showGames} showDlc={showDlc} tools={tools} />
           </Foldable>
         )}
 
