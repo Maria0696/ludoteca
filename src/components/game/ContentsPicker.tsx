@@ -66,7 +66,8 @@ export function ContentsPicker({
   baseIgdbId: number | null;
   items: CatalogGame[];
   host: Game;
-  copy: { platform: string; format: Format };
+  /** La plataforma, el formato y la tienda (si la hay) con que entra lo marcado. */
+  copy: { platform: string; format: Format; store?: string | null };
   /** Dónde sale el aviso con «Deshacer», si el diálogo que la contiene sigue abierto (ver `AppToaster`). */
   toasterId?: string;
   /** Dentro de un diálogo normal (Deseos), no en el cofre: sin su panel y con sus colores. */

@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { canAskContents } from "../../src/lib/contents";
-import { type Copy, type Game, type GameType, type WishItem, createCopy, createGame } from "../../src/lib/model";
+import { type Copy, type Game, type GameType, type WishItem, copyLabels, createCopy, createGame } from "../../src/lib/model";
 import { seedLibrary } from "./helpers";
 import { CONTENTS, cat, fullWish } from "./igdb-contents";
 
@@ -176,6 +176,38 @@ test("«Añadir a mano» apunta un DLC que IGDB no tiene dentro del juego; «Des
   await expect(own).toContainText("Otra cosa · DLC");
   await page.getByRole("listitem").filter({ hasText: "«Otra cosa» añadido" }).getByRole("button", { name: "Deshacer" }).click();
   await expect(own).not.toContainText("Otra cosa");
+});
+
+test("las copias se distinguen al elegir: si coinciden, con su tienda; si aun así, con su puesto", () => {
+  const g = game("X", 1);
+  const pc = (store: string | null) => createCopy(g.id, { platform: "PC", format: "digital", store });
+  const ps = ps4(g);
+  const [steam, epic, a, b] = [pc("Steam"), pc("Epic Games"), pc(null), pc(null)];
+  const labels = copyLabels([ps, steam, epic, a, b]);
+  expect([ps, steam, epic, a, b].map((c) => labels.get(c.id))).toEqual([
+    "PS4 · Físico",
+    "PC · Digital · Steam",
+    "PC · Digital · Epic Games",
+    "PC · Digital · 1.ª copia",
+    "PC · Digital · 2.ª copia",
+  ]);
+});
+
+test("«Añadir a mano» con dos copias de PC en digital: se ve en cuál entra", async ({ page }) => {
+  const steam = createCopy(arkham.id, { platform: "PC", format: "digital", store: "Steam" });
+  const epic = createCopy(arkham.id, { platform: "PC", format: "digital", store: "Epic Games" });
+  await onDetail(page, { games: [arkham], copies: [steam, epic], open: arkham });
+  await dlcWindow(page).getByRole("button", { name: "Añadir a mano" }).click();
+  const dialog = page.getByRole("dialog", { name: "Añadir a «Batman: Arkham Knight»" });
+  const into = dialog.getByRole("radiogroup", { name: "Entra en" });
+  await expect(into.getByRole("radio")).toHaveText(["PC · Digital · Steam", "PC · Digital · Epic Games"]);
+  await into.getByRole("radio", { name: "PC · Digital · Epic Games" }).click();
+  await dialog.getByLabel("Nombre").fill("Misión de un fan");
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await dlcWindow(page).getByRole("list", { name: "Contenido descargable" }).getByRole("link", { name: "Misión de un fan" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Misión de un fan" })).toBeVisible();
+  await page.getByRole("region", { name: "Tus copias" }).getByRole("button", { name: /^PC Digital/ }).click();
+  await expect(page.getByRole("region", { name: "Tus copias" }).getByRole("button", { name: /^Tienda: Epic Games/ })).toBeVisible();
 });
 
 test("sin IGDB o en una colección, lo añadido a mano va «En un pack con» el juego", async ({ page }) => {

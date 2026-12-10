@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Dialog } from "@/components/ui/Dialog";
-import { type Copy, FORMAT_LABEL, type Game, type GameType } from "@/lib/model";
+import { type Copy, type Game, type GameType, copyLabels } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import styles from "./adventure.module.css";
 
@@ -14,7 +14,8 @@ const KIND_LABEL: Record<Kind, string> = { juego: "Juego", dlc: "DLC", expansion
 /**
  * «+ Añadir a mano»: un DLC, una expansión o un juego de la colección que IGDB no tiene, escrito por ti. Entra pendiente,
  * con una copia como la elegida en «Entra en», y dentro de este juego: el DLC, por su `versionOf` (si el juego es de
- * IGDB); lo de una colección o un juego sin IGDB, «En un pack con» él.
+ * IGDB); lo de una colección o un juego sin IGDB, «En un pack con» él. Su copia, en la tienda de la elegida (lo de la copia de
+ * Epic, en Epic).
  */
 export function AddByHand({ game, copies, copyId, collection }: { game: Game; copies: Copy[]; copyId: string | null; collection: boolean }) {
   const { actions } = useLibrary();
@@ -26,6 +27,7 @@ export function AddByHand({ game, copies, copyId, collection }: { game: Game; co
   const [submitted, setSubmitted] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const formId = useId();
+  const labels = copyLabels(copies);
   const copy = copies.find((c) => c.id === chosenId) ?? copies.find((c) => c.id === copyId) ?? copies[0];
   if (!copy) return null;
 
@@ -50,7 +52,7 @@ export function AddByHand({ game, copies, copyId, collection }: { game: Game; co
     const undo = actions.addGames([
       {
         game: { title: name, status: "pendiente", gameType: kind === "juego" ? null : kind, versionOf: kind === "juego" || pack ? null : game.igdbId },
-        copy: { platform: copy.platform, format: copy.format, ...(pack ? { priceKind: "pack" as const, bundleWith: game.title } : {}) },
+        copy: { platform: copy.platform, format: copy.format, store: copy.store, ...(pack ? { priceKind: "pack" as const, bundleWith: game.title } : {}) },
       },
     ]);
     toast(`«${name}» añadido a ${game.title}`, { action: { label: "Deshacer", onClick: undo } });
@@ -115,7 +117,7 @@ export function AddByHand({ game, copies, copyId, collection }: { game: Game; co
                 <div className="segmented" role="radiogroup" aria-labelledby={`${formId}-copia`}>
                   {copies.map((c) => (
                     <button key={c.id} type="button" role="radio" aria-checked={c.id === copy.id} onClick={() => setChosenId(c.id)}>
-                      {c.platform} · {FORMAT_LABEL[c.format]}
+                      {labels.get(c.id)}
                     </button>
                   ))}
                 </div>
