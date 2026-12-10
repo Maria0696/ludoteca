@@ -6,14 +6,14 @@ import { type ReactNode, useState } from "react";
 import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCard";
 import { SteamChooser } from "@/components/ui/StoreChooser";
 import { chooseSteamForGame, syncAchievements, usePendingSteamGames, useSteamProfilePrivate } from "@/lib/achievement-sync";
-import { completion, isManual, missingSorted, unlockedSorted } from "@/lib/achievements";
+import { completion, isManual, missingSorted, rarityTier, unlockedSorted } from "@/lib/achievements";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Achievement, Copy, Game, GameAchievements } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
-import { AchievementEditor, ManualCardActions, type ManualDialog, ManualTools, PasteList, manualDate } from "./ManualAchievements";
+import { AchievementEditor, type ManualDialog, ManualTools, PasteList, manualDate } from "./ManualAchievements";
 
 /** Qué logros se ven: todos (los que faltan y luego los conseguidos), solo los que faltan o solo los conseguidos. */
 type Show = "todos" | "faltan" | "conseguidos";
@@ -60,15 +60,20 @@ export function AchievementsPanel({ game }: { game: Game }) {
   const { library } = useLibrary();
   const rec = library.achievements.find((a) => a.gameId === game.id);
   const [dialog, setDialog] = useState<ManualDialog | null>(null);
+  // El que se cambia, si sigue ahí (si no, no se abre: sería otro «Añadir»).
+  const editing = typeof dialog === "object" && dialog ? rec?.items.find((i) => i.api === dialog.edit) : undefined;
   const close = () => {
     const was = dialog;
     setDialog(null);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-manual-tool="${was}"]`)?.focus());
+    // El foco vuelve a lo que lo abrió: el botón o, al cambiar uno, su tarjeta (si sigue ahí).
+    const back = typeof was === "object" && was ? `[data-logro="${CSS.escape(was.edit)}"] button` : `[data-manual-tool="${was}"]`;
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(back)?.focus());
   };
   return (
     <>
       <PanelBody game={game} rec={rec} onManual={setDialog} />
       {dialog === "uno" && <AchievementEditor game={game} rec={rec} onClose={close} />}
+      {editing && rec && <AchievementEditor game={game} rec={rec} item={editing} onClose={close} />}
       {dialog === "lista" && <PasteList game={game} rec={rec} onClose={close} />}
     </>
   );
@@ -107,8 +112,12 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
         {rec && rec.total > 0 ? (
           <Showcase
             rec={rec}
-            top={<ManualTools onOpen={onManual} />}
-            card={(a) => ({ meta: a.unlockedAt ? <span className="num">{manualDate(a)}</span> : undefined, actions: <ManualCardActions game={game} rec={rec} item={a} /> })}
+            top={<ManualTools quiet onOpen={onManual} />}
+            card={(a) => ({
+              meta: a.unlockedAt ? <span className="num">{manualDate(a)}</span> : undefined,
+              onOpen: () => onManual({ edit: a.api }),
+              openLabel: `Cambiar «${a.name}»`,
+            })}
           />
         ) : (
           <>
@@ -211,7 +220,7 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
  * La vitrina de un juego: el progreso (con `top` a su derecha), el más raro, qué ver, los que faltan y los conseguidos,
  * seis hasta pedir el resto. `card` da lo de debajo de cada logro: la fecha (solo en los conseguidos) y los botones.
  */
-function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; card: (a: Achievement) => { meta?: ReactNode; actions?: ReactNode } }) {
+function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; card: (a: Achievement) => { meta?: ReactNode; onOpen?: () => void; openLabel?: string } }) {
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [show, setShow] = useState<Show>("todos");
   const [all, setAll] = useState(false);
@@ -222,8 +231,8 @@ function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; c
   const listed = (show === "conseguidos" ? 0 : missing.length) + (show === "faltan" ? 0 : got.length);
   const missingShown = show === "conseguidos" ? [] : all ? missing : missing.slice(0, FEW);
   const gotShown = show === "faltan" ? [] : all ? got : got.slice(0, Math.max(0, FEW - missingShown.length));
-  // El conseguido que menos gente tiene.
-  const rarest = got.filter((a) => a.percent != null).sort((a, b) => a.percent! - b.percent!)[0];
+  // El conseguido que menos gente tiene, si es raro de verdad (uno común no es «solo» de unos pocos).
+  const rarest = got.filter((a) => a.percent != null && rarityTier(a.percent) !== "comun").sort((a, b) => a.percent! - b.percent!)[0];
   const options: [Show, string, number][] = [
     ["todos", "Todos", rec.items.length],
     ["faltan", "Te faltan", missing.length],
@@ -271,7 +280,8 @@ function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; c
                 locked
                 hidden={a.hidden && !revealed.has(a.api)}
                 onReveal={() => setRevealed((s) => new Set(s).add(a.api))}
-                actions={card(a).actions}
+                onOpen={card(a).onOpen}
+                openLabel={card(a).openLabel}
               />
             ))}
           </ul>

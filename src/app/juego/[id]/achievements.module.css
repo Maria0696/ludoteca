@@ -159,10 +159,15 @@
   display: grid;
   gap: 16px;
 }
-/* El lápiz de un logro a mano. */
-.edit svg {
-  width: 18px;
-  height: 18px;
+/* «Añadir logro» y «Pegar una lista» junto al progreso: en voz baja, como «Mirados hace…». */
+.quietTool {
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--size-note);
+}
+.quietTool svg {
+  width: 16px;
+  height: 16px;
 }
 /* La imagen del logro en el editor: cómo se verá, y al lado el enlace y «Elegir archivo». */
 .iconRow {

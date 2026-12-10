@@ -752,8 +752,12 @@ test("un juego de PC sin Steam también se puede apuntar a mano", async ({ page 
   await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
   await expect(dialog.getByText("Pega un enlace que empiece por https://")).toBeVisible();
   await dialog.getByLabel("Imagen (si quieres)").fill("https://trofeos.test/final.png");
+  await dialog.getByLabel("% de jugadores que lo tienen (si lo sabes)").fill("92,7");
   await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
   await expect(panel).toContainText("1 de 1 · 100 %");
   await expect(panel).not.toContainText("Guarda tu perfil de Steam");
   await expect(panel.getByRole("list", { name: "Conseguidos" }).locator("img")).toHaveAttribute("src", "https://trofeos.test/final.png");
+  // Uno común no es «tu logro más raro»: lo tiene casi todo el mundo.
+  await expect(panel).toContainText("Común · 92,7 %");
+  await expect(panel).not.toContainText("Tu logro más raro");
 });

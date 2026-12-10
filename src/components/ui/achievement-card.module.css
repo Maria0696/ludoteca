@@ -100,13 +100,25 @@
   }
 }
 
-/* En la esquina de un logro apuntado a mano, el lápiz para cambiarlo; el nombre le deja sitio. */
+/* Un logro apuntado a mano: igual que los de Steam, pero la tarjeta entera se pulsa para cambiarlo. */
 .card[data-editable] {
   position: relative;
-  padding-right: 48px;
 }
-.corner {
+.open {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  z-index: 1; /* por encima de la pegatina, que va girada */
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.open:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .card[data-editable]:hover {
+    outline: 2px solid var(--muted);
+  }
 }
