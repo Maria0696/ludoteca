@@ -6,13 +6,14 @@ import { type ReactNode, useState } from "react";
 import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCard";
 import { SteamChooser } from "@/components/ui/StoreChooser";
 import { chooseSteamForGame, syncAchievements, usePendingSteamGames, useSteamProfilePrivate } from "@/lib/achievement-sync";
-import { completion, missingSorted, unlockedSorted } from "@/lib/achievements";
+import { completion, isManual, missingSorted, unlockedSorted } from "@/lib/achievements";
 import { formatDate, formatNumber } from "@/lib/format";
-import type { Copy, Game } from "@/lib/model";
+import type { Achievement, Copy, Game, GameAchievements } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
+import { ManualCardActions, ManualTools, manualDate } from "./ManualAchievements";
 
 /** Qué logros se ven: todos (los que faltan y luego los conseguidos), solo los que faltan o solo los conseguidos. */
 type Show = "todos" | "faltan" | "conseguidos";
@@ -22,11 +23,17 @@ const FEW = 6;
 
 export const PRIVATE_HINT = "Steam no deja ver tus logros. En tu perfil de Steam → Editar perfil → Privacidad, pon «Detalles de juego» en Público.";
 
-/** Si la ficha de este juego lleva el panel de logros: si los tiene, o si es de PC y puede estar en Steam. */
-export function hasAchievementsPanel(game: Game, copies: Copy[], total: number | undefined): boolean {
-  if (total != null) return total > 0;
-  return game.steamAppId != null || copies.some((c) => c.platform === "PC");
+/**
+ * Si la ficha de este juego lleva el panel de logros: todos lo llevan (los que no son de Steam, para apuntarlos a mano),
+ * salvo un juego de Steam que no tiene logros.
+ */
+export function hasAchievementsPanel(rec: GameAchievements | undefined): boolean {
+  return !rec || isManual(rec) || rec.total > 0;
 }
+
+/** Si los logros de este juego llegan de Steam: enlazado con Steam, con logros de Steam guardados o de PC. */
+const fromSteam = (game: Game, copies: Copy[], rec: GameAchievements | undefined) =>
+  !isManual(rec) && (game.steamAppId != null || rec != null || copies.some((c) => c.platform === "PC"));
 
 /** Cuando aún no hay logros que enseñar: qué pasa y el botón para arreglarlo. */
 function Empty({ title, note, children }: { title: string; note: ReactNode; children: ReactNode }) {
@@ -44,16 +51,17 @@ function Empty({ title, note, children }: { title: string; note: ReactNode; chil
   );
 }
 
-/** Los logros de Steam del juego: el progreso, los que te faltan (del más raro al más común) y los conseguidos. */
+/**
+ * Los logros del juego: el progreso, los que te faltan (del más raro al más común) y los conseguidos. Los de Steam
+ * llegan solos; los de los demás juegos (PlayStation, Switch…) los apuntas tú, y se ven igual.
+ */
 export function AchievementsPanel({ game }: { game: Game }) {
   const { library, actions } = useLibrary();
   const rec = library.achievements.find((a) => a.gameId === game.id);
+  const copies = library.copies.filter((c) => c.gameId === game.id);
   const steamId = library.settings.steamId;
   const privado = useSteamProfilePrivate();
   const pending = usePendingSteamGames().has(game.id);
-  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
-  const [show, setShow] = useState<Show>("todos");
-  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
 
@@ -72,14 +80,38 @@ export function AchievementsPanel({ game }: { game: Game }) {
     </h2>
   );
 
+  // Los que no son de Steam: apuntados a mano (o, sin ninguno aún, la invitación a apuntarlos). Los botones van siempre
+  // en el mismo sitio: con «Añadir y otro», el diálogo sigue abierto al aparecer el primer logro.
+  if (!fromSteam(game, copies, rec)) {
+    return (
+      <>
+        {head}
+        <ManualTools game={game} rec={rec} />
+        {rec && rec.total > 0 ? (
+          <Showcase
+            rec={rec}
+            top={null}
+            card={(a) => ({ meta: a.unlockedAt ? <span className="num">{manualDate(a)}</span> : undefined, actions: <ManualCardActions game={game} rec={rec} item={a} /> })}
+          />
+        ) : (
+          <p className={styles.note}>Apunta sus logros o trofeos a mano: uno a uno o pegando la lista entera. Luego marcas los que tienes.</p>
+        )}
+      </>
+    );
+  }
+
+  // Un juego de PC aún sin logros de Steam también puede llevarlos a mano.
+  const byHand = <ManualTools game={game} rec={rec} addLabel="Apuntar a mano" />;
+
   if (!steamId) {
     return (
       <>
         {head}
-        <Empty title="Guarda tu perfil de Steam para ver sus logros." note="Se guarda una vez y sirve para todos tus juegos.">
+        <Empty title="Guarda tu perfil de Steam para ver sus logros." note="Se guarda una vez y sirve para todos tus juegos. O apúntalos tú a mano.">
           <Link className="btn btn-sm" href="/ajustes?apartado=traer">
             Ir a Ajustes
           </Link>
+          {byHand}
         </Empty>
       </>
     );
@@ -96,10 +128,14 @@ export function AchievementsPanel({ game }: { game: Game }) {
     return (
       <>
         {head}
-        <Empty title={pending ? "En Steam hay varios juegos con ese título." : "Este juego aún no está enlazado con Steam."} note="Elígelo para ver sus logros.">
+        <Empty
+          title={pending ? "En Steam hay varios juegos con ese título." : "Este juego aún no está enlazado con Steam."}
+          note="Elígelo para ver sus logros, o apúntalos tú a mano."
+        >
           <button type="button" className="btn btn-sm" onClick={() => setChoosing(true)}>
             Elegir en Steam
           </button>
+          {byHand}
         </Empty>
         {choosing && (
           <SteamChooser
@@ -131,6 +167,35 @@ export function AchievementsPanel({ game }: { game: Game }) {
     );
   }
 
+  return (
+    <>
+      {head}
+      {alert}
+      <Showcase
+        rec={rec}
+        top={
+          <p className={styles.checked} aria-live="polite">
+            {busy ? "Mirando en Steam…" : `Mirados ${checkedLabel(rec.checkedAt)}`}
+            <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={look} disabled={busy}>
+              <RefreshCw aria-hidden />
+            </button>
+          </p>
+        }
+        card={(a) => ({ meta: <span className="num">{formatDate(a.unlockedAt)}</span> })}
+      />
+    </>
+  );
+}
+
+/**
+ * La vitrina de un juego: el progreso (con `top` a su derecha), el más raro, qué ver, los que faltan y los conseguidos,
+ * seis hasta pedir el resto. `card` da lo de debajo de cada logro: la fecha (solo en los conseguidos) y los botones.
+ */
+function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; card: (a: Achievement) => { meta?: ReactNode; actions?: ReactNode } }) {
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
+  const [show, setShow] = useState<Show>("todos");
+  const [all, setAll] = useState(false);
+
   const missing = missingSorted(rec.items);
   const got = unlockedSorted(rec.items);
   // Los que se ven: primero los que faltan y luego los conseguidos, solo los primeros hasta pedir el resto.
@@ -147,26 +212,17 @@ export function AchievementsPanel({ game }: { game: Game }) {
 
   return (
     <>
-      {head}
-      {alert}
-      {rec.total > 0 && (
-        <div className={styles.progress}>
-          <div className={styles.progressHead}>
-            <p className={`${styles.count} num`}>
-              {rec.unlocked} de {rec.total} · {completion(rec)} %
-            </p>
-            <p className={styles.checked} aria-live="polite">
-              {busy ? "Mirando en Steam…" : `Mirados ${checkedLabel(rec.checkedAt)}`}
-              <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={look} disabled={busy}>
-                <RefreshCw aria-hidden />
-              </button>
-            </p>
-          </div>
-          <div className={styles.bar} role="progressbar" aria-label="Logros conseguidos" aria-valuemin={0} aria-valuemax={rec.total} aria-valuenow={rec.unlocked}>
-            <span style={{ width: `${(rec.unlocked / rec.total) * 100}%` }} />
-          </div>
+      <div className={styles.progress}>
+        <div className={styles.progressHead}>
+          <p className={`${styles.count} num`}>
+            {rec.unlocked} de {rec.total} · {completion(rec)} %
+          </p>
+          {top}
         </div>
-      )}
+        <div className={styles.bar} role="progressbar" aria-label="Logros conseguidos" aria-valuemin={0} aria-valuemax={rec.total} aria-valuenow={rec.unlocked}>
+          <span style={{ width: `${rec.total ? (rec.unlocked / rec.total) * 100 : 0}%` }} />
+        </div>
+      </div>
       {rarest && (
         <p className={styles.rarest}>
           Tu logro más raro: <b>«{rarest.name}»</b>, solo lo tiene el {formatNumber(rarest.percent!)} % de los jugadores
@@ -189,7 +245,14 @@ export function AchievementsPanel({ game }: { game: Game }) {
           </h3>
           <ul className={achievementGrid} aria-label="Te faltan">
             {missingShown.map((a) => (
-              <AchievementCard key={a.api} item={a} locked hidden={a.hidden && !revealed.has(a.api)} onReveal={() => setRevealed((s) => new Set(s).add(a.api))} />
+              <AchievementCard
+                key={a.api}
+                item={a}
+                locked
+                hidden={a.hidden && !revealed.has(a.api)}
+                onReveal={() => setRevealed((s) => new Set(s).add(a.api))}
+                actions={card(a).actions}
+              />
             ))}
           </ul>
         </section>
@@ -201,7 +264,7 @@ export function AchievementsPanel({ game }: { game: Game }) {
           </h3>
           <ul className={achievementGrid} aria-label="Conseguidos">
             {gotShown.map((a) => (
-              <AchievementCard key={a.api} item={a} meta={<span className="num">{formatDate(a.unlockedAt)}</span>} />
+              <AchievementCard key={a.api} item={a} {...card(a)} />
             ))}
           </ul>
         </section>

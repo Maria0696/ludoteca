@@ -84,8 +84,10 @@ async function run(library: Library, actions: Actions, { force = false, gameId }
   const pending = new Set(readJson<string[]>(PENDING_KEY, []));
   const appOf = new Map(library.games.map((g) => [g.id, g.steamAppId ?? null]));
 
-  // 1. Enlazar los de PC sin número de Steam (uno al día por juego, salvo con «Mirar ahora»).
-  for (const g of onPc(library).filter((g) => g.steamAppId == null && (force || tried[g.id] !== today) && (!gameId || g.id === gameId))) {
+  // 1. Enlazar los de PC sin número de Steam (uno al día por juego, salvo con «Mirar ahora»). Los que tienen logros
+  // apuntados a mano no: Steam los pisaría.
+  const byHand = new Set(library.achievements.filter((a) => a.steamAppId == null).map((a) => a.gameId));
+  for (const g of onPc(library).filter((g) => g.steamAppId == null && !byHand.has(g.id) && (force || tried[g.id] !== today) && (!gameId || g.id === gameId))) {
     try {
       const res = await call<{ ok: boolean; candidates?: SteamCandidate[] }>(`/api/precios/steam/buscar?q=${encodeURIComponent(g.title)}`);
       if (!res.ok) {
@@ -107,7 +109,7 @@ async function run(library: Library, actions: Actions, { force = false, gameId }
 
   // 2. Qué juegos mirar.
   const records = new Map(library.achievements.map((a) => [a.gameId, a]));
-  const linked = library.games.filter((g) => !g.demo && appOf.get(g.id) != null && (!gameId || g.id === gameId));
+  const linked = library.games.filter((g) => !g.demo && appOf.get(g.id) != null && !byHand.has(g.id) && (!gameId || g.id === gameId));
   let recent = new Set<number>();
   if (!force && !gameId) {
     try {

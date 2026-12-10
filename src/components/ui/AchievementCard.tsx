@@ -1,5 +1,6 @@
 "use client";
 
+import { Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { RARITY_LABEL, rarityTier } from "@/lib/achievements";
 import { formatNumber } from "@/lib/format";
@@ -12,8 +13,23 @@ export const achievementGrid = styles.grid;
 /**
  * Un logro en su tarjeta: el icono (en gris si aún no es tuyo), el nombre, la pegatina de rareza (rarísimo, raro o
  * común, con el %), la descripción y, debajo, lo que haga falta (la fecha, el juego). Oculto, va tapado con «Ver».
+ * `actions`, al pie: en los apuntados a mano, marcarlo y cambiarlo.
  */
-export function AchievementCard({ item, locked = false, hidden = false, onReveal, meta }: { item: Achievement; locked?: boolean; hidden?: boolean; onReveal?: () => void; meta?: ReactNode }) {
+export function AchievementCard({
+  item,
+  locked = false,
+  hidden = false,
+  onReveal,
+  meta,
+  actions,
+}: {
+  item: Achievement;
+  locked?: boolean;
+  hidden?: boolean;
+  onReveal?: () => void;
+  meta?: ReactNode;
+  actions?: ReactNode;
+}) {
   const tier = rarityTier(item.percent);
   const icon = hidden ? null : item.icon;
   return (
@@ -22,7 +38,10 @@ export function AchievementCard({ item, locked = false, hidden = false, onReveal
         // eslint-disable-next-line @next/next/no-img-element -- icono de 64 píxeles servido por Steam
         <img className={`${styles.icon} ${locked ? styles.locked : ""}`} src={icon} alt="" width={48} height={48} loading="lazy" />
       ) : (
-        <span className={`${styles.icon} ${styles.blank}`} aria-hidden />
+        // Sin icono (los apuntados a mano): un trofeo, dorado si es tuyo.
+        <span className={`${styles.icon} ${styles.blank}`} data-locked={locked || undefined} aria-hidden>
+          {!hidden && <Trophy />}
+        </span>
       )}
       <div className={styles.body}>
         <strong className={styles.name}>{hidden ? "Logro oculto" : item.name}</strong>
@@ -39,6 +58,7 @@ export function AchievementCard({ item, locked = false, hidden = false, onReveal
           item.description && <span className={styles.desc}>{item.description}</span>
         )}
         {meta && <span className={styles.meta}>{meta}</span>}
+        {actions && <span className={styles.actions}>{actions}</span>}
       </div>
     </li>
   );

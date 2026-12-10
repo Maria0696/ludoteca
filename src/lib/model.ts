@@ -285,9 +285,12 @@ export const yearWrapSchema = z.object({
   updatedAt: z.string(),
 });
 
-/** Un logro de Steam de un juego: si lo tienes (y cuándo), lo raro que es y si el juego lo esconde. */
+/**
+ * Un logro de un juego: si lo tienes (y cuándo), lo raro que es y si el juego lo esconde. Los de Steam llegan solos; los
+ * de los demás juegos (PlayStation, Switch…) los apuntas tú, sin rareza ni icono.
+ */
 export const achievementSchema = z.object({
-  /** Su nombre interno en Steam: no cambia, sirve para reconocerlo. */
+  /** Su nombre interno en Steam (o uno inventado, en los apuntados a mano): no cambia, sirve para reconocerlo. */
   api: z.string().min(1).max(200),
   name: z.string().max(300),
   description: z.string().max(1000).nullable(),
@@ -297,13 +300,15 @@ export const achievementSchema = z.object({
   /** Cuándo lo conseguiste (fecha y hora), o `null` si aún no. */
   unlockedAt: z.string().nullable(),
   icon: z.string().max(500).nullable(),
+  /** Apuntado a mano como conseguido sin saber cuándo: `unlockedAt` es el día en que lo apuntaste y no cuenta en ningún año. */
+  undated: z.boolean().optional(),
 });
 
-/** Los logros de Steam de un juego de la biblioteca, tal como se miraron la última vez. */
+/** Los logros de un juego de la biblioteca: los de Steam, tal como se miraron la última vez; sin `steamAppId`, apuntados a mano. */
 export const gameAchievementsSchema = z.object({
   id: z.string().min(1),
   gameId: z.string().min(1),
-  steamAppId: z.number().int().positive(),
+  steamAppId: z.number().int().positive().nullable(),
   /** Cuántos tiene el juego (0: no tiene logros) y cuántos tienes. */
   total: z.number().int().min(0),
   unlocked: z.number().int().min(0),

@@ -1,4 +1,4 @@
-import type { Achievement, Game, GameAchievements } from "./model";
+import { type Achievement, type Game, type GameAchievements, newId, nowIso } from "./model";
 
 /*
  * Logros de Steam: la parte sin red. Cómo se juntan las tres respuestas de Steam (lo tuyo, el esquema del juego y la
@@ -39,6 +39,52 @@ export function mergeAchievements(
     };
   });
   return { total: items.length, unlocked: items.filter((i) => i.unlockedAt).length, items };
+}
+
+/** Si los logros de un juego los apuntas tú (no vienen de Steam). */
+export const isManual = (rec: GameAchievements | undefined): boolean => rec != null && rec.steamAppId == null;
+
+/**
+ * Los logros apuntados a mano de un juego, con sus cuentas al día: los de `items`, sobre lo que ya había (`prev`) o como
+ * registro nuevo.
+ */
+export function manualRecord(gameId: string, items: Achievement[], prev?: GameAchievements): GameAchievements {
+  const now = nowIso();
+  return {
+    id: prev?.id ?? newId(),
+    gameId,
+    steamAppId: null,
+    total: items.length,
+    unlocked: items.filter((i) => i.unlockedAt).length,
+    items,
+    checkedAt: now,
+    createdAt: prev?.createdAt ?? now,
+    updatedAt: now,
+  };
+}
+
+/** Un logro nuevo apuntado a mano, aún sin conseguir. */
+export const manualAchievement = (name: string, description: string | null = null): Achievement => ({
+  api: `mano-${newId()}`,
+  name,
+  description,
+  hidden: false,
+  percent: null,
+  unlockedAt: null,
+  icon: null,
+});
+
+/** Los nombres de una lista pegada, uno por línea: sin viñetas ni números delante, sin vacíos ni repetidos (tampoco los que ya hay). */
+export function pastedNames(text: string, existing: string[] = []): string[] {
+  const seen = new Set(existing.map((n) => n.trim().toLowerCase()));
+  const names: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const name = line.replace(/^\s*(?:[-*•·]|\d+[.)])\s+/, "").trim().slice(0, 300);
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    names.push(name);
+  }
+  return names;
 }
 
 /** El % completado, hacia abajo: 99,9 % aún no es el 100 %. */
@@ -87,12 +133,13 @@ export function achievementsOfYear(
     const title = titles.get(g.gameId);
     if (!title || g.total === 0) continue;
     for (const i of g.items) {
-      if (!i.unlockedAt || yearOf(i.unlockedAt) !== year) continue;
+      if (!i.unlockedAt || i.undated || yearOf(i.unlockedAt) !== year) continue;
       count++;
       if (i.percent != null && (!rarest || i.percent < rarest.percent)) rarest = { title, name: i.name, percent: i.percent };
     }
     if (g.unlocked === g.total) {
-      const last = g.items.reduce<string | null>((max, i) => (i.unlockedAt && (!max || i.unlockedAt > max) ? i.unlockedAt : max), null);
+      // Si alguno no tiene fecha, no se sabe cuándo llegó al 100 %.
+      const last = g.items.some((i) => i.undated) ? null : g.items.reduce<string | null>((max, i) => (i.unlockedAt && (!max || i.unlockedAt > max) ? i.unlockedAt : max), null);
       if (last && yearOf(last) === year) completed.push({ gameId: g.gameId, title, date: last });
     }
   }

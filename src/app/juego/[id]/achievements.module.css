@@ -148,3 +148,26 @@
   outline: 3px solid var(--white);
   outline-offset: 2px;
 }
+
+/* Logros a mano: «Añadir logro» y «Pegar una lista», y el formulario de cada uno. */
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.editor {
+  display: grid;
+  gap: 16px;
+}
+.remove {
+  margin-right: auto;
+  color: var(--danger);
+}
+
+/* Con varios botones (Steam y «Apuntar a mano»), con aire entre ellos. */
+.emptyAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
