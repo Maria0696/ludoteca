@@ -12,14 +12,15 @@ type Kind = "juego" | Extract<GameType, "dlc" | "expansion">;
 const KIND_LABEL: Record<Kind, string> = { juego: "Juego", dlc: "DLC", expansion: "Expansión" };
 
 /**
- * «+ Añadir a mano»: un DLC, una expansión o un juego de la colección que IGDB no tiene, escrito por ti. Entra pendiente,
- * con una copia como la elegida en «Entra en», y dentro de este juego: el DLC, por su `versionOf` (si el juego es de
- * IGDB); lo de una colección o un juego sin IGDB, «En un pack con» él. Su copia, en la tienda de la elegida (lo de la copia de
+ * «+ Añadir a mano»: un DLC, una expansión o un juego que viene dentro (el de una colección o, como Liberation en Assassin's
+ * Creed III Remastered, el que trae otro), escrito por ti. Entra pendiente, con una copia como la elegida en «Entra en», y
+ * dentro de este juego: el DLC, por su `versionOf` (si el juego es de IGDB); un juego, lo de una colección o lo de un juego
+ * sin IGDB, «En un pack con» él. Su copia, en la tienda de la elegida (lo de la copia de
  * Epic, en Epic).
  */
 export function AddByHand({ game, copies, copyId, collection }: { game: Game; copies: Copy[]; copyId: string | null; collection: boolean }) {
   const { actions } = useLibrary();
-  const kinds: Kind[] = collection ? ["juego", "dlc"] : ["dlc", "expansion"];
+  const kinds: Kind[] = collection ? ["juego", "dlc", "expansion"] : ["dlc", "expansion", "juego"];
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<Kind>(kinds[0]);
@@ -47,11 +48,11 @@ export function AddByHand({ game, copies, copyId, collection }: { game: Game; co
     setSubmitted(true);
     const name = title.trim();
     if (!name) return;
-    // Sin IGDB no hay `versionOf` que lo una a su juego: entonces va «En un pack con» él, como lo de una colección.
-    const pack = collection || game.igdbId == null;
+    // Un juego no se une por `versionOf`, ni nada sin IGDB: entonces va «En un pack con» él, como lo de una colección.
+    const pack = kind === "juego" || collection || game.igdbId == null;
     const undo = actions.addGames([
       {
-        game: { title: name, status: "pendiente", gameType: kind === "juego" ? null : kind, versionOf: kind === "juego" || pack ? null : game.igdbId },
+        game: { title: name, status: "pendiente", gameType: kind === "juego" ? null : kind, versionOf: pack ? null : game.igdbId },
         copy: { platform: copy.platform, format: copy.format, store: copy.store, ...(pack ? { priceKind: "pack" as const, bundleWith: game.title } : {}) },
       },
     ]);

@@ -234,6 +234,23 @@ test("sin IGDB o en una colección, lo añadido a mano va «En un pack con» el 
   await expect(page.getByRole("link", { name: `En «${bioshock.title}»` })).toBeVisible();
 });
 
+test("en un juego que no es colección también se apunta un juego que trae dentro: entra en «Incluye»", async ({ page }) => {
+  const ac3 = game("Assassin's Creed III Remastered", 7, "main");
+  await onDetail(page, { games: [ac3], copies: [ps4(ac3)], open: ac3 });
+  await dlcWindow(page).getByRole("button", { name: "Añadir a mano" }).click();
+  const dialog = page.getByRole("dialog", { name: `Añadir a «${ac3.title}»` });
+  const kinds = dialog.getByRole("radiogroup", { name: "Qué es" }).getByRole("radio");
+  await expect(kinds).toHaveText(["DLC", "Expansión", "Juego"]);
+  await kinds.filter({ hasText: "Juego" }).click();
+  await dialog.getByLabel("Nombre").fill("Assassin's Creed Liberation Remastered");
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  const list = page.getByRole("region", { name: "Incluye" }).getByRole("list", { name: "Incluye" });
+  await expect(list).toContainText("Assassin's Creed Liberation Remastered");
+  await list.getByRole("link", { name: "Assassin's Creed Liberation Remastered" }).click();
+  await expect(page.getByRole("link", { name: `En «${ac3.title}»` })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tus copias" })).toContainText("PS4");
+});
+
 const askIn = (page: Page, region = "Contenido descargable") => page.getByRole("region", { name: region }).getByRole("button", { name: "¿Qué trae?" });
 
 test("si no hay nada que añadir, la hoja lo dice", async ({ page }) => {
