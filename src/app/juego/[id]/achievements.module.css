@@ -159,6 +159,53 @@
   display: grid;
   gap: 16px;
 }
+/* El lápiz de un logro a mano. */
+.edit svg {
+  width: 18px;
+  height: 18px;
+}
+/* La imagen del logro en el editor: cómo se verá, y al lado el enlace y «Elegir archivo». */
+.iconRow {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.iconPreview {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 2px var(--line);
+  color: var(--gold);
+}
+.iconPreview img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+.iconPreview svg {
+  width: 26px;
+  height: 26px;
+}
+.iconFields {
+  display: grid;
+  gap: 8px;
+}
+.iconButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.iconButtons svg {
+  width: 16px;
+  height: 16px;
+}
+.pct {
+  max-width: 10ch;
+}
 .remove {
   margin-right: auto;
   color: var(--danger);

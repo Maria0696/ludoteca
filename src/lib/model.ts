@@ -299,7 +299,8 @@ export const achievementSchema = z.object({
   percent: z.number().min(0).max(100).nullable(),
   /** Cuándo lo conseguiste (fecha y hora), o `null` si aún no. */
   unlockedAt: z.string().nullable(),
-  icon: z.string().max(500).nullable(),
+  /** La imagen: un enlace (la de Steam o la que pongas) o, subida a mano, la imagen misma en 64 píxeles (unos KB). */
+  icon: z.string().max(40000).nullable(),
   /** Apuntado a mano como conseguido sin saber cuándo: `unlockedAt` es el día en que lo apuntaste y no cuenta en ningún año. */
   undated: z.boolean().optional(),
 });

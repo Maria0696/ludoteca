@@ -13,7 +13,7 @@ export const achievementGrid = styles.grid;
 /**
  * Un logro en su tarjeta: el icono (en gris si aún no es tuyo), el nombre, la pegatina de rareza (rarísimo, raro o
  * común, con el %), la descripción y, debajo, lo que haga falta (la fecha, el juego). Oculto, va tapado con «Ver».
- * `actions`, al pie: en los apuntados a mano, marcarlo y cambiarlo.
+ * `actions`, en la esquina: en los apuntados a mano, el lápiz para cambiarlo.
  */
 export function AchievementCard({
   item,
@@ -33,7 +33,7 @@ export function AchievementCard({
   const tier = rarityTier(item.percent);
   const icon = hidden ? null : item.icon;
   return (
-    <li className={styles.card}>
+    <li className={styles.card} data-editable={actions ? "" : undefined}>
       {icon ? (
         // eslint-disable-next-line @next/next/no-img-element -- icono de 64 píxeles servido por Steam
         <img className={`${styles.icon} ${locked ? styles.locked : ""}`} src={icon} alt="" width={48} height={48} loading="lazy" />
@@ -58,8 +58,8 @@ export function AchievementCard({
           item.description && <span className={styles.desc}>{item.description}</span>
         )}
         {meta && <span className={styles.meta}>{meta}</span>}
-        {actions && <span className={styles.actions}>{actions}</span>}
       </div>
+      {actions && <span className={styles.corner}>{actions}</span>}
     </li>
   );
 }

@@ -13,7 +13,7 @@ import { checkedLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
-import { ManualCardActions, ManualTools, manualDate } from "./ManualAchievements";
+import { AchievementEditor, ManualCardActions, type ManualDialog, ManualTools, PasteList, manualDate } from "./ManualAchievements";
 
 /** Qué logros se ven: todos (los que faltan y luego los conseguidos), solo los que faltan o solo los conseguidos. */
 type Show = "todos" | "faltan" | "conseguidos";
@@ -53,11 +53,29 @@ function Empty({ title, note, children }: { title: string; note: ReactNode; chil
 
 /**
  * Los logros del juego: el progreso, los que te faltan (del más raro al más común) y los conseguidos. Los de Steam
- * llegan solos; los de los demás juegos (PlayStation, Switch…) los apuntas tú, y se ven igual.
+ * llegan solos; los de los demás juegos (PlayStation, Switch…) los apuntas tú, y se ven igual. Los diálogos de apuntarlos
+ * van aquí, fuera de lo que cambia: al entrar el primer logro la ventana cambia, y «Añadir y otro» sigue abierto.
  */
 export function AchievementsPanel({ game }: { game: Game }) {
-  const { library, actions } = useLibrary();
+  const { library } = useLibrary();
   const rec = library.achievements.find((a) => a.gameId === game.id);
+  const [dialog, setDialog] = useState<ManualDialog | null>(null);
+  const close = () => {
+    const was = dialog;
+    setDialog(null);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-manual-tool="${was}"]`)?.focus());
+  };
+  return (
+    <>
+      <PanelBody game={game} rec={rec} onManual={setDialog} />
+      {dialog === "uno" && <AchievementEditor game={game} rec={rec} onClose={close} />}
+      {dialog === "lista" && <PasteList game={game} rec={rec} onClose={close} />}
+    </>
+  );
+}
+
+function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements | undefined; onManual: (d: ManualDialog) => void }) {
+  const { library, actions } = useLibrary();
   const copies = library.copies.filter((c) => c.gameId === game.id);
   const steamId = library.settings.steamId;
   const privado = useSteamProfilePrivate();
@@ -80,28 +98,30 @@ export function AchievementsPanel({ game }: { game: Game }) {
     </h2>
   );
 
-  // Los que no son de Steam: apuntados a mano (o, sin ninguno aún, la invitación a apuntarlos). Los botones van siempre
-  // en el mismo sitio: con «Añadir y otro», el diálogo sigue abierto al aparecer el primer logro.
+  // Los que no son de Steam: apuntados a mano, como los de Steam, con los botones donde Steam dice cuándo se miraron (o,
+  // sin ninguno aún, la invitación a apuntarlos).
   if (!fromSteam(game, copies, rec)) {
     return (
       <>
         {head}
-        <ManualTools game={game} rec={rec} />
         {rec && rec.total > 0 ? (
           <Showcase
             rec={rec}
-            top={null}
+            top={<ManualTools onOpen={onManual} />}
             card={(a) => ({ meta: a.unlockedAt ? <span className="num">{manualDate(a)}</span> : undefined, actions: <ManualCardActions game={game} rec={rec} item={a} /> })}
           />
         ) : (
-          <p className={styles.note}>Apunta sus logros o trofeos a mano: uno a uno o pegando la lista entera. Luego marcas los que tienes.</p>
+          <>
+            <ManualTools onOpen={onManual} />
+            <p className={styles.note}>Apunta sus logros o trofeos a mano: su imagen, su nombre, su % y cuándo lo conseguiste. Uno a uno o pegando la lista entera.</p>
+          </>
         )}
       </>
     );
   }
 
   // Un juego de PC aún sin logros de Steam también puede llevarlos a mano.
-  const byHand = <ManualTools game={game} rec={rec} addLabel="Apuntar a mano" />;
+  const byHand = <ManualTools addLabel="Apuntar a mano" onOpen={onManual} />;
 
   if (!steamId) {
     return (

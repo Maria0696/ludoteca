@@ -615,6 +615,9 @@ test("los logros a mano llevan sus cuentas, y los conseguidos sin fecha no cuent
   expect(achievementsOfYear([full], [game], 2026).completed).toEqual([]);
 });
 
+/** Un PNG de 1 píxel, para subir como imagen de un logro. */
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
 test("en un juego que no es de Steam, los logros se apuntan a mano: uno a uno, se marcan, se cambian y se borran", async ({ page }) => {
   const astro = createGame({ title: "Astro Bot" });
   await seed(page, { ...emptyLibrary(), games: [astro], copies: [createCopy(astro.id, { platform: "PS5", format: "fisico" })] });
@@ -631,6 +634,13 @@ test("en un juego que no es de Steam, los logros se apuntan a mano: uno a uno, s
   await expect(dialog.getByText("Escribe su nombre.")).toBeVisible();
   await dialog.getByLabel("Nombre").fill("Primeros pasos");
   await dialog.getByLabel("Descripción (si quieres)").fill("Termina el primer mundo");
+  // Como en Steam: su imagen (aquí, un archivo, que entra en 64 píxeles) y su %.
+  await dialog.getByLabel("Archivo de la imagen").setInputFiles({ name: "trofeo.png", mimeType: "image/png", buffer: PIXEL });
+  await expect(dialog.getByText("Imagen subida, en 64 píxeles.")).toBeVisible();
+  await dialog.getByLabel("% de jugadores que lo tienen (si lo sabes)").fill("120");
+  await dialog.getByRole("button", { name: "Añadir y otro" }).click();
+  await expect(dialog.getByText("Pon un número del 0 al 100.")).toBeVisible();
+  await dialog.getByLabel("% de jugadores que lo tienen (si lo sabes)").fill("3,9");
   await dialog.getByRole("button", { name: "Añadir y otro" }).click();
   await expect(dialog.getByLabel("Nombre")).toHaveValue("");
   await expect(dialog.getByLabel("Nombre")).toBeFocused();
@@ -640,16 +650,25 @@ test("en un juego que no es de Steam, los logros se apuntan a mano: uno a uno, s
   await expect(panel).toContainText("0 de 2 · 0 %");
   await expect(panel.getByRole("list", { name: "Te faltan" })).toContainText("Termina el primer mundo");
 
-  // Marcarlo: pasa a conseguidos con la fecha de hoy.
-  await panel.getByRole("checkbox", { name: "Conseguido: Primeros pasos" }).check();
+  const missing = panel.getByRole("list", { name: "Te faltan" }).getByRole("listitem").filter({ hasText: "Primeros pasos" });
+  await expect(missing).toContainText("Rarísimo · 3,9 %");
+  await expect(missing.locator("img")).toHaveAttribute("src", /^data:image\//);
+
+  // Marcarlo desde el lápiz: pasa a conseguidos con la fecha de hoy, y es tu logro más raro.
+  await panel.getByRole("button", { name: "Cambiar «Primeros pasos»" }).click();
+  const edit = page.getByRole("dialog", { name: "Cambiar logro" });
+  await expect(edit.getByLabel("% de jugadores que lo tienen (si lo sabes)")).toHaveValue("3,9");
+  await edit.getByLabel("Lo tengo").check();
+  await edit.getByRole("button", { name: "Guardar" }).click();
   await expect(panel).toContainText("1 de 2 · 50 %");
   const got = panel.getByRole("list", { name: "Conseguidos" });
   await expect(got).toContainText("Primeros pasos");
   await expect(got).toContainText(formatDate(todayIso()));
+  await expect(panel).toContainText("Tu logro más raro: «Primeros pasos», solo lo tiene el 3,9 % de los jugadores");
+  await expect(panel.getByRole("radiogroup", { name: "Qué logros ver" })).toBeVisible();
 
   // Cambiarlo: sin fecha, cuenta como tuyo pero dice «Sin fecha».
   await got.getByRole("button", { name: "Cambiar «Primeros pasos»" }).click();
-  const edit = page.getByRole("dialog", { name: "Cambiar logro" });
   await edit.getByLabel("Cuándo lo conseguiste").fill("");
   await edit.getByRole("button", { name: "Guardar" }).click();
   await expect(got).toContainText("Sin fecha");
@@ -727,7 +746,14 @@ test("un juego de PC sin Steam también se puede apuntar a mano", async ({ page 
   const dialog = page.getByRole("dialog", { name: "Añadir un logro a «Inside»" });
   await dialog.getByLabel("Nombre").fill("Final secreto");
   await dialog.getByLabel("Lo tengo").check();
+  // La imagen, por enlace: tiene que ser una web.
+  await page.route("https://trofeos.test/**", (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
+  await dialog.getByLabel("Imagen (si quieres)").fill("trofeo.png");
+  await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
+  await expect(dialog.getByText("Pega un enlace que empiece por https://")).toBeVisible();
+  await dialog.getByLabel("Imagen (si quieres)").fill("https://trofeos.test/final.png");
   await dialog.getByRole("button", { name: "Añadir", exact: true }).click();
   await expect(panel).toContainText("1 de 1 · 100 %");
   await expect(panel).not.toContainText("Guarda tu perfil de Steam");
+  await expect(panel.getByRole("list", { name: "Conseguidos" }).locator("img")).toHaveAttribute("src", "https://trofeos.test/final.png");
 });

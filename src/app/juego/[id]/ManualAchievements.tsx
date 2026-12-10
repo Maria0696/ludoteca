@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardPaste, Plus } from "lucide-react";
+import { ClipboardPaste, ImageUp, Pencil, Plus, Trophy } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DateInput } from "@/components/ui/DateInput";
@@ -11,11 +11,15 @@ import { type Achievement, type Game, type GameAchievements, nowIso, todayIso } 
 import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
+import { iconFromFile, isIconSource } from "./iconFile";
 
 /*
- * Logros apuntados a mano, para los juegos que no son de Steam (PlayStation, Switch…): se ven como los de Steam, pero
- * los escribes tú, de uno en uno o pegando una lista, y los marcas al conseguirlos.
+ * Logros apuntados a mano, para los juegos que no son de Steam (PlayStation, Switch…): se ven como los de Steam (su
+ * imagen, su nombre, su % y su fecha), pero los escribes tú, de uno en uno o pegando una lista.
  */
+
+/** Qué diálogo de los logros a mano está abierto: apuntar uno o pegar una lista. */
+export type ManualDialog = "uno" | "lista";
 
 /** Un día (AAAA-MM-DD) como momento del logro: a mediodía, para que en ningún huso cambie de día. */
 const atNoon = (iso: string) => `${iso}T12:00:00.000Z`;
@@ -30,47 +34,33 @@ function useSaveManual(game: Game, rec: GameAchievements | undefined) {
   };
 }
 
-/** «Añadir logro» y «Pegar una lista»: lo que va junto al progreso (o en la ventana vacía). */
-export function ManualTools({ game, rec, addLabel = "Añadir logro" }: { game: Game; rec: GameAchievements | undefined; addLabel?: string }) {
-  const [open, setOpen] = useState<"uno" | "lista" | null>(null);
-  const addRef = useRef<HTMLButtonElement>(null);
-  const pasteRef = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    const back = open === "lista" ? pasteRef : addRef;
-    setOpen(null);
-    requestAnimationFrame(() => back.current?.focus());
-  };
+/**
+ * «Añadir logro» y «Pegar una lista». Solo los botones: los diálogos los abre el panel, para que sigan abiertos aunque
+ * los botones cambien de sitio (al entrar el primer logro pasan de la ventana vacía a junto al progreso).
+ */
+export function ManualTools({ addLabel = "Añadir logro", onOpen }: { addLabel?: string; onOpen: (d: ManualDialog) => void }) {
   return (
     <div className={styles.tools}>
-      <button ref={addRef} type="button" className={adventure.add} onClick={() => setOpen("uno")}>
+      <button type="button" className={adventure.add} data-manual-tool="uno" onClick={() => onOpen("uno")}>
         <Plus aria-hidden />
         {addLabel}
       </button>
-      <button ref={pasteRef} type="button" className={adventure.add} onClick={() => setOpen("lista")}>
+      <button type="button" className={adventure.add} data-manual-tool="lista" onClick={() => onOpen("lista")}>
         <ClipboardPaste aria-hidden />
         Pegar una lista
       </button>
-      {open === "uno" && <AchievementEditor game={game} rec={rec} onClose={close} />}
-      {open === "lista" && <PasteList game={game} rec={rec} onClose={close} />}
     </div>
   );
 }
 
-/** Al pie de cada logro a mano: «Conseguido» (con la fecha de hoy) y «Cambiar», que abre el editor. */
+/** En la esquina de cada logro a mano: el lápiz, que abre el editor (para cambiarlo, marcarlo o borrarlo). */
 export function ManualCardActions({ game, rec, item }: { game: Game; rec: GameAchievements; item: Achievement }) {
-  const save = useSaveManual(game, rec);
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
-  const toggle = (on: boolean) =>
-    save(rec.items.map((i) => (i.api === item.api ? { ...i, unlockedAt: on ? atNoon(todayIso()) : null, undated: undefined } : i)));
   return (
     <>
-      <label className="check">
-        <input type="checkbox" checked={!!item.unlockedAt} aria-label={`Conseguido: ${item.name}`} onChange={(e) => toggle(e.target.checked)} />
-        Conseguido
-      </label>
-      <button ref={editRef} type="button" className="link-btn" aria-label={`Cambiar «${item.name}»`} onClick={() => setEditing(true)}>
-        Cambiar
+      <button ref={editRef} type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.edit}`} aria-label={`Cambiar «${item.name}»`} title="Cambiar" onClick={() => setEditing(true)}>
+        <Pencil aria-hidden />
       </button>
       {editing && (
         <AchievementEditor
@@ -90,31 +80,76 @@ export function ManualCardActions({ game, rec, item }: { game: Game; rec: GameAc
 /** La fecha de un logro a mano: el día, o «Sin fecha» si lo apuntaste sin saber cuándo. */
 export const manualDate = (item: Achievement) => (item.undated ? "Sin fecha" : formatDate(item.unlockedAt));
 
-/** Apuntar un logro nuevo o cambiar uno: su nombre, su descripción y si lo tienes (y desde cuándo). */
-function AchievementEditor({ game, rec, item, onClose }: { game: Game; rec: GameAchievements | undefined; item?: Achievement; onClose: () => void }) {
+/** «3,9» o «3.9» como número del 0 al 100; vacío es «no lo sé». */
+function parsePercent(text: string): { ok: true; value: number | null } | { ok: false } {
+  const t = text.trim().replace(/\s*%$/, "").replace(",", ".");
+  if (!t) return { ok: true, value: null };
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? { ok: true, value: Math.round(n * 10) / 10 } : { ok: false };
+}
+
+/**
+ * Apuntar un logro nuevo o cambiar uno, con lo mismo que trae Steam: su imagen (un enlace, un archivo o una imagen pegada),
+ * su nombre, su descripción, el % de jugadores que lo tienen y si lo tienes (y desde cuándo).
+ */
+export function AchievementEditor({ game, rec, item, onClose }: { game: Game; rec: GameAchievements | undefined; item?: Achievement; onClose: () => void }) {
   const save = useSaveManual(game, rec);
   const formId = useId();
+  const [icon, setIcon] = useState(item?.icon ?? "");
+  const [iconBusy, setIconBusy] = useState(false);
+  const [iconProblem, setIconProblem] = useState<string | null>(null);
+  const [broken, setBroken] = useState(false);
   const [name, setName] = useState(item?.name ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
+  const [percent, setPercent] = useState(item?.percent != null ? String(item.percent).replace(".", ",") : "");
   const [got, setGot] = useState(!!item?.unlockedAt);
   const [date, setDate] = useState(item?.unlockedAt && !item.undated ? isoToDmy(item.unlockedAt.slice(0, 10)) : isoToDmy(todayIso()));
   const [submitted, setSubmitted] = useState(false);
   // Qué botón envió el formulario: un ref, porque el envío llega antes de que cambie el estado.
   const another = useRef(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
+  const iconText = icon.trim();
   const parsed = parseDmy(date);
+  const pct = parsePercent(percent);
   const nameError = submitted && !name.trim() ? "Escribe su nombre." : null;
   const dateError = submitted && got && !parsed.ok ? parsed.error : null;
+  const percentError = submitted && !pct.ok ? "Pon un número del 0 al 100." : null;
+  const iconError = iconProblem ?? (submitted && iconText && !isIconSource(iconText) ? "Pega un enlace que empiece por https://" : null);
+  const iconIsFile = iconText.startsWith("data:");
+
+  const takeFile = async (file: File) => {
+    setIconBusy(true);
+    setIconProblem(null);
+    try {
+      setIcon(await iconFromFile(file));
+      setBroken(false);
+    } catch (e) {
+      setIconProblem(e instanceof Error ? e.message : "No se puede abrir esa imagen.");
+    } finally {
+      setIconBusy(false);
+    }
+  };
+
+  // Una imagen copiada (de una web de trofeos, por ejemplo) se pega en cualquier sitio de la ventana.
+  const onPaste = (e: React.ClipboardEvent) => {
+    const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+    if (!file) return;
+    e.preventDefault();
+    void takeFile(file);
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (!name.trim() || (got && !parsed.ok)) return;
+    if (!name.trim() || (got && !parsed.ok) || !pct.ok || iconBusy || (iconText && !isIconSource(iconText))) return;
     const day = got && parsed.ok ? parsed.iso : null;
     const fields = {
       name: name.trim().slice(0, 300),
       description: description.trim().slice(0, 1000) || null,
+      icon: iconText || null,
+      percent: pct.value,
       // Conseguido sin fecha: cuenta como tuyo, pero no en ningún año.
       unlockedAt: got ? (day ? atNoon(day) : nowIso()) : null,
       undated: got && !day ? true : undefined,
@@ -124,12 +159,14 @@ function AchievementEditor({ game, rec, item, onClose }: { game: Game; rec: Game
       save(items.map((i) => (i.api === item.api ? { ...i, ...fields } : i)));
       return onClose();
     }
-    save([...items, { ...manualAchievement(fields.name, fields.description), unlockedAt: fields.unlockedAt, undated: fields.undated }]);
+    save([...items, { ...manualAchievement(fields.name, fields.description), ...fields }]);
     if (!another.current) return onClose();
     // «Añadir y otro»: el formulario se vacía y vuelve al nombre.
     toast(`«${fields.name}» añadido`);
+    setIcon("");
     setName("");
     setDescription("");
+    setPercent("");
     setSubmitted(false);
     requestAnimationFrame(() => nameRef.current?.focus());
   };
@@ -168,7 +205,78 @@ function AchievementEditor({ game, rec, item, onClose }: { game: Game; rec: Game
         </>
       }
     >
-      <form id={formId} onSubmit={submit} noValidate className={styles.editor}>
+      <form id={formId} onSubmit={submit} onPaste={onPaste} noValidate className={styles.editor}>
+        <div className="field">
+          <label htmlFor={`${formId}-imagen`}>Imagen (si quieres)</label>
+          <div className={styles.iconRow}>
+            <span className={styles.iconPreview} aria-hidden>
+              {iconText && isIconSource(iconText) && !broken ? (
+                // eslint-disable-next-line @next/next/no-img-element -- la imagen que pones: un enlace cualquiera o la subida
+                <img src={iconText} alt="" width={48} height={48} onError={() => setBroken(true)} />
+              ) : (
+                <Trophy />
+              )}
+            </span>
+            <div className={styles.iconFields}>
+              <input
+                id={`${formId}-imagen`}
+                className="input"
+                type="url"
+                inputMode="url"
+                placeholder="Pega el enlace de la imagen"
+                value={iconIsFile ? "" : icon}
+                readOnly={iconIsFile}
+                autoComplete="off"
+                aria-invalid={!!iconError || undefined}
+                aria-describedby={`${formId}-imagen-nota`}
+                onChange={(e) => {
+                  setIcon(e.target.value);
+                  setBroken(false);
+                  setIconProblem(null);
+                }}
+              />
+              <div className={styles.iconButtons}>
+                <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()} disabled={iconBusy}>
+                  <ImageUp aria-hidden />
+                  {iconBusy ? "Preparando…" : "Elegir archivo"}
+                </button>
+                {iconText && (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      setIcon("");
+                      setIconProblem(null);
+                      setBroken(false);
+                    }}
+                  >
+                    Quitar imagen
+                  </button>
+                )}
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                hidden
+                aria-label="Archivo de la imagen"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void takeFile(file);
+                }}
+              />
+            </div>
+          </div>
+          {iconError ? (
+            <p className="error">{iconError}</p>
+          ) : broken ? (
+            <p className="error">Esa imagen no se ve: revisa el enlace.</p>
+          ) : null}
+          <p className="hint" id={`${formId}-imagen-nota`}>
+            {iconIsFile ? "Imagen subida, en 64 píxeles." : "Un enlace, un archivo o una imagen copiada: pégala aquí con Ctrl+V."}
+          </p>
+        </div>
         <div className="field">
           <label htmlFor={`${formId}-nombre`}>Nombre</label>
           <input
@@ -185,6 +293,23 @@ function AchievementEditor({ game, rec, item, onClose }: { game: Game; rec: Game
         <div className="field">
           <label htmlFor={`${formId}-desc`}>Descripción (si quieres)</label>
           <textarea id={`${formId}-desc`} className="textarea" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor={`${formId}-pct`}>% de jugadores que lo tienen (si lo sabes)</label>
+          <input
+            id={`${formId}-pct`}
+            className={`input ${styles.pct}`}
+            inputMode="decimal"
+            autoComplete="off"
+            value={percent}
+            aria-invalid={!!percentError || undefined}
+            aria-describedby={`${formId}-pct-nota`}
+            onChange={(e) => setPercent(e.target.value)}
+          />
+          {percentError && <p className="error">{percentError}</p>}
+          <p className="hint" id={`${formId}-pct-nota`}>
+            Con él sale su pegatina (común, raro o rarísimo) y tu logro más raro.
+          </p>
         </div>
         <label className="check">
           <input type="checkbox" checked={got} onChange={(e) => setGot(e.target.checked)} />
@@ -215,7 +340,7 @@ function AchievementEditor({ game, rec, item, onClose }: { game: Game; rec: Game
 }
 
 /** «Pegar una lista»: un logro por línea (copiados de una web de trofeos, por ejemplo); entran todos de una vez. */
-function PasteList({ game, rec, onClose }: { game: Game; rec: GameAchievements | undefined; onClose: () => void }) {
+export function PasteList({ game, rec, onClose }: { game: Game; rec: GameAchievements | undefined; onClose: () => void }) {
   const save = useSaveManual(game, rec);
   const formId = useId();
   const [text, setText] = useState("");
