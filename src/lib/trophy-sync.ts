@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { type Game, type GameAchievements, type Library, newId, nowIso } from "./model";
 import type { PsnTitle } from "./trophies";
 import { useLibrary } from "./store";
@@ -60,9 +60,21 @@ export async function listPsnTitles(): Promise<PsnTitle[]> {
  * Trae los trofeos de un juego enlazado (`link`, `"NPWR…:trophy2"`) y los guarda en su fila: la misma si ya tenía logros
  * (a mano o de PlayStation), que se sustituyen. Si falla, lo guardado no se toca.
  */
-export async function bringTrophies(game: Game, link: string, rec: GameAchievements | undefined, actions: TrophyActions): Promise<void> {
+export async function bringTrophies(
+  game: Game,
+  link: string,
+  rec: GameAchievements | undefined,
+  actions: TrophyActions,
+  { current }: { current?: () => GameAchievements | undefined } = {},
+): Promise<void> {
   try {
     const got = await call<{ total: number; unlocked: number; items: GameAchievements["items"] }>("/api/trofeos", { link });
+    // En el repaso: si mientras llegaban lo has enlazado con otro juego, se queda el que elegiste.
+    if (current) {
+      const now = current();
+      if (now?.psnId !== link) return;
+      rec = now;
+    }
     const stamp = nowIso();
     actions.saveAchievements([
       {
@@ -114,18 +126,26 @@ export const psnLinked = (library: Library) => library.achievements.filter((a) =
 
 /**
  * El repaso: pide tu lista de juegos una vez y vuelve a traer, de uno en uno, los enlazados que han cambiado allí desde
- * que se miraron. Uno que ya no sale en la lista se queda como está. Se apunta que se ha hecho aunque falle, para no
- * preguntar cada vez que se abre la app.
+ * que se miraron. Uno que ya no sale en la lista se queda como está, y uno que falla no corta el repaso de los demás (el
+ * aviso se queda para la ficha). `current` da la biblioteca de ahora, por si cambias un enlace mientras tanto. Se
+ * apunta que se ha hecho aunque falle, para no preguntar cada vez que se abre la app.
  */
-export async function syncTrophies(library: Library, actions: TrophyActions): Promise<void> {
+export async function syncTrophies(library: Library, actions: TrophyActions, current: () => Library = () => library): Promise<void> {
   try {
     const titles = new Map((await listPsnTitles()).map((t) => [t.link, t]));
+    let failed: string | null = null;
     for (const rec of psnLinked(library)) {
       const title = titles.get(rec.psnId!);
       const game = library.games.find((g) => g.id === rec.gameId);
       if (!title || !game || new Date(title.updatedAt).getTime() <= new Date(rec.checkedAt).getTime()) continue;
-      await bringTrophies(game, rec.psnId!, rec, actions);
+      try {
+        await bringTrophies(game, rec.psnId!, rec, actions, { current: () => current().achievements.find((a) => a.gameId === game.id) });
+      } catch (e) {
+        failed = (e as Error).message;
+      }
     }
+    // Un juego que va bien después de uno que falla no borra el aviso.
+    if (failed) setError(failed);
   } catch {
     // El aviso ya está recordado: lo enseña la ficha.
   } finally {
@@ -143,6 +163,11 @@ let running: Promise<void> | null = null;
 export function TrophyWatch() {
   const { state, library, actions } = useLibrary();
   const linked = psnLinked(library).length > 0;
+  // La biblioteca de ahora, para el repaso que ya está en marcha.
+  const latest = useRef(library);
+  useEffect(() => {
+    latest.current = library;
+  }, [library]);
   useEffect(() => {
     if (state !== "ready" || !linked || running) return;
     let last: string | null = null;
@@ -152,7 +177,7 @@ export function TrophyWatch() {
       last = null;
     }
     if (last && Date.now() - new Date(last).getTime() < EVERY_MS) return;
-    running = syncTrophies(library, actions).finally(() => {
+    running = syncTrophies(library, actions, () => latest.current).finally(() => {
       running = null;
     });
     // Una vez al cargar (o al enlazar el primero): no a cada cambio de la biblioteca.

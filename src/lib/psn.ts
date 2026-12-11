@@ -8,7 +8,7 @@ import {
   getUserTrophiesEarnedForTitle,
 } from "psn-api";
 import type { Achievement } from "./model";
-import { type PsnTitle, mergeTrophies, toPsnTitle } from "./trophies";
+import { type PsnTitle, mergeTrophies, npssoRejected, toPsnTitle } from "./trophies";
 
 /*
  * Trofeos de PlayStation, en el servidor: con el código de la sesión de la dueña (PSN_NPSSO) se saca un permiso de
@@ -51,8 +51,10 @@ export async function psnAuth(npsso: string): Promise<Auth> {
   let code: string;
   try {
     code = await exchangeNpssoForAccessCode(npsso);
-  } catch {
-    throw new PsnExpired("PlayStation rechaza el código.");
+  } catch (e) {
+    // Solo si PlayStation rechaza el código; sin conexión o con PlayStation caído, es que no responde.
+    if (npssoRejected(e)) throw new PsnExpired("PlayStation rechaza el código.");
+    throw e;
   }
   return remember(npsso, await exchangeAccessCodeForAuthTokens(code));
 }
