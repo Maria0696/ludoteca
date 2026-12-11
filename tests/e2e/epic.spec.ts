@@ -5,7 +5,7 @@ import { EPIC_BOOKMARKLET_SOURCE } from "../../src/lib/epic-bookmarklet";
 import { epicDate, epicPercent, epicXp, mergeEpic, parseEpicPaste, xpTotals } from "../../src/lib/epic";
 import { formatDate } from "../../src/lib/format";
 import { type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
-import { openApp } from "./helpers";
+import { openAjustes, openApp } from "./helpers";
 
 /* Logros de Epic: lo que copia el marcador, cómo se lee y cómo se ve en la ficha. */
 
@@ -238,4 +238,15 @@ test("sin XP no aparece ningún EXP", async ({ page }) => {
   const panel = page.getByRole("region", { name: "Logros" });
   await expect(panel).toContainText("0 de 1");
   await expect(panel.getByText(/EXP/)).toHaveCount(0);
+});
+
+test("Ajustes ofrece el marcador de Epic para arrastrar", async ({ page }) => {
+  await openAjustes(page, "traer");
+  const block = page.getByRole("region", { name: "Logros de Epic" });
+  await expect(block).toBeVisible();
+  const link = block.getByRole("link", { name: "Copiar para la Ludoteca" });
+  await expect(link).toHaveAttribute("href", /^javascript:/);
+  await link.click();
+  await expect(page).toHaveURL(/\/ajustes/);
+  await expect(block).toContainText("Arrástralo a la barra de marcadores; se usa en la web de Epic");
 });
