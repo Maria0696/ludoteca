@@ -59,6 +59,9 @@ pega en la ficha del juego. El objetivo es no tener que apuntarlos a mano.
      - los nuevos se añaden;
      - los que ya había y no vienen en lo pegado no se tocan.
    - El aviso dice «33 logros de Epic en Trine» y tiene «Deshacer».
+   - Desde que un logro viene de Epic queda unido a él por su `api` (`epic-<nombre>`). Si le cambias el nombre (para
+     traducirlo, porque muchos estudios no los traducen), al volver a pegar se reconoce por el `api`, se quedan tu nombre y
+     tu descripción, y se ponen al día la imagen, el %, el XP y la fecha.
    - Sigue siendo un registro a mano: no se añade `epicId` ni sincronización.
 5. **Tarjeta (opción B de la maqueta):**
    - La pegatina no cambia.

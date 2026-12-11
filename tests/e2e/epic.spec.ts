@@ -75,7 +75,8 @@ test("mergeEpic pone al día por nombre, añade los nuevos y no desmarca ni borr
   const epic = parseEpicPaste(epicJson(null))!.items;
   const merged = mergeEpic(mine, epic);
   expect(merged.map((a) => a.name)).toEqual(["Tower Master", "Mi logro", "Treasure Hunter"]);
-  expect(merged[0]).toMatchObject({ api: "mano-1", xp: 30, percent: 1, unlockedAt: "2026-01-01T10:00:00.000Z", undated: true });
+  // Desde ahora queda unido a su logro de Epic (su api), para reconocerlo aunque le cambies el nombre.
+  expect(merged[0]).toMatchObject({ api: "epic-tower master", xp: 30, percent: 1, unlockedAt: "2026-01-01T10:00:00.000Z", undated: true });
   expect(mergeEpic(merged, epic)).toHaveLength(3);
 });
 
@@ -258,10 +259,34 @@ test("un nombre larguísimo no da un api de más de 200 (las copias de seguridad
   expect(parseEpicPaste(raw)!.items[0].api.length).toBeLessThanOrEqual(200);
 });
 
-test("mergeEpic no repite un api aunque hayas renombrado el logro", () => {
-  const renamed = { ...manualAchievement("Maestro de la torre"), api: "epic-tower master" };
-  const merged = mergeEpic([renamed], parseEpicPaste(epicJson())!.items);
+test("si tradujiste un logro de Epic, al volver a pegar se quedan tu nombre y tu descripción y se pone al día lo demás", () => {
+  const translated = {
+    ...manualAchievement("Maestro de la torre", "Reúne toda la experiencia de la Torre de Sarek"),
+    api: "epic-tower master",
+    percent: 2,
+    xp: 30,
+  };
+  const merged = mergeEpic([translated], parseEpicPaste(epicJson())!.items);
+  expect(merged.map((a) => a.name)).toEqual(["Maestro de la torre", "Treasure Hunter"]);
+  expect(merged[0]).toMatchObject({
+    api: "epic-tower master",
+    description: "Reúne toda la experiencia de la Torre de Sarek",
+    percent: 1,
+    unlockedAt: "2026-01-20T12:00:00.000Z",
+    icon: IMG,
+  });
   expect(new Set(merged.map((a) => a.api)).size).toBe(merged.length);
+});
+
+test("en la ficha, volver a pegar no devuelve al inglés un logro que tradujiste", async ({ page }) => {
+  const [tower, ...rest] = parseEpicPaste(trineJson())!.items;
+  const { panel, dialog } = await openPaste(page, "Trine Enchanted Edition", [{ ...tower, name: "Maestro de la torre" }, ...rest]);
+  await dialog.getByLabel("Un logro por línea").fill(trineJson());
+  await dialog.getByRole("button", { name: "Añadir 3" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(panel).toContainText("2 de 3");
+  await expect(panel.getByText("Maestro de la torre", { exact: true })).toHaveCount(1);
+  await expect(panel.getByText("Tower Master", { exact: true })).toHaveCount(0);
 });
 
 test("mergeEpic no borra lo que escribiste si Epic no lo trae", () => {

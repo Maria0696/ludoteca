@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Achievement, type Copy, newId, nowIso } from "./model";
+import { type Achievement, type Copy, nowIso } from "./model";
 
 /*
  * Logros de Epic: el marcador de Ajustes copia de la web de Epic los textos de cada logro tal cual, y aquí se leen. Así,
@@ -96,38 +96,56 @@ export function parseEpicPaste(text: string): EpicPaste | null {
 }
 
 /**
- * Los logros de antes con los de Epic encima: el que ya estaba (mismo nombre) se pone al día y conserva su `api` y lo
- * que Epic no trae (tu descripción, tu imagen…); si lo tenías marcado y Epic aún no, sigue marcado. Los nuevos van al
- * final, sin repetir el `api` de ninguno (si renombraste uno, el de Epic entra aparte), y los que Epic no trae se quedan.
+ * Los logros de antes con los de Epic encima. Cada uno se reconoce por su logro de Epic (su `api`) o, si aún no vino de
+ * Epic, por el nombre, y desde entonces queda unido a él: si le cambias el nombre (para traducirlo, por ejemplo), al volver
+ * a pegar se quedan tu nombre y tu descripción, y se ponen al día la imagen, el %, el XP y la fecha. Lo que Epic no trae
+ * no se borra, y si lo tenías marcado y Epic aún no, sigue marcado. Los nuevos van al final y los que Epic no trae se
+ * quedan.
  */
 export function mergeEpic(existing: Achievement[], incoming: Achievement[]): Achievement[] {
-  const fresh = new Map(incoming.map((a) => [key(a.name), a]));
-  const used = new Set<string>();
-  const merged = existing.map((old) => {
-    const k = key(old.name);
-    const a = fresh.get(k);
-    if (!a || used.has(k)) return old;
-    used.add(k);
+  const byApi = new Map<string, Achievement>();
+  const byName = new Map<string, Achievement>();
+  for (const a of incoming) {
+    if (!byApi.has(a.api)) byApi.set(a.api, a);
+    if (!byName.has(key(a.name))) byName.set(key(a.name), a);
+  }
+  const taken = new Set<string>();
+  const match = new Map<number, { a: Achievement; sameApi: boolean }>();
+  // Primero los que ya vinieron de Epic; después, por el nombre, los demás.
+  existing.forEach((old, i) => {
+    const a = byApi.get(old.api);
+    if (a && !taken.has(a.api)) {
+      taken.add(a.api);
+      match.set(i, { a, sameApi: true });
+    }
+  });
+  existing.forEach((old, i) => {
+    const a = byName.get(key(old.name));
+    if (!match.has(i) && a && !taken.has(a.api)) {
+      taken.add(a.api);
+      match.set(i, { a, sameApi: false });
+    }
+  });
+  const merged = existing.map((old, i) => {
+    const found = match.get(i);
+    if (!found) return old;
+    const { a, sameApi } = found;
     const keep = !a.unlockedAt && old.unlockedAt ? { unlockedAt: old.unlockedAt, ...(old.undated ? { undated: true } : {}) } : {};
     return {
       ...a,
-      api: old.api,
-      description: a.description ?? old.description,
+      name: sameApi ? old.name : a.name,
+      description: sameApi ? (old.description ?? a.description) : (a.description ?? old.description),
       icon: a.icon ?? old.icon,
       percent: a.percent ?? old.percent,
       ...(a.xp == null && old.xp != null ? { xp: old.xp } : {}),
       ...keep,
     };
   });
-  const apis = new Set(existing.map((a) => a.api));
-  const added = incoming
-    .filter((a) => {
-      const k = key(a.name);
-      if (used.has(k)) return false;
-      used.add(k);
-      return true;
-    })
-    .map((a) => (apis.has(a.api) ? { ...a, api: `${a.api.slice(0, 160)}-${newId()}` } : a));
+  const added = incoming.filter((a) => {
+    if (taken.has(a.api)) return false;
+    taken.add(a.api);
+    return true;
+  });
   return [...merged, ...added];
 }
 
