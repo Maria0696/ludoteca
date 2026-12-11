@@ -372,3 +372,62 @@ test("un juego de PC sin enlazar y con copia de PS5 ofrece los dos caminos; uno 
   await expect(logros(page).getByRole("button", { name: "Añadir logro" })).toBeVisible();
   await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toHaveCount(0);
 });
+
+/** Una biblioteca con dos juegos enlazados con PlayStation, mirados el 1 de diciembre, y el repaso «aún sin hacer hoy». */
+async function seedLinked(page: Page) {
+  const w = wolverine();
+  const astro = createGame({ title: "Astro Bot" });
+  const astroLink = "NPWR55555_00:trophy2";
+  const old = "2026-12-01T10:00:00.000Z";
+  const astroRec = rec({ gameId: astro.id, psnId: astroLink, checkedAt: old });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [w.game, astro],
+    copies: [w.copy, createCopy(astro.id, { platform: "PS5", format: "fisico" })],
+    achievements: [{ ...w.achievements, psnId: WOLVERINE, checkedAt: old }, astroRec],
+  });
+  await page.evaluate(() => localStorage.removeItem("ludoteca:trofeos-mirados"));
+  return { w, astro, astroLink };
+}
+
+test("al abrir la app, solo se vuelven a traer los juegos que han cambiado en PlayStation", async ({ page }) => {
+  const { w, astroLink } = await seedLinked(page);
+  const changed = { ...title("Marvel's Wolverine", "PS5", WOLVERINE), updatedAt: "2026-12-10T22:00:00.000Z" };
+  const still = { ...title("Astro Bot", "PS5", astroLink), updatedAt: "2026-11-20T10:00:00.000Z" };
+  const newer = { ...wolverineTrophies(), unlocked: 3, items: wolverineTrophies().items.map((i) => (i.api === "0" ? { ...i, unlockedAt: stamp } : i)) };
+  const asked = await fakePsn(page, { titles: [changed, still], trophies: { [WOLVERINE]: newer } });
+  await openApp(page, "/");
+  await expect.poll(async () => (await stored(page)).achievements.find((a) => a.gameId === w.game.id)?.unlocked).toBe(3);
+  expect(asked.juegos).toBe(1);
+  expect(asked.trofeos).toEqual([WOLVERINE]);
+});
+
+test("el repaso no se repite el mismo día", async ({ page }) => {
+  await seedLinked(page);
+  await page.evaluate(() => localStorage.setItem("ludoteca:trofeos-mirados", JSON.stringify(new Date().toISOString())));
+  const asked = await fakePsn(page, { titles: [] });
+  await openApp(page, "/");
+  await page.waitForTimeout(1500);
+  expect(asked.juegos).toBe(0);
+});
+
+test("sin juegos enlazados con PlayStation, no se pregunta nada", async ({ page }) => {
+  const { game, copy } = wolverine();
+  await seed(page, { ...emptyLibrary(), games: [game], copies: [copy] });
+  await page.evaluate(() => localStorage.removeItem("ludoteca:trofeos-mirados"));
+  const asked = await fakePsn(page, { titles: [title("Marvel's Wolverine", "PS5", WOLVERINE)] });
+  await openApp(page, "/");
+  await page.waitForTimeout(1500);
+  expect(asked.juegos).toBe(0);
+  expect((await stored(page)).achievements).toEqual([]);
+});
+
+test("si el repaso falla, lo guardado se queda y la ficha lo avisa", async ({ page }) => {
+  const { w } = await seedLinked(page);
+  const asked = await fakePsn(page, { fail: "caducado" });
+  await openApp(page, `/juego/${w.game.id}`);
+  await expect(logros(page).getByRole("alert")).toContainText("El código de PlayStation ha caducado.");
+  expect(asked.juegos).toBe(1);
+  await expect(logros(page)).toContainText("2 de 4 · 50 %");
+  expect(await page.evaluate(() => localStorage.getItem("ludoteca:trofeos-mirados"))).not.toBeNull();
+});
