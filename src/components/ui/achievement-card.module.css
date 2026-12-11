@@ -96,8 +96,16 @@
   color: var(--muted);
 }
 .meta {
+  display: flex;
+  gap: 12px;
+  justify-self: stretch;
   font-size: var(--size-note);
   color: var(--faint);
+}
+/* El XP de los logros de Epic: a la derecha de la fecha, en su color. */
+.xp {
+  margin-left: auto;
+  color: var(--epic-xp);
 }
 .meta a {
   color: var(--paper);

@@ -7,6 +7,7 @@ import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCar
 import { SteamChooser } from "@/components/ui/StoreChooser";
 import { chooseSteamForGame, syncAchievements, usePendingSteamGames, useSteamProfilePrivate } from "@/lib/achievement-sync";
 import { completion, isManual, missingSorted, rarityTier, unlockedSorted } from "@/lib/achievements";
+import { xpTotals } from "@/lib/epic";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Achievement, Copy, Game, GameAchievements } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
@@ -279,6 +280,7 @@ function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; c
   // El conseguido que menos gente tiene, si es raro de verdad (uno común no es «solo» de unos pocos).
   const rarest = got.filter((a) => a.percent != null && rarityTier(a.percent) !== "comun").sort((a, b) => a.percent! - b.percent!)[0];
   const summary = trophySummary(rec.items);
+  const xp = xpTotals(rec.items);
   const options: [Show, string, number][] = [
     ["todos", "Todos", rec.items.length],
     ["faltan", "Te faltan", missing.length],
@@ -307,6 +309,11 @@ function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; c
                 </span>
               </span>
             ))}
+          </p>
+        )}
+        {xp && (
+          <p className={`${styles.summary} num`} data-testid="resumen-exp">
+            {formatNumber(xp.got)} / {formatNumber(xp.total)} EXP
           </p>
         )}
       </div>

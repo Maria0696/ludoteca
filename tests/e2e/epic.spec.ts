@@ -3,6 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { manualAchievement, manualRecord } from "../../src/lib/achievements";
 import { EPIC_BOOKMARKLET_SOURCE } from "../../src/lib/epic-bookmarklet";
 import { epicDate, epicPercent, epicXp, mergeEpic, parseEpicPaste, xpTotals } from "../../src/lib/epic";
+import { formatDate } from "../../src/lib/format";
 import { type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
 import { openApp } from "./helpers";
 
@@ -205,4 +206,36 @@ test("si lo copiado es de otro juego, avisa pero deja añadirlos", async ({ page
   await dialog.getByLabel("Un logro por línea").fill(trineJson());
   await expect(dialog).toContainText("Lo copiado es de «Trine Enchanted Edition», no de «Hades».");
   await expect(dialog.getByRole("button", { name: "Añadir 3" })).toBeEnabled();
+});
+
+test("las tarjetas de Epic llevan el XP junto a la fecha y la vitrina el total", async ({ page }) => {
+  const trine = createGame({ title: "Trine Enchanted Edition" });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [trine],
+    copies: [createCopy(trine.id, { platform: "PC", format: "digital" })],
+    achievements: [manualRecord(trine.id, parseEpicPaste(trineJson())!.items)],
+  });
+  await openApp(page, `/juego/${trine.id}`);
+  const panel = page.getByRole("region", { name: "Logros" });
+  const tower = panel.getByRole("listitem").filter({ hasText: "Tower Master" });
+  await expect(tower).toContainText("30 EXP");
+  await expect(tower).toContainText(formatDate("2026-01-20T12:00:00.000Z"));
+  await expect(tower.getByText("Rarísimo · 1 %", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("listitem").filter({ hasText: "Undead have rights, too!" })).toContainText("20 EXP");
+  await expect(panel.getByTestId("resumen-exp")).toHaveText("55 / 75 EXP");
+});
+
+test("sin XP no aparece ningún EXP", async ({ page }) => {
+  const game = createGame({ title: "Astro Bot" });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [game],
+    copies: [createCopy(game.id, { platform: "PC", format: "digital" })],
+    achievements: [manualRecord(game.id, [manualAchievement("Primeros pasos")])],
+  });
+  await openApp(page, `/juego/${game.id}`);
+  const panel = page.getByRole("region", { name: "Logros" });
+  await expect(panel).toContainText("0 de 1");
+  await expect(panel.getByText(/EXP/)).toHaveCount(0);
 });
