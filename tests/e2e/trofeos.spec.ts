@@ -1,8 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { isManual } from "../../src/lib/achievements";
-import { type GameAchievements, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
+import { type Achievement, type GameAchievements, type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
 import { type PsnTitle, hasTrophies, mergeTrophies, pickPsn, rankPsn, toPsnTitle, trophySummary } from "../../src/lib/trophies";
+import { openApp } from "./helpers";
 
 /* Trofeos de PlayStation: cómo se juntan, cómo se enlaza el juego y cómo se ven en la ficha. */
 
@@ -140,4 +141,65 @@ test("las rutas de trofeos comprueban lo que se les pide y, sin código, lo dice
     message: "Falta el código de PlayStation (PSN_NPSSO) en el servidor.",
   });
   expect(await (await request.get("/api/trofeos/juegos")).json()).toMatchObject({ ok: false, reason: "no-configurado" });
+});
+
+/** Una biblioteca escrita directamente en el navegador, sin abrir la app (como en logros.spec.ts). */
+async function seed(page: Page, lib: Library) {
+  await page.goto("/offline.html");
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("library");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.objectStore("library").put(value, "data");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { ...lib, format: 2 },
+  );
+}
+
+const trophy = (api: string, type: Achievement["type"], percent: number | null, unlockedAt: string | null = null): Achievement => ({
+  api,
+  name: `Trofeo ${api}`,
+  description: `Descripción de ${api}`,
+  hidden: false,
+  percent,
+  unlockedAt,
+  icon: null,
+  type,
+});
+
+/** Marvel's Wolverine en PS5, con cuatro trofeos ya traídos de PlayStation. */
+function wolverine() {
+  const game = createGame({ title: "Marvel's Wolverine" });
+  const items = [trophy("0", "platino", 52), trophy("1", "oro", 75, "2026-12-03T21:15:00.000Z"), trophy("2", "plata", 98, "2026-11-28T19:02:00.000Z"), trophy("3", "bronce", null)];
+  const achievements = rec({ gameId: game.id, psnId: "NPWR12345_00:trophy2", items, total: 4, unlocked: 2 });
+  return { game, copy: createCopy(game.id, { platform: "PS5", format: "digital" }), achievements };
+}
+
+test("un trofeo enseña su tipo en la pegatina, de su color, y el panel el resumen por tipos", async ({ page }, info) => {
+  const w = wolverine();
+  const hades = createGame({ title: "Hades", steamAppId: 1145360 });
+  const steam = rec({ gameId: hades.id, steamAppId: 1145360, items: [{ ...trophy("a", undefined, 52), type: undefined }], total: 1, unlocked: 0 });
+  await seed(page, { ...emptyLibrary(), games: [w.game, hades], copies: [w.copy], achievements: [w.achievements, steam], settings: { steamId: "76561197960287930" } });
+  await page.evaluate(() => localStorage.setItem("ludoteca:logros-mirados", JSON.stringify(new Date().toISOString())));
+  await openApp(page, `/juego/${w.game.id}`);
+  const oro = page.locator("li", { hasText: "Trofeo 1" }).locator("[data-type]");
+  await expect(oro).toHaveText("Oro · Común · 75 %");
+  await expect(oro).toHaveAttribute("data-type", "oro");
+  await expect(page.locator("li", { hasText: "Trofeo 3" }).locator("[data-type]")).toHaveText("Bronce");
+  await expect(page.getByTestId("resumen-trofeos")).toHaveText("0/1 platino · 1/1 oro · 1/1 plata · 0/1 bronce");
+  await page.locator("#logros").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath(`trofeos-${info.project.name}.png`), fullPage: true });
+
+  await openApp(page, `/juego/${hades.id}`);
+  const comun = page.locator("li", { hasText: "Trofeo a" }).getByText("Común · 52 %");
+  await expect(comun).toBeVisible();
+  await expect(comun).not.toHaveAttribute("data-type", /.+/);
+  await expect(page.getByTestId("resumen-trofeos")).toHaveCount(0);
 });

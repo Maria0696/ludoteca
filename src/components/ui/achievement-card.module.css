@@ -70,6 +70,22 @@
   background: var(--muted);
   color: var(--window);
 }
+/* Un trofeo de PlayStation: la pegatina toma el color de su tipo (bronce, plata, oro o platino), con letra oscura. */
+.tier[data-type] {
+  color: var(--window);
+}
+.tier[data-type="bronce"] {
+  background: var(--trophy-bronce);
+}
+.tier[data-type="plata"] {
+  background: var(--trophy-plata);
+}
+.tier[data-type="oro"] {
+  background: var(--trophy-oro);
+}
+.tier[data-type="platino"] {
+  background: var(--trophy-platino);
+}
 .desc {
   display: -webkit-box;
   -webkit-box-orient: vertical;

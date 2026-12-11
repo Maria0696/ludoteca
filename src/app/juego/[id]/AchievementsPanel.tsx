@@ -10,6 +10,7 @@ import { completion, isManual, missingSorted, rarityTier, unlockedSorted } from 
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Achievement, Copy, Game, GameAchievements } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
+import { trophySummary } from "@/lib/trophies";
 import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
@@ -102,6 +103,16 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
       Logros
     </h2>
   );
+
+  // Traídos de PlayStation.
+  if (rec?.psnId) {
+    return (
+      <>
+        {head}
+        <Showcase rec={rec} top={null} card={(a) => ({ meta: <span className="num">{formatDate(a.unlockedAt)}</span> })} />
+      </>
+    );
+  }
 
   // Los que no son de Steam: apuntados a mano, como los de Steam, con los botones donde Steam dice cuándo se miraron (o,
   // sin ninguno aún, la invitación a apuntarlos).
@@ -233,6 +244,7 @@ function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; c
   const gotShown = show === "faltan" ? [] : all ? got : got.slice(0, Math.max(0, FEW - missingShown.length));
   // El conseguido que menos gente tiene, si es raro de verdad (uno común no es «solo» de unos pocos).
   const rarest = got.filter((a) => a.percent != null && rarityTier(a.percent) !== "comun").sort((a, b) => a.percent! - b.percent!)[0];
+  const summary = trophySummary(rec.items);
   const options: [Show, string, number][] = [
     ["todos", "Todos", rec.items.length],
     ["faltan", "Te faltan", missing.length],
@@ -251,6 +263,18 @@ function Showcase({ rec, top, card }: { rec: GameAchievements; top: ReactNode; c
         <div className={styles.bar} role="progressbar" aria-label="Logros conseguidos" aria-valuemin={0} aria-valuemax={rec.total} aria-valuenow={rec.unlocked}>
           <span style={{ width: `${rec.total ? (rec.unlocked / rec.total) * 100 : 0}%` }} />
         </div>
+        {summary.length > 0 && (
+          <p className={`${styles.summary} num`} data-testid="resumen-trofeos">
+            {summary.map((s, i) => (
+              <span key={s.type}>
+                {i > 0 && " · "}
+                <span data-type={s.type}>
+                  {s.got}/{s.total} {s.type}
+                </span>
+              </span>
+            ))}
+          </p>
+        )}
       </div>
       {rarest && (
         <p className={styles.rarest}>

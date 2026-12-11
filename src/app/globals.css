@@ -10,6 +10,11 @@
   --paper: #f3ead2;
   --gold: #ffd76a;
   --gold-ink: #1b1400;
+  /* Los tipos de trofeo de PlayStation. */
+  --trophy-bronce: #d08a52;
+  --trophy-plata: #c9d1dc;
+  --trophy-oro: #f2c84b;
+  --trophy-platino: #9fd8ff;
   --window: #12101f;
   --frame-soft: #4a4a7a;
 

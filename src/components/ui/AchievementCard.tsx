@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { RARITY_LABEL, rarityTier } from "@/lib/achievements";
 import { formatNumber } from "@/lib/format";
 import type { Achievement } from "@/lib/model";
+import { TROPHY_LABEL } from "@/lib/trophies";
 import styles from "./achievement-card.module.css";
 
 /** La rejilla de la vitrina: tres por fila en el ordenador, dos en tableta y una en el móvil. */
@@ -12,7 +13,8 @@ export const achievementGrid = styles.grid;
 
 /**
  * Un logro en su tarjeta: el icono (en gris si aún no es tuyo), el nombre, la pegatina de rareza (rarísimo, raro o
- * común, con el %), la descripción y, debajo, lo que haga falta (la fecha, el juego). Oculto, va tapado con «Ver».
+ * común, con el %; en un trofeo de PlayStation, del color de su tipo y con el tipo delante: «Oro · Común · 75 %»), la
+ * descripción y, debajo, lo que haga falta (la fecha, el juego). Oculto, va tapado con «Ver».
  * Con `onOpen` (los apuntados a mano), la tarjeta entera se pulsa para cambiarlo, y por fuera se ve igual que las de Steam.
  */
 export function AchievementCard({
@@ -48,10 +50,16 @@ export function AchievementCard({
       )}
       <div className={styles.body}>
         <strong className={styles.name}>{hidden ? "Logro oculto" : item.name}</strong>
-        {tier && (
-          <span className={`${styles.tier} num`} data-tier={tier}>
-            {RARITY_LABEL[tier]} · {formatNumber(item.percent!)} %
+        {item.type ? (
+          <span className={`${styles.tier} num`} data-type={item.type}>
+            {[TROPHY_LABEL[item.type], ...(tier ? [RARITY_LABEL[tier], `${formatNumber(item.percent!)} %`] : [])].join(" · ")}
           </span>
+        ) : (
+          tier && (
+            <span className={`${styles.tier} num`} data-tier={tier}>
+              {RARITY_LABEL[tier]} · {formatNumber(item.percent!)} %
+            </span>
+          )
         )}
         {hidden ? (
           <button type="button" className={`link-btn ${styles.reveal}`} aria-label="Ver el logro oculto" onClick={onReveal}>

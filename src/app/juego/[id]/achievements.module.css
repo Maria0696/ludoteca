@@ -223,3 +223,22 @@
   align-items: center;
   gap: 10px;
 }
+
+/* El resumen por tipos de los trofeos de PlayStation, cada uno en su color. */
+.summary {
+  font-family: var(--font-term);
+  font-size: var(--size-body);
+  color: var(--muted);
+}
+.summary [data-type="bronce"] {
+  color: var(--trophy-bronce);
+}
+.summary [data-type="plata"] {
+  color: var(--trophy-plata);
+}
+.summary [data-type="oro"] {
+  color: var(--trophy-oro);
+}
+.summary [data-type="platino"] {
+  color: var(--trophy-platino);
+}
