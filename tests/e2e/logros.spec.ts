@@ -623,7 +623,8 @@ test("en un juego que no es de Steam, los logros se apuntan a mano: uno a uno, s
   await seed(page, { ...emptyLibrary(), games: [astro], copies: [createCopy(astro.id, { platform: "PS5", format: "fisico" })] });
   await openApp(page, `/juego/${astro.id}`);
   const panel = page.getByRole("region", { name: "Logros" });
-  await expect(panel).toContainText("Apunta sus logros o trofeos a mano");
+  // Es de PS5: además de a mano, se pueden traer de PlayStation.
+  await expect(panel).toContainText("Trae sus trofeos de PlayStation, o apúntalos tú a mano.");
   await expect(panel).not.toContainText("Steam");
 
   // «Añadir y otro» deja el diálogo abierto, con el nombre vacío.

@@ -85,7 +85,7 @@ async function run(library: Library, actions: Actions, { force = false, gameId }
   const appOf = new Map(library.games.map((g) => [g.id, g.steamAppId ?? null]));
 
   // 1. Enlazar los de PC sin número de Steam (uno al día por juego, salvo con «Mirar ahora»). Los que tienen logros
-  // apuntados a mano no: Steam los pisaría.
+  // apuntados a mano o traídos de PlayStation (los dos sin número de Steam) no: Steam los pisaría.
   const byHand = new Set(library.achievements.filter((a) => a.steamAppId == null).map((a) => a.gameId));
   for (const g of onPc(library).filter((g) => g.steamAppId == null && !byHand.has(g.id) && (force || tried[g.id] !== today) && (!gameId || g.id === gameId))) {
     try {

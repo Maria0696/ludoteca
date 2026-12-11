@@ -289,6 +289,10 @@ export const yearWrapSchema = z.object({
  * Un logro de un juego: si lo tienes (y cuándo), lo raro que es y si el juego lo esconde. Los de Steam llegan solos; los
  * de los demás juegos (PlayStation, Switch…) los apuntas tú, sin rareza ni icono.
  */
+/** Los tipos de trofeo de PlayStation, del más común al más valioso. */
+export const TROPHY_TYPES = ["bronce", "plata", "oro", "platino"] as const;
+export type TrophyType = (typeof TROPHY_TYPES)[number];
+
 export const achievementSchema = z.object({
   /** Su nombre interno en Steam (o uno inventado, en los apuntados a mano): no cambia, sirve para reconocerlo. */
   api: z.string().min(1).max(200),
@@ -303,13 +307,20 @@ export const achievementSchema = z.object({
   icon: z.string().max(40000).nullable(),
   /** Apuntado a mano como conseguido sin saber cuándo: `unlockedAt` es el día en que lo apuntaste y no cuenta en ningún año. */
   undated: z.boolean().optional(),
+  /** El tipo de trofeo, en los de PlayStation. */
+  type: z.enum(TROPHY_TYPES).optional(),
 });
 
-/** Los logros de un juego de la biblioteca: los de Steam, tal como se miraron la última vez; sin `steamAppId`, apuntados a mano. */
+/**
+ * Los logros de un juego de la biblioteca: los de Steam o los de PlayStation (`psnId`), tal como se miraron la última vez;
+ * sin ninguno de los dos, apuntados a mano.
+ */
 export const gameAchievementsSchema = z.object({
   id: z.string().min(1),
   gameId: z.string().min(1),
   steamAppId: z.number().int().positive().nullable(),
+  /** El juego de PlayStation enlazado: `"<npCommunicationId>:<servicio>"` (`trophy` en PS3, PS4 y Vita; `trophy2` en PS5). */
+  psnId: z.string().regex(/^NPWR\d{5}_\d{2}:trophy2?$/).nullish(),
   /** Cuántos tiene el juego (0: no tiene logros) y cuántos tienes. */
   total: z.number().int().min(0),
   unlocked: z.number().int().min(0),

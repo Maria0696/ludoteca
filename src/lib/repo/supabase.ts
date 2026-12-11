@@ -44,7 +44,7 @@ const wrapCols: [keyof YearWrap, string][] = [
 ];
 
 const achievementCols: [keyof GameAchievements, string][] = [
-  ["id", "id"], ["gameId", "game_id"], ["steamAppId", "steam_app_id"], ["total", "total"], ["unlocked", "unlocked"], ["items", "items"],
+  ["id", "id"], ["gameId", "game_id"], ["steamAppId", "steam_app_id"], ["psnId", "psn_id"], ["total", "total"], ["unlocked", "unlocked"], ["items", "items"],
   ["checkedAt", "checked_at"], ["createdAt", "created_at"], ["updatedAt", "updated_at"],
 ];
 
@@ -179,7 +179,8 @@ export function libraryFromRows(rows: LibraryRows): Library {
     wishlist: (rows.wishlist ?? []).map((r) => fromRow<WishItem>(r, wishCols)),
     extras: (rows.saga_extras ?? []).map((r) => fromRow<SagaExtra>(r, extraCols)),
     wraps: (rows.year_wraps ?? []).map((r) => fromRow<YearWrap>(r, wrapCols)),
-    achievements: (rows.achievements ?? []).map((r) => fromRow<GameAchievements>(r, achievementCols)),
+    // Sin enlace con PlayStation (los de Steam y los apuntados a mano), sin `psnId`: como antes de la migración 0029.
+    achievements: (rows.achievements ?? []).map((r) => fromRow<GameAchievements>(r, achievementCols)).map(({ psnId, ...a }) => (psnId == null ? a : { ...a, psnId })),
     settings: { ...emptySettings(), steamId: (rows.user_settings?.[0]?.steam_id as string | null | undefined) ?? null },
   };
 }

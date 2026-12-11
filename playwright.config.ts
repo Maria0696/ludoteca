@@ -38,6 +38,8 @@ const tituloVisto = {
         { name: "ludoteca:precios-mirados", value: JSON.stringify(new Date().toISOString()) },
         // Los logros de Steam, recién mirados: ninguna prueba pregunta sola a Steam. Las de logros.spec lo borran.
         { name: "ludoteca:logros-mirados", value: JSON.stringify(new Date().toISOString()) },
+        // Los trofeos de PlayStation, igual. Las de trofeos.spec que prueban el repaso lo borran.
+        { name: "ludoteca:trofeos-mirados", value: JSON.stringify(new Date().toISOString()) },
       ],
     },
   ],

@@ -41,8 +41,8 @@ export function mergeAchievements(
   return { total: items.length, unlocked: items.filter((i) => i.unlockedAt).length, items };
 }
 
-/** Si los logros de un juego los apuntas tú (no vienen de Steam). */
-export const isManual = (rec: GameAchievements | undefined): boolean => rec != null && rec.steamAppId == null;
+/** Si los logros de un juego los apuntas tú (no vienen de Steam ni de PlayStation). */
+export const isManual = (rec: GameAchievements | undefined): boolean => rec != null && rec.steamAppId == null && rec.psnId == null;
 
 /**
  * Los logros apuntados a mano de un juego, con sus cuentas al día: los de `items`, sobre lo que ya había (`prev`) o como

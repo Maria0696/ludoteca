@@ -105,7 +105,7 @@ export function pickSteam(title: string, candidates: SteamCandidate[]): { appId:
 }
 
 /** La clave del único candidato con el mismo título (sin mayúsculas, tildes ni signos), o `null` si hay ninguno o varios. */
-function uniqueSameTitle<T extends { title: string }, K>(title: string, candidates: T[], key: (c: T) => K): K | null {
+export function uniqueSameTitle<T extends { title: string }, K>(title: string, candidates: T[], key: (c: T) => K): K | null {
   const want = normalizeTitle(title);
   const same = [...new Set(candidates.filter((c) => normalizeTitle(c.title) === want).map(key))];
   return same.length === 1 ? same[0] : null;

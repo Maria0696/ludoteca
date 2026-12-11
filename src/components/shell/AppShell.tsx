@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { AchievementWatch } from "@/lib/achievement-sync";
+import { TrophyWatch } from "@/lib/trophy-sync";
 import { LaunchWatch } from "@/lib/launch-sync";
 import { PriceWatch } from "@/lib/price-sync";
 import { LibraryProvider } from "@/lib/store";
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <PriceWatch />
         <LaunchWatch />
         <AchievementWatch />
+        <TrophyWatch />
         <a href="#contenido" className={styles.skip}>
           Saltar al contenido
         </a>
