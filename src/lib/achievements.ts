@@ -166,7 +166,8 @@ export function achievementsOfYear(
   const titles = new Map(games.map((g) => [g.id, g.title]));
   let count = 0;
   let rarest: { title: string; name: string; percent: number } | null = null;
-  const completed: { gameId: string; title: string; date: string }[] = [];
+  // Los completados del año, por juego: con qué plataformas y cuándo llegó el último al 100 %.
+  const done = new Map<string, { platforms: AchievementPlatform[]; date: string }>();
   for (const g of list) {
     const title = titles.get(g.gameId);
     if (!title || g.total === 0) continue;
@@ -178,9 +179,20 @@ export function achievementsOfYear(
     if (g.unlocked === g.total) {
       // Si alguno no tiene fecha, no se sabe cuándo llegó al 100 %.
       const last = g.items.some((i) => i.undated) ? null : g.items.reduce<string | null>((max, i) => (i.unlockedAt && (!max || i.unlockedAt > max) ? i.unlockedAt : max), null);
-      if (last && yearOf(last) === year) completed.push({ gameId: g.gameId, title, date: last });
+      if (last && yearOf(last) === year) {
+        const prev = done.get(g.gameId);
+        const platforms = [...(prev?.platforms ?? []), achievementPlatform(g)];
+        done.set(g.gameId, { platforms, date: prev && prev.date > last ? prev.date : last });
+      }
     }
   }
+  // El juego sale una vez; si tiene logros en varias plataformas, entre paréntesis las que completó.
+  const sets = (gameId: string) => list.filter((g) => g.gameId === gameId && g.total > 0).length;
+  const completed = [...done].map(([gameId, { platforms, date }]) => {
+    const title = titles.get(gameId)!;
+    const names = PLATFORMS.filter((p) => platforms.includes(p)).map((p) => PLATFORM_LABEL[p]);
+    return { gameId, title: sets(gameId) > 1 ? `${title} (${names.join(" y ")})` : title, date };
+  });
   completed.sort((a, b) => a.date.localeCompare(b.date));
   return { count, completed, rarest };
 }

@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { achievementPlatform, mergeAchievementSets, visibleSets } from "../../src/lib/achievements";
+import { achievementPlatform, achievementsOfYear, achievementTotals, mergeAchievementSets, visibleSets } from "../../src/lib/achievements";
 import { type Achievement, type GameAchievements, type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
 import { openApp } from "./helpers";
 
@@ -297,4 +297,30 @@ test("la página de Logros saca una fila por plataforma y lleva a su pestaña", 
   await expect(psn).toHaveAttribute("href", new RegExp(`/juego/${hades.id}\\?logros=playstation`));
   await expect(list.getByRole("link", { name: /^Celeste/ })).not.toContainText(" · Steam");
   await expect(list.getByRole("link", { name: /^Celeste/ })).toHaveAttribute("href", `/juego/${celeste.id}`);
+});
+
+test("achievementsOfYear suma los dos conjuntos y nombra el juego una vez con sus plataformas", () => {
+  const hades = createGame({ title: "Hades" });
+  const celeste = createGame({ title: "Celeste" });
+  const late = "2026-12-12T10:00:00.000Z";
+  const psnDone = { ...set(hades.id, "playstation", 2, 2), items: [item("p0"), item("p1", late)] };
+  const steamDone = set(hades.id, "steam", 3, 3);
+  const steamHalf = set(hades.id, "steam", 3, 1);
+  const celesteDone = set(celeste.id, "steam", 2, 2);
+
+  const both = achievementsOfYear([steamDone, psnDone, celesteDone], [hades, celeste], 2026);
+  expect(both.count).toBe(7);
+  expect(both.completed).toEqual([
+    { gameId: celeste.id, title: "Celeste", date: stamp },
+    { gameId: hades.id, title: "Hades (Steam y PlayStation)", date: late },
+  ]);
+
+  const onlyPsn = achievementsOfYear([steamHalf, psnDone], [hades], 2026);
+  expect(onlyPsn.count).toBe(3);
+  expect(onlyPsn.completed).toEqual([{ gameId: hades.id, title: "Hades (PlayStation)", date: late }]);
+});
+
+test("achievementTotals cuenta cada conjunto al 100 %", () => {
+  const hades = createGame({ title: "Hades" });
+  expect(achievementTotals([set(hades.id, "steam", 3, 3), set(hades.id, "playstation", 2, 2)]).complete).toBe(2);
 });
