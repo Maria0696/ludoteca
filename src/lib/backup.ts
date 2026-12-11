@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type AchievementPlatform, achievementPlatform } from "./achievements";
 import {
   type Copy,
   type Game,
@@ -160,6 +161,8 @@ export interface ImportPlan {
   newWraps: YearWrap[];
   /** El perfil de Steam del archivo, si tú aún no tienes uno (si ya lo tienes, se queda el tuyo). */
   newSettings: Settings | null;
+  /** La plataforma de cada uno de tus conjuntos de logros, por id: uno del archivo solo pisa al tuyo si es de la misma. */
+  setPlatforms: Record<string, AchievementPlatform>;
 }
 
 export function planImport(current: Library, backup: Backup): ImportPlan {
@@ -206,7 +209,8 @@ export function planImport(current: Library, backup: Backup): ImportPlan {
 
   const newSettings = !current.settings.steamId && backup.data.settings.steamId ? backup.data.settings : null;
 
-  return { backup, conflicts, identical, newCounts, newExtras, newWraps, newSettings };
+  const setPlatforms = Object.fromEntries((current.achievements ?? []).map((a) => [a.id, achievementPlatform(a)]));
+  return { backup, conflicts, identical, newCounts, newExtras, newWraps, newSettings, setPlatforms };
 }
 
 function conflict(
@@ -278,7 +282,10 @@ export function resolveImport(plan: ImportPlan, decisions: Record<string, Resolu
   for (const a of plan.backup.data.achievements) {
     const target = gameIdMap.get(a.gameId);
     if (!target) continue;
-    out.achievements.push(target === a.gameId ? a : { ...a, id: newId(), gameId: target, updatedAt: stamp });
+    // Con su id ya en otra plataforma (de «a mano» a PlayStation, por ejemplo), entra como conjunto nuevo: así solo
+    // pisa el de su plataforma.
+    const other = plan.setPlatforms[a.id] && plan.setPlatforms[a.id] !== achievementPlatform(a);
+    out.achievements.push(target === a.gameId && !other ? a : { ...a, id: newId(), gameId: target, updatedAt: stamp });
   }
 
   for (const w of plan.backup.data.wishlist) {

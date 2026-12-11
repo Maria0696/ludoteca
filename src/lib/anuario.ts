@@ -139,7 +139,7 @@ function achievementsPart(library: Library, games: Game[], year: number): Pick<Y
   const y = achievementsOfYear(library.achievements ?? [], games, year);
   if (!y.count) return {};
   const byId = new Map(games.map((g) => [g.id, g]));
-  return { achievements: { count: y.count, completed: y.completed.map((c) => wrapGame(byId.get(c.gameId)!, c.date.slice(0, 10))), rarest: y.rarest } };
+  return { achievements: { count: y.count, completed: y.completed.map((c) => ({ ...wrapGame(byId.get(c.gameId)!, c.date.slice(0, 10)), title: c.title })), rarest: y.rarest } };
 }
 
 /** Si el año tiene algo que contar: algún terminado, empezado o copia. */

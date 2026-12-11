@@ -41,6 +41,44 @@ export function mergeAchievements(
   return { total: items.length, unlocked: items.filter((i) => i.unlockedAt).length, items };
 }
 
+/** De dónde vienen los logros de un conjunto: Steam, PlayStation o apuntados a mano (también lo pegado desde Epic). */
+export type AchievementPlatform = "steam" | "playstation" | "mano";
+
+/** Las plataformas, en el orden de las pestañas. */
+export const PLATFORMS: AchievementPlatform[] = ["steam", "playstation", "mano"];
+export const PLATFORM_LABEL: Record<AchievementPlatform, string> = { steam: "Steam", playstation: "PlayStation", mano: "A mano" };
+/** El nombre corto, para el marcador de la ficha. */
+export const PLATFORM_SHORT: Record<AchievementPlatform, string> = { steam: "Steam", playstation: "PS", mano: "A mano" };
+
+/** La plataforma de un conjunto, por lo que guarda: el enlace de PlayStation, el número de Steam o ninguno. */
+export function achievementPlatform(rec: GameAchievements): AchievementPlatform {
+  if (rec.psnId != null) return "playstation";
+  if (rec.steamAppId != null) return "steam";
+  return "mano";
+}
+
+/**
+ * Los conjuntos de un juego que se enseñan, en el orden de las pestañas: el de PlayStation siempre; los demás, si tienen
+ * algún logro (un Steam con 0 solo sirve para no volver a preguntar a Steam en un mes).
+ */
+export function visibleSets(sets: GameAchievements[]): GameAchievements[] {
+  return sets
+    .filter((s) => achievementPlatform(s) === "playstation" || s.total > 0)
+    .sort((a, b) => PLATFORMS.indexOf(achievementPlatform(a)) - PLATFORMS.indexOf(achievementPlatform(b)));
+}
+
+/**
+ * Los conjuntos de logros tras guardar `items`: uno por juego y plataforma, así que cada uno sustituye al que tenga su
+ * mismo `id` o su mismo juego y plataforma. `moved` son los `id` que cambian de plataforma (los de a mano que pasan a
+ * PlayStation, por ejemplo): en la base de datos hay que borrarlos antes de volver a escribirlos.
+ */
+export function mergeAchievementSets(prev: GameAchievements[], items: GameAchievements[]): { list: GameAchievements[]; moved: string[] } {
+  const replaced = (p: GameAchievements) =>
+    items.some((i) => i.id === p.id || (i.gameId === p.gameId && achievementPlatform(i) === achievementPlatform(p)));
+  const moved = items.filter((i) => prev.some((p) => p.id === i.id && achievementPlatform(p) !== achievementPlatform(i))).map((i) => i.id);
+  return { list: [...prev.filter((p) => !replaced(p)), ...items], moved };
+}
+
 /** Si los logros de un juego los apuntas tú (no vienen de Steam ni de PlayStation). */
 export const isManual = (rec: GameAchievements | undefined): boolean => rec != null && rec.steamAppId == null && rec.psnId == null;
 
@@ -128,7 +166,8 @@ export function achievementsOfYear(
   const titles = new Map(games.map((g) => [g.id, g.title]));
   let count = 0;
   let rarest: { title: string; name: string; percent: number } | null = null;
-  const completed: { gameId: string; title: string; date: string }[] = [];
+  // Los completados del año, por juego: con qué plataformas y cuándo llegó el último al 100 %.
+  const done = new Map<string, { platforms: AchievementPlatform[]; date: string }>();
   for (const g of list) {
     const title = titles.get(g.gameId);
     if (!title || g.total === 0) continue;
@@ -140,9 +179,20 @@ export function achievementsOfYear(
     if (g.unlocked === g.total) {
       // Si alguno no tiene fecha, no se sabe cuándo llegó al 100 %.
       const last = g.items.some((i) => i.undated) ? null : g.items.reduce<string | null>((max, i) => (i.unlockedAt && (!max || i.unlockedAt > max) ? i.unlockedAt : max), null);
-      if (last && yearOf(last) === year) completed.push({ gameId: g.gameId, title, date: last });
+      if (last && yearOf(last) === year) {
+        const prev = done.get(g.gameId);
+        const platforms = [...(prev?.platforms ?? []), achievementPlatform(g)];
+        done.set(g.gameId, { platforms, date: prev && prev.date > last ? prev.date : last });
+      }
     }
   }
+  // El juego sale una vez; si tiene logros en varias plataformas, entre paréntesis las que completó.
+  const sets = (gameId: string) => list.filter((g) => g.gameId === gameId && g.total > 0).length;
+  const completed = [...done].map(([gameId, { platforms, date }]) => {
+    const title = titles.get(gameId)!;
+    const names = PLATFORMS.filter((p) => platforms.includes(p)).map((p) => PLATFORM_LABEL[p]);
+    return { gameId, title: sets(gameId) > 1 ? `${title} (${names.join(" y ")})` : title, date };
+  });
   completed.sort((a, b) => a.date.localeCompare(b.date));
   return { count, completed, rarest };
 }

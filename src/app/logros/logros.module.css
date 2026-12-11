@@ -84,6 +84,11 @@ li:first-child > .row {
   color: var(--white);
   overflow-wrap: anywhere;
 }
+/* La plataforma, cuando el juego sale en varias filas: en voz más baja que el título. */
+.platform {
+  font-style: normal;
+  color: var(--muted);
+}
 .bar {
   grid-area: bar;
   height: 12px;

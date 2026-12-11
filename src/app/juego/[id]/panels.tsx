@@ -5,12 +5,14 @@ import { useState } from "react";
 import { TROPHY_URL } from "@/components/pixel/sprites";
 import { daysBetween } from "@/lib/backup-reminder";
 import type { CatalogGame, CatalogResponse } from "@/lib/catalog";
+import { PLATFORM_SHORT, achievementPlatform } from "@/lib/achievements";
 import { formatDate, formatNumber, relativeDay } from "@/lib/format";
 import { NO_STORY, storyOf } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
 import {
   type Copy,
   type Game,
+  type GameAchievements,
   type GameType,
   GAME_TYPES,
   MODE_LABEL,
@@ -228,8 +230,12 @@ function CriticRating({ game, update }: { game: Game; update: Update }) {
   );
 }
 
-/** Las cifras del juego, cada una una sola vez, como el marcador de una recreativa. */
-export function Scoreboard({ game, achievements, update }: { game: Game; achievements?: { unlocked: number; total: number }; update: Update }) {
+/**
+ * Las cifras del juego, cada una una sola vez, como el marcador de una recreativa. `achievements` son sus logros que se
+ * ven, uno por plataforma: con varios, la casilla de Logros los pone en fila («Steam 30/49 · PS 49/49 ★»).
+ */
+export function Scoreboard({ game, achievements, update }: { game: Game; achievements: GameAchievements[]; update: Update }) {
+  const [one] = achievements;
   const percent = progressPercent(game);
   const cells: { name: string; value: React.ReactNode; gold?: boolean }[] = [
     ...(game.completed100
@@ -290,17 +296,30 @@ export function Scoreboard({ game, achievements, update }: { game: Game; achieve
     },
     // Sin nota ni catálogo de donde traerla, la casilla solo diría «---».
     ...(game.criticRating != null || game.igdbId ? [{ name: "Crítica IGDB", value: <CriticRating game={game} update={update} /> }] : []),
-    ...(achievements && achievements.total > 0
+    ...(achievements.length > 1
       ? [
           {
             name: "Logros",
             value: (
-              <>
-                {achievements.unlocked} <small>/{achievements.total}</small>
-              </>
+              <span className={styles.scorePlatforms}>
+                {achievements
+                  .map((a) => `${PLATFORM_SHORT[achievementPlatform(a)]} ${a.unlocked}/${a.total}${a.total > 0 && a.unlocked === a.total ? " ★" : ""}`)
+                  .join(" · ")}
+              </span>
             ),
           },
         ]
+      : one && one.total > 0
+        ? [
+            {
+              name: "Logros",
+              value: (
+                <>
+                  {one.unlocked} <small>/{one.total}</small>
+                </>
+              ),
+            },
+          ]
       : []),
   ];
   return (

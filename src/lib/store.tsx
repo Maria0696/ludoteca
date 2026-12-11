@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { mergeAchievementSets } from "./achievements";
 import { computeYear, hasActivity } from "./anuario";
 import { createDemoLibrary } from "./demo";
 import {
@@ -580,9 +581,10 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       saveAchievements(items) {
         if (!items.length) return;
         const now = libRef.current;
-        const games = new Set(items.map((a) => a.gameId));
-        commit({ ...now, achievements: [...now.achievements.filter((a) => !games.has(a.gameId)), ...items] });
-        void persist((r) => r.save({ achievements: items }));
+        // Uno por juego y plataforma: un juego puede tener los de Steam y los de PlayStation a la vez.
+        const { list, moved } = mergeAchievementSets(now.achievements, items);
+        commit({ ...now, achievements: list });
+        void persist((r) => r.save({ achievements: items, achievementsMoved: moved }));
       },
 
       setSteamId(steamId) {
