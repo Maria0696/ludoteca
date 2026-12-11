@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { achievementPlatform } from "./achievements";
 import type { GameResult } from "./steam-achievements";
 import { epicOnly } from "./epic";
 import { type Copy, type Game, type GameAchievements, type Library, newId, nowIso, todayIso } from "./model";
@@ -94,8 +95,8 @@ async function run(library: Library, actions: Actions, { force = false, gameId }
   const appOf = new Map(library.games.map((g) => [g.id, g.steamAppId ?? null]));
 
   // 1. Enlazar los de PC sin número de Steam (uno al día por juego, salvo con «Mirar ahora»). Los que tienen logros
-  // apuntados a mano o traídos de PlayStation (los dos sin número de Steam) no: Steam los pisaría.
-  const byHand = new Set(library.achievements.filter((a) => a.steamAppId == null).map((a) => a.gameId));
+  // apuntados a mano no: se suponen de otra tienda. Los que tienen trofeos de PlayStation sí: conviven, cada uno aparte.
+  const byHand = new Set(library.achievements.filter((a) => achievementPlatform(a) === "mano").map((a) => a.gameId));
   for (const g of onPc(library).filter((g) => g.steamAppId == null && !byHand.has(g.id) && (force || tried[g.id] !== today) && (!gameId || g.id === gameId))) {
     try {
       const res = await call<{ ok: boolean; candidates?: SteamCandidate[] }>(`/api/precios/steam/buscar?q=${encodeURIComponent(g.title)}`);
@@ -117,7 +118,8 @@ async function run(library: Library, actions: Actions, { force = false, gameId }
   }
 
   // 2. Qué juegos mirar.
-  const records = new Map(library.achievements.map((a) => [a.gameId, a]));
+  // Los de Steam de cada juego (el mismo juego puede tener además los de PlayStation).
+  const records = new Map(library.achievements.filter((a) => achievementPlatform(a) === "steam").map((a) => [a.gameId, a]));
   const epic = onlyOnEpic(library);
   const linked = library.games.filter((g) => !g.demo && appOf.get(g.id) != null && !byHand.has(g.id) && !epic.has(g.id) && (!gameId || g.id === gameId));
   let recent = new Set<number>();

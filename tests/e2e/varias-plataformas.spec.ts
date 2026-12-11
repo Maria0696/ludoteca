@@ -126,3 +126,36 @@ test("en la app, mirar los trofeos de un juego con logros de Steam no borra los 
   await page.getByRole("dialog").getByRole("button", { name: "Eliminar juego" }).click();
   await expect.poll(async () => (await stored(page)).achievements).toEqual([]);
 });
+
+const STEAM_ID = "76561197960287930";
+
+/** Steam de mentira: el buscador de títulos y los logros (`games`, por número de Steam). */
+async function fakeSteam(page: Page, opts: { search: unknown[]; games: Record<string, unknown> }) {
+  await page.route("**/api/precios/steam/buscar?*", (route) => route.fulfill({ json: { ok: true, candidates: opts.search } }));
+  await page.route("**/api/logros/recientes?*", (route) => route.fulfill({ json: { ok: true, appIds: [] } }));
+  await page.route("**/api/logros", (route) => {
+    const body = route.request().postDataJSON() as { appIds: number[] };
+    const games = Object.fromEntries(Object.entries(opts.games).filter(([id]) => body.appIds.includes(Number(id))));
+    return route.fulfill({ json: { ok: true, games, sinLogros: [], noTuyos: [], failed: [] } });
+  });
+}
+
+test("un juego de PC con trofeos de PlayStation se enlaza con Steam y guarda sus logros; los trofeos siguen", async ({ page }) => {
+  const hades = createGame({ title: "Hades" });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital", store: "Steam" }), createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [set(hades.id, "playstation", 2, 2)],
+    settings: { steamId: STEAM_ID },
+  });
+  await page.evaluate(() => localStorage.removeItem("ludoteca:logros-mirados"));
+  await fakeSteam(page, {
+    search: [{ appId: 1145360, title: "Hades", amount: 6.12 }],
+    games: { "1145360": { total: 2, unlocked: 1, items: [item("a"), item("b", null)] } },
+  });
+  await openApp(page, "/");
+  await expect
+    .poll(async () => (await stored(page)).achievements.map((a) => achievementPlatform(a)).sort())
+    .toEqual(["playstation", "steam"]);
+});

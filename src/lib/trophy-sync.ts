@@ -139,7 +139,7 @@ export async function syncTrophies(library: Library, actions: TrophyActions, cur
       const game = library.games.find((g) => g.id === rec.gameId);
       if (!title || !game || new Date(title.updatedAt).getTime() <= new Date(rec.checkedAt).getTime()) continue;
       try {
-        await bringTrophies(game, rec.psnId!, rec, actions, { current: () => current().achievements.find((a) => a.gameId === game.id) });
+        await bringTrophies(game, rec.psnId!, rec, actions, { current: () => current().achievements.find((a) => a.gameId === game.id && a.psnId != null) });
       } catch (e) {
         failed = (e as Error).message;
       }
