@@ -2,6 +2,7 @@
 
 import { Gamepad2, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Dialog } from "@/components/ui/Dialog";
 import chooser from "@/components/ui/store-chooser.module.css";
 import { isManual } from "@/lib/achievements";
@@ -83,8 +84,11 @@ export function PsnBring({ game, rec, quiet = false }: { game: Game; rec: GameAc
     setError(null);
     // Si llegan, este botón se va: el foco pasa a «Mirar ahora» de los trofeos traídos, en cuanto salga.
     focusLookOnMount = true;
+    // Los apuntados a mano se cambian por los trofeos: «Deshacer» los devuelve tal cual.
+    const before = byHand ? rec : undefined;
     try {
       await bringTrophies(game, t.link, rec, actions);
+      if (before) toast(`Trofeos de PlayStation en ${game.title}`, { action: { label: "Deshacer", onClick: () => actions.saveAchievements([before]) } });
     } catch (e) {
       focusLookOnMount = false;
       setError(message(e));

@@ -1,6 +1,9 @@
 import { type Page, expect, test } from "@playwright/test";
 import { achievementPlatform, achievementsOfYear, achievementTotals, mergeAchievementSets, visibleSets } from "../../src/lib/achievements";
 import { type Achievement, type GameAchievements, type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createBackup, parseBackup, planImport, resolveImport } from "../../src/lib/backup";
+import { libraryFromRows, libraryToRows, SupabaseRepository } from "../../src/lib/repo/supabase";
 import { openApp } from "./helpers";
 
 /* Un juego con logros en varias plataformas: Steam, PlayStation y a mano, cada uno con su conjunto. */
@@ -264,13 +267,14 @@ test("solo trofeos y copia de PC por elegir en Steam: sale «Elegir en Steam»",
   await expect(logros(page).getByRole("tablist")).toHaveCount(0);
 });
 
-test("traer trofeos sobre logros a mano deja un solo conjunto, el de PlayStation", async ({ page }) => {
+test("traer trofeos sobre logros a mano deja un solo conjunto, el de PlayStation, y «Deshacer» devuelve los de a mano", async ({ page }) => {
   const hades = createGame({ title: "Hades" });
+  const manual = set(hades.id, "mano", 2, 1);
   await seed(page, {
     ...emptyLibrary(),
     games: [hades],
     copies: [createCopy(hades.id, { platform: "PS5", format: "digital" })],
-    achievements: [set(hades.id, "mano", 2, 1)],
+    achievements: [manual],
   });
   await fakePsnTitles(page);
   await openApp(page, `/juego/${hades.id}`);
@@ -278,6 +282,11 @@ test("traer trofeos sobre logros a mano deja un solo conjunto, el de PlayStation
   await page.getByRole("dialog").getByRole("button", { name: "Traer de PlayStation" }).click();
   await expect.poll(async () => (await stored(page)).achievements.map((a) => achievementPlatform(a))).toEqual(["playstation"]);
   await expect(logros(page).getByRole("tablist")).toHaveCount(0);
+
+  // «Deshacer» devuelve los que había apuntado a mano, tal cual.
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect.poll(async () => (await stored(page)).achievements).toEqual([manual]);
+  await expect(logros(page)).toContainText("1 de 2");
 });
 
 test("la página de Logros saca una fila por plataforma y lleva a su pestaña", async ({ page }) => {
@@ -323,4 +332,65 @@ test("achievementsOfYear suma los dos conjuntos y nombra el juego una vez con su
 test("achievementTotals cuenta cada conjunto al 100 %", () => {
   const hades = createGame({ title: "Hades" });
   expect(achievementTotals([set(hades.id, "steam", 3, 3), set(hades.id, "playstation", 2, 2)]).complete).toBe(2);
+});
+
+/** Un Supabase de mentira que apunta lo que se le pide: borrados con sus filtros y upserts con sus ids y su `onConflict`. */
+function fakeDb() {
+  const calls: unknown[] = [];
+  const done = { error: null };
+  const from = (table: string) => ({
+    upsert: (rows: { id: string }[], opts: { onConflict: string }) => {
+      calls.push(["upsert", table, rows.map((r) => r.id), opts.onConflict]);
+      return Promise.resolve(done);
+    },
+    delete: () => {
+      const filters: string[] = [];
+      const q = {
+        eq: (c: string, v: string) => (filters.push(`${c}=${v}`), q),
+        neq: (c: string, v: string) => (filters.push(`${c}!=${v}`), q),
+        in: (c: string, v: string[]) => (filters.push(`${c} in ${v.join(",")}`), q),
+        then: (ok: (r: typeof done) => unknown, ko?: (e: unknown) => unknown) => {
+          calls.push(["delete", table, filters]);
+          return Promise.resolve(done).then(ok, ko);
+        },
+      };
+      return q;
+    },
+  });
+  return { calls, db: { from } as unknown as SupabaseClient };
+}
+
+test("en Supabase, un conjunto que cambia de plataforma se actualiza en su sitio, sin borrarlo antes", async () => {
+  const hades = createGame({ title: "Hades" });
+  const moved = set(hades.id, "playstation", 2, 2, "fijo");
+  const steam = set(hades.id, "steam", 3, 1, "otro");
+  const { calls, db } = fakeDb();
+  await new SupabaseRepository(db).save({ achievements: [moved, steam], achievementsMoved: [moved.id] });
+  expect(calls).toEqual([
+    // Si otro conjunto ya era de PlayStation en este juego, sobra: el que llega lo sustituye.
+    ["delete", "achievements", [`game_id=${hades.id}`, "platform=playstation", "id!=fijo"]],
+    ["upsert", "achievements", ["fijo"], "id"],
+    ["upsert", "achievements", ["otro"], "game_id,platform"],
+  ]);
+});
+
+test("en Supabase, dos conjuntos de un juego van y vuelven por la copia de filas", () => {
+  const hades = createGame({ title: "Hades" });
+  const lib = { ...emptyLibrary(), games: [hades], achievements: [set(hades.id, "steam", 3, 1), set(hades.id, "playstation", 2, 2)] };
+  expect(libraryFromRows(libraryToRows(lib)).achievements).toEqual(lib.achievements);
+});
+
+test("una copia de seguridad pisa el conjunto de su plataforma, no el que ahora es de otra con el mismo id", () => {
+  const hades = createGame({ title: "Hades" });
+  const manual = set(hades.id, "mano", 2, 1, "fijo");
+  const parsed = parseBackup(JSON.stringify(createBackup({ ...emptyLibrary(), games: [hades], achievements: [manual] })));
+  if (!parsed.ok) throw new Error(parsed.errors.join(", "));
+  // Desde la copia, ese conjunto pasó a ser de PlayStation (mismo id).
+  const now = { ...emptyLibrary(), games: [hades], achievements: [set(hades.id, "playstation", 2, 2, "fijo")] };
+  const [back] = resolveImport(planImport(now, parsed.backup), {}).achievements;
+  expect(back.id).not.toBe("fijo");
+  expect({ ...back, id: "fijo", updatedAt: stamp }).toEqual(manual);
+  // Si sigue siendo de la misma plataforma, lo pisa con su mismo id.
+  const same = { ...emptyLibrary(), games: [hades], achievements: [{ ...manual, unlocked: 0 }] };
+  expect(resolveImport(planImport(same, parsed.backup), {}).achievements).toEqual([manual]);
 });

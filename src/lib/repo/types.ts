@@ -11,8 +11,8 @@ export interface Changes {
   wraps?: YearWrap[];
   /** Logros: uno por juego y plataforma (Steam, PlayStation o a mano; si ya está, se sustituye). */
   achievements?: GameAchievements[];
-  /** Conjuntos de logros que cambian de plataforma (mismo id): se borran antes de guardar `achievements`. */
-  achievementsRemoved?: string[];
+  /** Conjuntos de logros de `achievements` que cambian de plataforma (mismo id): se actualizan en su sitio. */
+  achievementsMoved?: string[];
   /** Si viene, sustituye los ajustes (el perfil de Steam). */
   settings?: Settings;
 }

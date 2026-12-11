@@ -584,7 +584,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         // Uno por juego y plataforma: un juego puede tener los de Steam y los de PlayStation a la vez.
         const { list, moved } = mergeAchievementSets(now.achievements, items);
         commit({ ...now, achievements: list });
-        void persist((r) => r.save({ achievements: items, achievementsRemoved: moved }));
+        void persist((r) => r.save({ achievements: items, achievementsMoved: moved }));
       },
 
       setSteamId(steamId) {
