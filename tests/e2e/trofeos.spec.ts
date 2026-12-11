@@ -131,3 +131,13 @@ test("el enlace con PlayStation va y vuelve de Supabase", () => {
   expect(back.achievements[0].psnId).toBe("NPWR12345_00:trophy2");
   expect(back.achievements[0].items[0].type).toBe("oro");
 });
+
+test("las rutas de trofeos comprueban lo que se les pide y, sin código, lo dicen", async ({ request }) => {
+  expect((await request.post("/api/trofeos", { data: { link: "x" } })).status()).toBe(400);
+  expect(await (await request.post("/api/trofeos", { data: { link: "NPWR12345_00:trophy2" } })).json()).toMatchObject({
+    ok: false,
+    reason: "no-configurado",
+    message: "Falta el código de PlayStation (PSN_NPSSO) en el servidor.",
+  });
+  expect(await (await request.get("/api/trofeos/juegos")).json()).toMatchObject({ ok: false, reason: "no-configurado" });
+});
