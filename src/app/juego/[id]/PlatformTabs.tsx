@@ -56,7 +56,8 @@ export function PlatformTabs({
             role="tab"
             id={tabId(gameId, platform)}
             aria-selected={on}
-            aria-controls={tabPanelId(gameId, platform)}
+            // Solo el panel que se ve está en la página.
+            aria-controls={on ? tabPanelId(gameId, platform) : undefined}
             tabIndex={on ? 0 : -1}
             className={styles.platformTab}
             onClick={() => onSelect(platform)}
