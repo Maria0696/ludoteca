@@ -201,7 +201,7 @@ export function PsnHeader({ game, rec }: { game: Game; rec: GameAchievements }) 
       <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={look} disabled={busy}>
         <RefreshCw aria-hidden />
       </button>
-      <button ref={other} type="button" className="link-btn" onClick={chooseOther} disabled={busy}>
+      <button ref={other} type="button" className={`link-btn ${styles.psnOther}`} onClick={chooseOther} disabled={busy}>
         Elegir otro
       </button>
       </p>

@@ -171,7 +171,8 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   // Un juego de PC aún sin logros de Steam también puede llevarlos a mano.
   const byHand = (
     <>
-      {ps && <PsnBring game={game} rec={rec} />}
+      {/* Solo si aún no hay nada de Steam: los logros de Steam no se cambian por los de PlayStation. */}
+      {ps && !rec && game.steamAppId == null && <PsnBring game={game} rec={rec} />}
       <ManualTools addLabel="Apuntar a mano" onOpen={onManual} />
     </>
   );

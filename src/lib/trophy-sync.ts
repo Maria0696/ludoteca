@@ -44,10 +44,12 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
   return res;
 }
 
-/** Tus juegos con trofeos de PlayStation. Si falla, lo recuerda para avisar. */
+/** Tus juegos con trofeos de PlayStation. Si falla, lo recuerda para avisar; si va bien, borra el aviso que hubiera. */
 export async function listPsnTitles(): Promise<PsnTitle[]> {
   try {
-    return (await call<{ titles: PsnTitle[] }>("/api/trofeos/juegos")).titles;
+    const { titles } = await call<{ titles: PsnTitle[] }>("/api/trofeos/juegos");
+    setError(null);
+    return titles;
   } catch (e) {
     setError((e as Error).message);
     throw e;

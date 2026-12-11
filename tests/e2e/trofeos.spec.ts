@@ -431,3 +431,27 @@ test("si el repaso falla, lo guardado se queda y la ficha lo avisa", async ({ pa
   await expect(logros(page)).toContainText("2 de 4 · 50 %");
   expect(await page.evaluate(() => localStorage.getItem("ludoteca:trofeos-mirados"))).not.toBeNull();
 });
+
+test("un aviso viejo de PlayStation se borra cuando el repaso vuelve a ir bien, aunque no haya nada que traer", async ({ page }) => {
+  const { w, astroLink } = await seedLinked(page);
+  await page.evaluate(() => localStorage.setItem("ludoteca:trofeos-error", "El código de PlayStation ha caducado."));
+  const still = (name: string, link: string) => ({ ...title(name, "PS5", link), updatedAt: "2026-11-20T10:00:00.000Z" });
+  const asked = await fakePsn(page, { titles: [still("Marvel's Wolverine", WOLVERINE), still("Astro Bot", astroLink)] });
+  await openApp(page, `/juego/${w.game.id}`);
+  await expect.poll(() => asked.juegos).toBe(1);
+  await expect(logros(page).getByRole("alert")).toHaveCount(0);
+  expect(asked.trofeos).toEqual([]);
+});
+
+test("sin perfil de Steam, un juego de PC con logros de Steam y copia de PS5 no ofrece cambiarlos por los de PlayStation", async ({ page }) => {
+  const hades = createGame({ title: "Hades", steamAppId: 1145360 });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital" }), createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [rec({ gameId: hades.id, steamAppId: 1145360 })],
+  });
+  await openApp(page, `/juego/${hades.id}`);
+  await expect(logros(page).getByRole("link", { name: "Ir a Ajustes" })).toBeVisible();
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toHaveCount(0);
+});
