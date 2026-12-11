@@ -69,7 +69,18 @@ export function PsnChooser({ game, titles, onChoose, onClose }: { game: Game; ti
  * «Traer de PlayStation»: pide tu lista de juegos con trofeos, enlaza el de este título (o deja elegirlo) y trae sus
  * trofeos. Si el juego tiene logros apuntados a mano, antes pregunta, porque los sustituyen.
  */
-export function PsnBring({ game, rec, quiet = false }: { game: Game; rec: GameAchievements | undefined; quiet?: boolean }) {
+export function PsnBring({
+  game,
+  rec,
+  quiet = false,
+  onBrought,
+}: {
+  game: Game;
+  rec: GameAchievements | undefined;
+  quiet?: boolean;
+  /** Cuando los trofeos ya están guardados. */
+  onBrought?: () => void;
+}) {
   const { library, actions } = useLibrary();
   const button = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
@@ -88,6 +99,7 @@ export function PsnBring({ game, rec, quiet = false }: { game: Game; rec: GameAc
     const before = byHand ? rec : undefined;
     try {
       await bringTrophies(game, t.link, rec, actions);
+      onBrought?.();
       if (before) toast(`Trofeos de PlayStation en ${game.title}`, { action: { label: "Deshacer", onClick: () => actions.saveAchievements([before]) } });
     } catch (e) {
       focusLookOnMount = false;

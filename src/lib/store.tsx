@@ -26,6 +26,7 @@ import {
   todayIso,
 } from "./model";
 import { isSupabaseConfigured, localModeAllowed } from "./config";
+import { oneAtATime } from "./one-at-a-time";
 import { LocalRepository } from "./repo/local";
 import type { VersionChange } from "./change-version";
 import { archiveRun, reopenSameDayRun, runNumber } from "./runs";
@@ -189,6 +190,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
    * lleva `data-guardando`: recargar o cerrar en ese momento perdería el cambio (las pruebas esperan a que se quite).
    */
   const pending = useRef(0);
+  // Los guardados de logros, de uno en uno.
+  const [achievementQueue] = useState(oneAtATime);
   // Cerrar o recargar con algo a medio guardar pide confirmación (ordenador y Android; el iPhone no lo ofrece).
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -584,7 +587,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         // Uno por juego y plataforma: un juego puede tener los de Steam y los de PlayStation a la vez.
         const { list, moved } = mergeAchievementSets(now.achievements, items);
         commit({ ...now, achievements: list });
-        void persist((r) => r.save({ achievements: items, achievementsMoved: moved }));
+        // De uno en uno: un cambio de plataforma son dos pasos, y pegar y deshacer al instante no deben cruzarse.
+        void achievementQueue(() => persist((r) => r.save({ achievements: items, achievementsMoved: moved })));
       },
 
       setSteamId(steamId) {
@@ -787,7 +791,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       },
     };
     return a;
-  }, [commit, persist, reload]);
+  }, [achievementQueue, commit, persist, reload]);
 
   // El año que acaba de terminar se congela solo, una vez, si tiene algo que contar (ver el Anuario).
   const frozeLastYear = useRef(false);
