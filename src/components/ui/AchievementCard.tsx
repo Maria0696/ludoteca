@@ -14,7 +14,8 @@ export const achievementGrid = styles.grid;
 /**
  * Un logro en su tarjeta: el icono (en gris si aún no es tuyo), el nombre, la pegatina de rareza (rarísimo, raro o
  * común, con el %; en un trofeo de PlayStation, del color de su tipo y con el tipo delante: «Oro · Común · 75 %»), la
- * descripción y, debajo, lo que haga falta (la fecha, el juego). Oculto, va tapado con «Ver».
+ * descripción y, debajo, lo que haga falta (la fecha, el juego) y, en los de Epic, su XP a la derecha. Oculto, va tapado
+ * con «Ver».
  * Con `onOpen` (los apuntados a mano), la tarjeta entera se pulsa para cambiarlo, y por fuera se ve igual que las de Steam.
  */
 export function AchievementCard({
@@ -36,6 +37,7 @@ export function AchievementCard({
 }) {
   const tier = rarityTier(item.percent);
   const icon = hidden ? null : item.icon;
+  const xp = hidden ? null : (item.xp ?? null);
   return (
     <li className={styles.card} data-editable={onOpen ? "" : undefined} data-logro={onOpen ? item.api : undefined}>
       {onOpen && <button type="button" className={styles.open} aria-label={openLabel} title="Cambiar" onClick={onOpen} />}
@@ -68,7 +70,12 @@ export function AchievementCard({
         ) : (
           item.description && <span className={styles.desc}>{item.description}</span>
         )}
-        {meta && <span className={styles.meta}>{meta}</span>}
+        {(meta || xp != null) && (
+          <span className={styles.meta}>
+            {meta}
+            {xp != null && <span className={`${styles.xp} num`}>{formatNumber(xp)} EXP</span>}
+          </span>
+        )}
       </div>
     </li>
   );

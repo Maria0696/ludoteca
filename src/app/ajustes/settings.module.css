@@ -370,3 +370,24 @@
   color: var(--danger);
   font-size: var(--size-note);
 }
+
+/* El marcador de los logros de Epic: los pasos y el botón amarillo para arrastrar. */
+.epicText {
+  max-width: 680px;
+  color: var(--muted);
+}
+.epicSteps {
+  display: grid;
+  gap: 4px;
+  max-width: 680px;
+  margin: 0;
+  padding-left: 22px;
+  color: var(--muted);
+  list-style: decimal;
+}
+.epicButton {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  cursor: grab;
+}

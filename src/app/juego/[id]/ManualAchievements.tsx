@@ -1,13 +1,14 @@
 "use client";
 
 import { ClipboardPaste, ImageUp, Plus, Trophy } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DateInput } from "@/components/ui/DateInput";
 import { Dialog } from "@/components/ui/Dialog";
 import { manualAchievement, manualRecord, pastedNames } from "@/lib/achievements";
-import { formatDate, isoToDmy, parseDmy } from "@/lib/format";
-import { type Achievement, type Game, type GameAchievements, nowIso, todayIso } from "@/lib/model";
+import { type EpicPaste, mergeEpic, parseEpicPaste, xpTotals } from "@/lib/epic";
+import { formatDate, formatNumber, isoToDmy, parseDmy } from "@/lib/format";
+import { type Achievement, type Game, type GameAchievements, normalizeTitle, nowIso, todayIso } from "@/lib/model";
 import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
@@ -317,21 +318,35 @@ export function AchievementEditor({ game, rec, item, onClose }: { game: Game; re
   );
 }
 
-/** «Pegar una lista»: un logro por línea (copiados de una web de trofeos, por ejemplo); entran todos de una vez. */
+/**
+ * «Pegar una lista»: un logro por línea (copiados de una web de trofeos, por ejemplo); entran todos de una vez. Si lo
+ * pegado es lo que copia el marcador de Epic (Ajustes → Traer juegos), entran con su imagen, %, XP y fecha, y los que ya
+ * estaban con el mismo nombre se ponen al día.
+ */
 export function PasteList({ game, rec, onClose }: { game: Game; rec: GameAchievements | undefined; onClose: () => void }) {
   const save = useSaveManual(game, rec);
   const formId = useId();
   const [text, setText] = useState("");
   const [allGot, setAllGot] = useState(false);
   const items = rec?.items ?? [];
-  const names = pastedNames(
-    text,
-    items.map((i) => i.name),
-  );
+  const epic = useMemo(() => parseEpicPaste(text), [text]);
+  const names = epic
+    ? []
+    : pastedNames(
+        text,
+        items.map((i) => i.name),
+      );
   const skipped = text.split(/\r?\n/).filter((l) => l.trim()).length - names.length;
+  const count = epic ? epic.items.length : names.length;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (epic) {
+      const undo = save(mergeEpic(items, epic.items));
+      toast(`${epic.items.length} ${epic.items.length === 1 ? "logro" : "logros"} de Epic en ${game.title}`, { action: { label: "Deshacer", onClick: undo } });
+      onClose();
+      return;
+    }
     if (!names.length) return;
     const now = nowIso();
     const added = names.map((n) => ({ ...manualAchievement(n), ...(allGot ? { unlockedAt: now, undated: true } : {}) }));
@@ -351,8 +366,8 @@ export function PasteList({ game, rec, onClose }: { game: Game; rec: GameAchieve
           <button type="button" className="btn" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" form={formId} className="btn btn-ink" disabled={!names.length}>
-            {names.length ? `Añadir ${names.length}` : "Añadir"}
+          <button type="submit" form={formId} className="btn btn-ink" disabled={!count}>
+            {count ? `Añadir ${count}` : "Añadir"}
           </button>
         </>
       }
@@ -368,17 +383,53 @@ export function PasteList({ game, rec, onClose }: { game: Game; rec: GameAchieve
             aria-describedby={`${formId}-nota`}
             onChange={(e) => setText(e.target.value)}
           />
-          <p className="hint" id={`${formId}-nota`} aria-live="polite">
-            {names.length
-              ? `Entran ${names.length}${skipped > 0 ? `; ${skipped} ${skipped === 1 ? "repetido se queda" : "repetidos se quedan"} fuera` : ""}.`
-              : "Pega los nombres: las viñetas y los números de delante se quitan solos."}
-          </p>
+          <div className="hint" id={`${formId}-nota`} aria-live="polite">
+            {epic ? (
+              <EpicFound paste={epic} title={game.title} />
+            ) : names.length ? (
+              `Entran ${names.length}${skipped > 0 ? `; ${skipped} ${skipped === 1 ? "repetido se queda" : "repetidos se quedan"} fuera` : ""}.`
+            ) : (
+              "Pega los nombres: las viñetas y los números de delante se quitan solos. O lo copiado con el marcador de Epic."
+            )}
+          </div>
         </div>
-        <label className="check">
-          <input type="checkbox" checked={allGot} onChange={(e) => setAllGot(e.target.checked)} />
-          Ya los tengo todos (entran como conseguidos, sin fecha)
-        </label>
+        {!epic && (
+          <label className="check">
+            <input type="checkbox" checked={allGot} onChange={(e) => setAllGot(e.target.checked)} />
+            Ya los tengo todos (entran como conseguidos, sin fecha)
+          </label>
+        )}
       </form>
     </Dialog>
+  );
+}
+
+/** Lo que entra desde Epic: el juego, cuántos, cuántos conseguidos y el XP; y un aviso si es de otro juego. */
+function EpicFound({ paste, title }: { paste: EpicPaste; title: string }) {
+  const got = paste.items.filter((a) => a.unlockedAt).length;
+  const xp = xpTotals(paste.items);
+  const other = paste.game !== "" && normalizeTitle(paste.game) !== normalizeTitle(title);
+  return (
+    <>
+      <span className={styles.epicFound}>
+        <span className={styles.epicFrom}>Desde Epic{paste.game ? ` · ${paste.game}` : ""}</span>
+        <span className={`${styles.epicCount} num`}>
+          {[
+            `${paste.items.length} ${paste.items.length === 1 ? "logro" : "logros"}`,
+            `${got} ${got === 1 ? "conseguido" : "conseguidos"}`,
+            ...(xp ? [`${formatNumber(xp.got)} / ${formatNumber(xp.total)} EXP`] : []),
+          ].join(" · ")}
+        </span>
+      </span>
+      {other && (
+        <span className={styles.epicOther}>
+          Lo copiado es de «{paste.game}», no de «{title}».
+        </span>
+      )}
+      <span className={styles.epicNote}>
+        Con su imagen, descripción, %, XP y el día en que lo conseguiste. Los que ya tengas con el mismo nombre se ponen al día;
+        los demás se añaden.
+      </span>
+    </>
   );
 }

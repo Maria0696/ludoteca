@@ -24,7 +24,7 @@ test("cada apartado dice su estado sin abrirlo y se abre al lado", async ({ page
   await tiles(page).getByRole("link", { name: /^Traer juegos/ }).click();
   await expect(page).toHaveURL(/\?apartado=traer$/);
   const traer = page.getByRole("region", { name: "Traer juegos" });
-  await expect(traer.getByRole("link")).toHaveText([/^Copia de seguridad/, /^Steam/]);
+  await expect(traer.getByRole("link")).toHaveText([/^Copia de seguridad/, /^Steam/, /^Copiar para la Ludoteca/]);
   await expect(traer.getByRole("link", { name: /^Copia de seguridad/ })).toHaveAttribute("href", "/importar?origen=copia");
   await expect(traer.getByRole("link", { name: /^Steam/ })).toHaveAttribute("href", "/importar?origen=steam");
 
