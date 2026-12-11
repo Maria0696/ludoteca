@@ -78,8 +78,29 @@ export function mergeTrophies(defs: PsnDef[], mine: PsnEarned[]): { total: numbe
   return { total: items.length, unlocked: items.filter((i) => i.unlockedAt).length, items };
 }
 
-/** PlayStation llama «Vita» a la PS Vita. */
-const samePlatform = (psn: string, ours: string) => psn === ours || (psn === "Vita" && ours === "PS Vita");
+/** Cómo llama PlayStation a cada plataforma, cuando no es como en la biblioteca. */
+const PSN_NAME: Record<string, string> = { PSVITA: "PS Vita", VITA: "PS Vita", PSVR: "PS VR", PSVR2: "PS VR2" };
+
+/** Las plataformas de un juego de PlayStation, con su nombre de la biblioteca: «PS3,PSVITA» → PS3 y PS Vita. */
+export const psnPlatforms = (raw: string): string[] =>
+  raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => PSN_NAME[p.toUpperCase()] ?? p);
+
+/** Para enseñar: «PS3 / PS Vita». */
+export const psnPlatformLabel = (raw: string) => psnPlatforms(raw).join(" / ");
+
+/** Dónde guarda PlayStation los trofeos de cada plataforma: los de PS VR2 van en PS5 y los de PS VR, en PS4. */
+const TROPHIES_ON: Record<string, string[]> = { "PS VR2": ["PS VR2", "PS5"], "PS VR": ["PS VR", "PS4"] };
+const samePlatform = (psn: string, ours: string) => psnPlatforms(psn).some((p) => (TROPHIES_ON[ours] ?? [ours]).includes(p));
+
+/**
+ * Si un fallo al canjear el código es que PlayStation lo rechaza (caducado o no válido) y no otra cosa (sin conexión,
+ * PlayStation caído): psn-api lo dice con un mensaje que habla del NPSSO.
+ */
+export const npssoRejected = (e: unknown): boolean => e instanceof Error && !(e instanceof TypeError) && /NPSSO/i.test(e.message);
 
 /**
  * El juego de PlayStation con el que enlazar uno de la biblioteca, solo si no hay dudas: el único con el mismo título o,

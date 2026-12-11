@@ -1,14 +1,14 @@
 "use client";
 
 import { Gamepad2, RefreshCw } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import chooser from "@/components/ui/store-chooser.module.css";
 import { isManual } from "@/lib/achievements";
 import { type Game, type GameAchievements, normalizeTitle } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
-import { type PsnTitle, pickPsn, rankPsn } from "@/lib/trophies";
+import { type PsnTitle, pickPsn, psnPlatformLabel, rankPsn } from "@/lib/trophies";
 import { bringTrophies, listPsnTitles } from "@/lib/trophy-sync";
 import styles from "./achievements.module.css";
 
@@ -17,8 +17,10 @@ import styles from "./achievements.module.css";
  * eligiéndolo en una hoja), la confirmación si sustituyen logros apuntados a mano, y la cabecera de los ya traídos.
  */
 
+/** Al traer los trofeos desde «Traer de PlayStation», la cabecera que sale se lleva el foco (el botón desaparece). */
+let focusLookOnMount = false;
+
 const message = (e: unknown) => (e instanceof Error ? e.message : "PlayStation no responde ahora; prueba en un rato.");
-const platformLabel = (p: string) => (p === "Vita" ? "PS Vita" : p);
 
 /** La hoja para elegir el juego de PlayStation: primero los parecidos, con una caja para filtrar. */
 export function PsnChooser({ game, titles, onChoose, onClose }: { game: Game; titles: PsnTitle[]; onChoose: (t: PsnTitle) => void; onClose: () => void }) {
@@ -50,7 +52,7 @@ export function PsnChooser({ game, titles, onChoose, onClose }: { game: Game; ti
                 <span>
                   <span className={chooser.optionTitle}>{t.name}</span>{" "}
                   <span className={`${chooser.optionMeta} num`}>
-                    {platformLabel(t.platform)} · {t.earned} de {t.total}
+                    {psnPlatformLabel(t.platform)} · {t.earned} de {t.total}
                   </span>
                 </span>
               </button>
@@ -79,11 +81,15 @@ export function PsnBring({ game, rec, quiet = false }: { game: Game; rec: GameAc
   const bring = async (t: PsnTitle) => {
     setBusy(true);
     setError(null);
+    // Si llegan, este botón se va: el foco pasa a «Mirar ahora» de los trofeos traídos, en cuanto salga.
+    focusLookOnMount = true;
     try {
       await bringTrophies(game, t.link, rec, actions);
     } catch (e) {
+      focusLookOnMount = false;
       setError(message(e));
       setBusy(false);
+      back();
     }
   };
   const choose = (t: PsnTitle) => {
@@ -178,32 +184,63 @@ export function PsnBring({ game, rec, quiet = false }: { game: Game; rec: GameAc
 export function PsnHeader({ game, rec }: { game: Game; rec: GameAchievements }) {
   const { actions } = useLibrary();
   const other = useRef<HTMLButtonElement>(null);
+  const lookButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [titles, setTitles] = useState<PsnTitle[] | null>(null);
 
-  const run = async (work: () => Promise<void>) => {
+  // Mientras trabaja los botones se apagan y pierden el foco: al acabar (ya encendidos), vuelve a `focus`.
+  const focusAfter = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!focusLookOnMount) return;
+    focusLookOnMount = false;
+    lookButton.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (busy || !focusAfter.current) return;
+    focusAfter.current.focus();
+    focusAfter.current = null;
+  }, [busy]);
+  const run = async (work: () => Promise<void>, focus?: HTMLButtonElement | null) => {
     setBusy(true);
     try {
       await work();
     } catch {
       // El aviso lo enseña el panel (lo recuerda trophy-sync).
     } finally {
+      focusAfter.current = focus ?? null;
       setBusy(false);
     }
   };
-  const look = () => run(() => bringTrophies(game, rec.psnId!, rec, actions));
-  const chooseOther = () => run(async () => setTitles(await listPsnTitles()));
+  const look = () => run(() => bringTrophies(game, rec.psnId!, rec, actions), lookButton.current);
+  // Si la lista no llega, el foco vuelve a «Elegir otro»; si llega, lo lleva la hoja.
+  const chooseOther = () =>
+    run(async () => {
+      try {
+        setTitles(await listPsnTitles());
+      } catch (e) {
+        requestAnimationFrame(() => other.current?.focus());
+        throw e;
+      }
+    });
 
   return (
     <>
       <p className={styles.checked} aria-live="polite">
         {busy ? "Mirando en PlayStation…" : `De PlayStation · mirados ${checkedLabel(rec.checkedAt)}`}
-      <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={look} disabled={busy}>
-        <RefreshCw aria-hidden />
-      </button>
-      <button ref={other} type="button" className={`link-btn ${styles.psnOther}`} onClick={chooseOther} disabled={busy}>
-        Elegir otro
-      </button>
+        <button
+          ref={lookButton}
+          type="button"
+          className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`}
+          aria-label="Mirar ahora"
+          title="Mirar ahora"
+          onClick={look}
+          disabled={busy}
+        >
+          <RefreshCw aria-hidden />
+        </button>
+        <button ref={other} type="button" className={`link-btn ${styles.psnOther}`} onClick={chooseOther} disabled={busy}>
+          Elegir otro
+        </button>
       </p>
       {titles && (
         <PsnChooser
@@ -211,7 +248,7 @@ export function PsnHeader({ game, rec }: { game: Game; rec: GameAchievements }) 
           titles={titles}
           onChoose={(t) => {
             setTitles(null);
-            void run(() => bringTrophies(game, t.link, rec, actions));
+            void run(() => bringTrophies(game, t.link, rec, actions), other.current);
           }}
           onClose={() => {
             setTitles(null);
