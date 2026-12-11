@@ -286,3 +286,55 @@
 .epicNote {
   display: block;
 }
+
+/* Las pestañas de los logros de varias plataformas: cada una con lo que llevas ahí; la elegida, subrayada en amarillo. */
+.platformTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-bottom: 16px;
+  border-bottom: 3px solid var(--line);
+}
+.platformTab {
+  position: relative;
+  top: 3px;
+  padding: 10px 18px 8px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-term);
+  font-size: var(--size-body);
+  cursor: pointer;
+}
+.platformTab small {
+  margin-left: 6px;
+  color: var(--faint);
+  font-size: var(--size-note);
+}
+.platformTab[aria-selected="true"] {
+  border-bottom-color: var(--gold);
+  color: var(--paper);
+}
+.platformTab[aria-selected="true"] small {
+  color: var(--gold);
+}
+.platformTab:hover {
+  color: var(--paper);
+}
+.platformTab:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+/* Lo de Steam en la vista de los trofeos de PlayStation de un juego que también es de PC: discreto. */
+.steamSide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-family: var(--font-term);
+  font-size: var(--size-note);
+}

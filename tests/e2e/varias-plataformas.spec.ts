@@ -114,6 +114,7 @@ test("en la app, mirar los trofeos de un juego con logros de Steam no borra los 
   });
   await fakePsn(page, { total: 2, unlocked: 2, items: [item("a"), item("b")] });
   await openApp(page, `/juego/${hades.id}`);
+  await page.getByRole("region", { name: "Logros" }).getByRole("tab", { name: /^PlayStation/ }).click();
   await page.getByRole("region", { name: "Logros" }).getByRole("button", { name: "Mirar ahora" }).first().click();
   await expect
     .poll(async () => (await stored(page)).achievements.map((a) => [achievementPlatform(a), a.unlocked]).sort())
@@ -158,4 +159,123 @@ test("un juego de PC con trofeos de PlayStation se enlaza con Steam y guarda sus
   await expect
     .poll(async () => (await stored(page)).achievements.map((a) => achievementPlatform(a)).sort())
     .toEqual(["playstation", "steam"]);
+});
+
+/** Hades con logros de Steam (30 de 49) y de PlayStation (49 de 49), con copias de PC y de PS5 y perfil de Steam. */
+async function seedHades(page: Page) {
+  const hades = createGame({ title: "Hades", steamAppId: 1145360 });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital", store: "Steam" }), createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [set(hades.id, "steam", 49, 30), set(hades.id, "playstation", 49, 49)],
+    settings: { steamId: STEAM_ID },
+  });
+  return hades;
+}
+
+const logros = (page: Page) => page.getByRole("region", { name: "Logros" });
+
+test("con logros de Steam y de PlayStation, la ficha los enseña en pestañas", async ({ page }) => {
+  const hades = await seedHades(page);
+  await openApp(page, `/juego/${hades.id}`);
+  const tabs = logros(page).getByRole("tablist");
+  const steam = tabs.getByRole("tab", { name: "Steam 30 / 49" });
+  const psn = tabs.getByRole("tab", { name: "PlayStation 49 / 49 ★" });
+  await expect(steam).toHaveAttribute("aria-selected", "true");
+  await expect(logros(page).getByRole("tabpanel")).toContainText("30 de 49");
+  // La vitrina de Steam empieza por los que faltan.
+  await expect(logros(page).getByText("Logro steam-30", { exact: true })).toBeVisible();
+
+  await psn.click();
+  await expect(psn).toHaveAttribute("aria-selected", "true");
+  await expect(logros(page).getByRole("tabpanel")).toContainText("49 de 49");
+  await expect(logros(page).getByText("Logro playstation-0", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/logros=playstation/);
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(steam).toHaveAttribute("aria-selected", "true");
+  await expect(steam).toBeFocused();
+
+  await expect(page.getByText("Steam 30/49 · PS 49/49 ★")).toBeVisible();
+});
+
+test("?logros=playstation abre esa pestaña, y una que no existe abre la primera", async ({ page }) => {
+  const hades = await seedHades(page);
+  await openApp(page, `/juego/${hades.id}?logros=playstation`);
+  await expect(logros(page).getByRole("tab", { name: /^PlayStation/ })).toHaveAttribute("aria-selected", "true");
+  await page.goto(`/juego/${hades.id}?logros=mano`);
+  await expect(logros(page).getByRole("tab", { name: /^Steam/ })).toHaveAttribute("aria-selected", "true");
+});
+
+/** PlayStation de mentira con la lista de tus juegos (Hades) y sus trofeos. */
+async function fakePsnTitles(page: Page) {
+  await page.route("**/api/trofeos/juegos", (route) =>
+    route.fulfill({ json: { ok: true, titles: [{ link: PSN, name: "Hades", icon: null, platform: "PS5", total: 2, earned: 2, updatedAt: stamp }] } }),
+  );
+  await fakePsn(page, { total: 2, unlocked: 2, items: [item("a"), item("b")] });
+}
+
+test("un juego con logros de Steam y copia de PS5 ofrece «Traer de PlayStation» y al traerlos salen las pestañas", async ({ page }) => {
+  const hades = createGame({ title: "Hades", steamAppId: 1145360 });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital", store: "Steam" }), createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [set(hades.id, "steam", 3, 1)],
+    settings: { steamId: STEAM_ID },
+  });
+  await fakePsnTitles(page);
+  await openApp(page, `/juego/${hades.id}`);
+  await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(logros(page).getByRole("tab", { name: "PlayStation 2 / 2 ★" })).toBeVisible();
+  await expect(logros(page).getByRole("tab", { name: "Steam 1 / 3" })).toBeVisible();
+  await expect.poll(async () => (await stored(page)).achievements.map((a) => achievementPlatform(a)).sort()).toEqual(["playstation", "steam"]);
+});
+
+test("un Steam vacío no tapa «Traer de PlayStation»", async ({ page }) => {
+  const hades = createGame({ title: "Hades", steamAppId: 1145360 });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital", store: "Steam" }), createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [set(hades.id, "steam", 0, 0)],
+    settings: { steamId: STEAM_ID },
+  });
+  await openApp(page, `/juego/${hades.id}`);
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toBeVisible();
+  await expect(logros(page).getByRole("tablist")).toHaveCount(0);
+});
+
+test("solo trofeos y copia de PC por elegir en Steam: sale «Elegir en Steam»", async ({ page }) => {
+  const hades = createGame({ title: "Hades" });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital", store: "Steam" }), createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [set(hades.id, "playstation", 20, 10)],
+    settings: { steamId: STEAM_ID },
+  });
+  await page.evaluate((id) => localStorage.setItem("ludoteca:logros-por-elegir", JSON.stringify([id])), hades.id);
+  await openApp(page, `/juego/${hades.id}`);
+  await expect(logros(page)).toContainText("10 de 20");
+  await expect(logros(page).getByRole("button", { name: "Elegir en Steam" })).toBeVisible();
+  await expect(logros(page).getByRole("tablist")).toHaveCount(0);
+});
+
+test("traer trofeos sobre logros a mano deja un solo conjunto, el de PlayStation", async ({ page }) => {
+  const hades = createGame({ title: "Hades" });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [set(hades.id, "mano", 2, 1)],
+  });
+  await fakePsnTitles(page);
+  await openApp(page, `/juego/${hades.id}`);
+  await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Traer de PlayStation" }).click();
+  await expect.poll(async () => (await stored(page)).achievements.map((a) => achievementPlatform(a))).toEqual(["playstation"]);
+  await expect(logros(page).getByRole("tablist")).toHaveCount(0);
 });

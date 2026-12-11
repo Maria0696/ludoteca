@@ -2,11 +2,21 @@
 
 import { RefreshCw, Trophy } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCard";
 import { SteamChooser } from "@/components/ui/StoreChooser";
 import { chooseSteamForGame, syncAchievements, usePendingSteamGames, useSteamProfilePrivate } from "@/lib/achievement-sync";
-import { completion, isManual, missingSorted, rarityTier, unlockedSorted } from "@/lib/achievements";
+import {
+  type AchievementPlatform,
+  achievementPlatform,
+  completion,
+  isManual,
+  missingSorted,
+  rarityTier,
+  unlockedSorted,
+  visibleSets,
+} from "@/lib/achievements";
 import { epicOnly, xpTotals } from "@/lib/epic";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Achievement, Copy, Game, GameAchievements } from "@/lib/model";
@@ -17,6 +27,7 @@ import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
 import { AchievementEditor, type ManualDialog, ManualTools, PasteList, manualDate } from "./ManualAchievements";
+import { PlatformTabs, tabId, tabPanelId } from "./PlatformTabs";
 import { PsnBring, PsnHeader } from "./PsnTrophies";
 
 /** Qué logros se ven: todos (los que faltan y luego los conseguidos), solo los que faltan o solo los conseguidos. */
@@ -28,12 +39,14 @@ const FEW = 6;
 export const PRIVATE_HINT = "Steam no deja ver tus logros. En tu perfil de Steam → Editar perfil → Privacidad, pon «Detalles de juego» en Público.";
 
 /**
- * Si la ficha de este juego lleva el panel de logros: todos lo llevan (los que no son de Steam, para apuntarlos a mano),
- * salvo un juego de Steam que no tiene logros. Uno de PC que solo tienes en Epic, sí: aunque Steam lo mirara, se apuntan
- * a mano o con el marcador.
+ * Si la ficha de este juego lleva el panel de logros (`sets`: sus conjuntos, uno por plataforma): todos lo llevan (los
+ * que no son de Steam, para apuntarlos a mano), salvo un juego de Steam que no tiene logros. Uno de PC que solo tienes en
+ * Epic, sí: aunque Steam lo mirara, se apuntan a mano o con el marcador. Y uno con copia de PlayStation también, para
+ * traer sus trofeos aunque Steam no tenga logros.
  */
-export function hasAchievementsPanel(rec: GameAchievements | undefined, copies: Copy[]): boolean {
-  return !rec || isManual(rec) || rec.total > 0 || epicOnly(copies);
+export function hasAchievementsPanel(sets: GameAchievements[], copies: Copy[]): boolean {
+  if (!sets.length || epicOnly(copies) || hasTrophies(copies)) return true;
+  return sets.some((s) => isManual(s) || s.total > 0 || s.psnId != null);
 }
 
 /**
@@ -42,6 +55,62 @@ export function hasAchievementsPanel(rec: GameAchievements | undefined, copies: 
  */
 const fromSteam = (game: Game, copies: Copy[], rec: GameAchievements | undefined) =>
   !isManual(rec) && !epicOnly(copies) && (game.steamAppId != null || rec != null || copies.some((c) => c.platform === "PC"));
+
+/**
+ * En los trofeos de PlayStation de un juego que también tienes en PC: lo que haga falta para que lleguen sus logros de
+ * Steam (elegirlo, el perfil privado o mirarlos), discreto. Cuando lleguen, saldrán las pestañas.
+ */
+function SteamSide({
+  game,
+  show,
+  linked,
+  looked,
+  pending,
+  privado,
+  busy,
+  onChoose,
+  onLook,
+}: {
+  game: Game;
+  show: boolean;
+  linked: boolean;
+  looked: boolean;
+  pending: boolean;
+  privado: boolean;
+  busy: boolean;
+  onChoose: () => void;
+  onLook: () => void;
+}) {
+  if (!show) return null;
+  if (!linked && pending) {
+    return (
+      <p className={styles.steamSide}>
+        En Steam hay varios juegos que se llaman «{game.title}».{" "}
+        <button type="button" className="btn btn-sm btn-quiet" onClick={onChoose}>
+          Elegir en Steam
+        </button>
+      </p>
+    );
+  }
+  if (privado) {
+    return (
+      <p className={styles.alert} role="alert">
+        {PRIVATE_HINT}
+      </p>
+    );
+  }
+  if (linked && !looked) {
+    return (
+      <p className={styles.steamSide} aria-live="polite">
+        {busy ? "Mirando sus logros en Steam…" : "Sus logros de Steam aún no se han mirado."}{" "}
+        <button type="button" className="btn btn-sm btn-quiet" onClick={onLook} disabled={busy}>
+          Mirar en Steam
+        </button>
+      </p>
+    );
+  }
+  return null;
+}
 
 /** Cuando aún no hay logros que enseñar: qué pasa y el botón para arreglarlo. */
 function Empty({ title, note, children }: { title: string; note: ReactNode; children: ReactNode }) {
@@ -66,10 +135,22 @@ function Empty({ title, note, children }: { title: string; note: ReactNode; chil
  */
 export function AchievementsPanel({ game }: { game: Game }) {
   const { library } = useLibrary();
-  const rec = library.achievements.find((a) => a.gameId === game.id);
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const sets = library.achievements.filter((a) => a.gameId === game.id);
+  const shown = visibleSets(sets);
+  const of = (platform: AchievementPlatform) => sets.find((s) => achievementPlatform(s) === platform);
+  // Con logros de más de un sitio, pestañas: la de `?logros=` o la primera. Si no, el conjunto que haya, como siempre.
+  const tabbed = shown.length >= 2;
+  const rec = tabbed ? (shown.find((s) => achievementPlatform(s) === params.get("logros")) ?? shown[0]) : (shown[0] ?? of("mano") ?? of("steam"));
+  // Los diálogos de apuntar a mano van sobre los de a mano (o, en un juego solo de Epic, sobre el Steam vacío que pasan a
+  // ser).
+  const copies = library.copies.filter((c) => c.gameId === game.id);
+  const manual = of("mano") ?? (epicOnly(copies) ? of("steam") : undefined);
   const [dialog, setDialog] = useState<ManualDialog | null>(null);
   // El que se cambia, si sigue ahí (si no, no se abre: sería otro «Añadir»).
-  const editing = typeof dialog === "object" && dialog ? rec?.items.find((i) => i.api === dialog.edit) : undefined;
+  const editing = typeof dialog === "object" && dialog ? manual?.items.find((i) => i.api === dialog.edit) : undefined;
   const close = () => {
     const was = dialog;
     setDialog(null);
@@ -77,17 +158,51 @@ export function AchievementsPanel({ game }: { game: Game }) {
     const back = typeof was === "object" && was ? `[data-logro="${CSS.escape(was.edit)}"] button` : `[data-manual-tool="${was}"]`;
     requestAnimationFrame(() => document.querySelector<HTMLElement>(back)?.focus());
   };
+  const select = (platform: AchievementPlatform) => {
+    const next = new URLSearchParams(params.toString());
+    next.set("logros", platform);
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+  };
+  const selected = rec ? achievementPlatform(rec) : null;
   return (
     <>
-      <PanelBody game={game} rec={rec} onManual={setDialog} />
-      {dialog === "uno" && <AchievementEditor game={game} rec={rec} onClose={close} />}
-      {editing && rec && <AchievementEditor game={game} rec={rec} item={editing} onClose={close} />}
-      {dialog === "lista" && <PasteList game={game} rec={rec} onClose={close} />}
+      <h2 id="logros" className={adventure.panelHead}>
+        Logros
+      </h2>
+      {tabbed && selected ? (
+        <>
+          <PlatformTabs gameId={game.id} sets={shown} selected={selected} onSelect={select} />
+          <div role="tabpanel" id={tabPanelId(game.id, selected)} aria-labelledby={tabId(game.id, selected)}>
+            <PanelBody game={game} rec={rec} sets={sets} manual={manual} onManual={setDialog} />
+          </div>
+        </>
+      ) : (
+        <PanelBody game={game} rec={rec} sets={sets} manual={manual} onManual={setDialog} />
+      )}
+      {dialog === "uno" && <AchievementEditor game={game} rec={manual} onClose={close} />}
+      {editing && manual && <AchievementEditor game={game} rec={manual} item={editing} onClose={close} />}
+      {dialog === "lista" && <PasteList game={game} rec={manual} onClose={close} />}
     </>
   );
 }
 
-function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements | undefined; onManual: (d: ManualDialog) => void }) {
+/**
+ * Lo que se ve de los logros de una plataforma (`rec`): sus tarjetas o, si aún no hay, qué pasa y cómo arreglarlo.
+ * `sets` son todos los conjuntos del juego, y `manual` el de a mano (o el que pasaría a serlo).
+ */
+function PanelBody({
+  game,
+  rec,
+  sets,
+  manual,
+  onManual,
+}: {
+  game: Game;
+  rec: GameAchievements | undefined;
+  sets: GameAchievements[];
+  manual: GameAchievements | undefined;
+  onManual: (d: ManualDialog) => void;
+}) {
   const { library, actions } = useLibrary();
   const copies = library.copies.filter((c) => c.gameId === game.id);
   const steamId = library.settings.steamId;
@@ -97,6 +212,19 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   const [choosing, setChoosing] = useState(false);
   const psnError = usePsnError();
   const ps = hasTrophies(copies);
+  const psnSet = sets.find((s) => s.psnId != null);
+  const steamSet = sets.find((s) => achievementPlatform(s) === "steam");
+  // «Traer de PlayStation», junto a los de Steam: con copia de PlayStation y aún sin sus trofeos. Si hay logros a mano,
+  // pregunta antes de cambiarlos.
+  const bringPsn = (quiet: boolean) => ps && !psnSet && <PsnBring game={game} rec={manual} quiet={quiet} />;
+  const chooser = choosing && (
+    <SteamChooser
+      title={game.title}
+      done={`«${game.title}» enlazado con Steam`}
+      choose={(appId) => chooseSteamForGame(library, game, appId, actions)}
+      onClose={() => setChoosing(false)}
+    />
+  );
 
   const look = async () => {
     setBusy(true);
@@ -107,23 +235,28 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
     }
   };
 
-  const head = (
-    <h2 id="logros" className={adventure.panelHead}>
-      Logros
-    </h2>
-  );
-
   // Traídos de PlayStation.
   if (rec?.psnId) {
     return (
       <>
-        {head}
         {psnError && (
           <p className={styles.alert} role="alert">
             {psnError}
           </p>
         )}
+        <SteamSide
+          game={game}
+          show={!!steamId && copies.some((c) => c.platform === "PC") && !epicOnly(copies) && !(steamSet && steamSet.total > 0)}
+          linked={game.steamAppId != null}
+          looked={!!steamSet}
+          pending={pending}
+          privado={privado}
+          busy={busy}
+          onChoose={() => setChoosing(true)}
+          onLook={look}
+        />
         <Showcase rec={rec} top={<PsnHeader game={game} rec={rec} />} card={(a) => ({ meta: <span className="num">{formatDate(a.unlockedAt)}</span> })} />
+        {chooser}
       </>
     );
   }
@@ -133,7 +266,6 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   if (!fromSteam(game, copies, rec)) {
     return (
       <>
-        {head}
         {rec && rec.total > 0 ? (
           <Showcase
             rec={rec}
@@ -176,8 +308,7 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   // Un juego de PC aún sin logros de Steam también puede llevarlos a mano.
   const byHand = (
     <>
-      {/* Solo si aún no hay nada de Steam: los logros de Steam no se cambian por los de PlayStation. */}
-      {ps && !rec && game.steamAppId == null && <PsnBring game={game} rec={rec} />}
+      {bringPsn(false)}
       <ManualTools addLabel="Apuntar a mano" onOpen={onManual} />
     </>
   );
@@ -185,7 +316,6 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   if (!steamId) {
     return (
       <>
-        {head}
         <Empty title="Guarda tu perfil de Steam para ver sus logros." note="Se guarda una vez y sirve para todos tus juegos. O apúntalos tú a mano.">
           <Link className="btn btn-sm" href="/ajustes?apartado=traer">
             Ir a Ajustes
@@ -206,7 +336,6 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   if (game.steamAppId == null && !rec) {
     return (
       <>
-        {head}
         <Empty
           title={pending ? "En Steam hay varios juegos con ese título." : "Este juego aún no está enlazado con Steam."}
           note="Elígelo para ver sus logros, o apúntalos tú a mano."
@@ -216,14 +345,7 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
           </button>
           {byHand}
         </Empty>
-        {choosing && (
-          <SteamChooser
-            title={game.title}
-            done={`«${game.title}» enlazado con Steam`}
-            choose={(appId) => chooseSteamForGame(library, game, appId, actions)}
-            onClose={() => setChoosing(false)}
-          />
-        )}
+        {chooser}
       </>
     );
   }
@@ -232,7 +354,6 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   if (!rec) {
     return (
       <>
-        {head}
         {alert}
         <Empty
           title="Todavía no has mirado sus logros."
@@ -241,6 +362,20 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
           <button type="button" className="btn btn-sm" onClick={look} disabled={busy}>
             Mirar ahora
           </button>
+          {bringPsn(false)}
+        </Empty>
+      </>
+    );
+  }
+
+  // Steam no tiene logros tuyos de este juego (no tiene, o no lo tienes allí): se pueden traer los de PlayStation o
+  // apuntarlos a mano.
+  if (rec.total === 0) {
+    return (
+      <>
+        {alert}
+        <Empty title="Steam no tiene logros tuyos de este juego." note={ps ? "Trae sus trofeos de PlayStation, o apúntalos tú a mano." : "Apúntalos tú a mano."}>
+          {byHand}
         </Empty>
       </>
     );
@@ -248,17 +383,19 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
 
   return (
     <>
-      {head}
       {alert}
       <Showcase
         rec={rec}
         top={
-          <p className={styles.checked} aria-live="polite">
-            {busy ? "Mirando en Steam…" : `Mirados ${checkedLabel(rec.checkedAt)}`}
-            <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={look} disabled={busy}>
-              <RefreshCw aria-hidden />
-            </button>
-          </p>
+          <div className={styles.tools}>
+            <p className={styles.checked} aria-live="polite">
+              {busy ? "Mirando en Steam…" : `Mirados ${checkedLabel(rec.checkedAt)}`}
+              <button type="button" className={`btn btn-sm btn-quiet btn-icon ${styles.lookNow}`} aria-label="Mirar ahora" title="Mirar ahora" onClick={look} disabled={busy}>
+                <RefreshCw aria-hidden />
+              </button>
+            </p>
+            {bringPsn(true)}
+          </div>
         }
         card={(a) => ({ meta: <span className="num">{formatDate(a.unlockedAt)}</span> })}
       />

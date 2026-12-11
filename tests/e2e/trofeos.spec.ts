@@ -348,7 +348,7 @@ test("sin código o sin respuesta, «Traer de PlayStation» lo dice y no cambia 
   expect((await stored(page)).achievements).toEqual([]);
 });
 
-test("un juego de PC enlazado con Steam y con copia de PS5 sigue con Steam", async ({ page }) => {
+test("un juego de PC enlazado con Steam y con copia de PS5 sigue con Steam y ofrece traer también los de PlayStation", async ({ page }) => {
   const hades = createGame({ title: "Hades", steamAppId: 1145360 });
   const steam = rec({ gameId: hades.id, steamAppId: 1145360 });
   await seed(page, {
@@ -360,7 +360,7 @@ test("un juego de PC enlazado con Steam y con copia de PS5 sigue con Steam", asy
   });
   await openApp(page, `/juego/${hades.id}`);
   await expect(logros(page)).toContainText("1 de 1 · 100 %");
-  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toHaveCount(0);
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toBeVisible();
 });
 
 test("un juego de PC sin enlazar y con copia de PS5 ofrece los dos caminos; uno de PSP, ninguno de PlayStation", async ({ page }) => {
@@ -449,7 +449,7 @@ test("un aviso viejo de PlayStation se borra cuando el repaso vuelve a ir bien, 
   expect(asked.trofeos).toEqual([]);
 });
 
-test("sin perfil de Steam, un juego de PC con logros de Steam y copia de PS5 no ofrece cambiarlos por los de PlayStation", async ({ page }) => {
+test("sin perfil de Steam, un juego de PC con logros de Steam y copia de PS5 pide el perfil y ofrece traer los de PlayStation", async ({ page }) => {
   const hades = createGame({ title: "Hades", steamAppId: 1145360 });
   await seed(page, {
     ...emptyLibrary(),
@@ -459,7 +459,7 @@ test("sin perfil de Steam, un juego de PC con logros de Steam y copia de PS5 no 
   });
   await openApp(page, `/juego/${hades.id}`);
   await expect(logros(page).getByRole("link", { name: "Ir a Ajustes" })).toBeVisible();
-  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toHaveCount(0);
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toBeVisible();
 });
 
 test("solo cuenta como caducado cuando PlayStation rechaza el código, no cuando falla la conexión", () => {

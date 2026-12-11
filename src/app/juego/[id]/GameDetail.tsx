@@ -15,6 +15,7 @@ import { ARCADE_STATUS } from "@/components/ui/StatusMark";
 import { nesting } from "@/lib/collections";
 import { canAskContents, contentRows, mayContain } from "@/lib/contents";
 import { isDlc } from "@/lib/dlc";
+import { visibleSets } from "@/lib/achievements";
 import { type Game, type GameStatus, GAME_STATUSES, STATUS_LABEL } from "@/lib/model";
 import { PISTAS, PISTA_PAGINA, type PistaId, marcarPista, pistasVistas } from "@/lib/pistas";
 import { runNumber } from "@/lib/runs";
@@ -134,7 +135,8 @@ export function GameDetail({ id }: { id: string }) {
   const dlc = inside.dlc.get(game.id) ?? [];
   const included = inside.included.get(game.id) ?? [];
   const parent = inside.parent.get(game.id);
-  const achievements = library.achievements.find((a) => a.gameId === game.id);
+  // Sus logros: uno por plataforma (Steam, PlayStation o a mano).
+  const achievements = library.achievements.filter((a) => a.gameId === game.id);
   // Un juego sin final no se completa; si ya estaba completado, se ve para poder cambiarlo.
   const statuses = GAME_STATUSES.filter((s) => !game.endless || s !== "completado" || game.status === "completado");
   // Lo que trae según IGDB y no tienes: los juegos, en «Incluye»; el DLC y los packs, en «Contenido descargable».
@@ -269,7 +271,7 @@ export function GameDetail({ id }: { id: string }) {
           </div>
         </header>
 
-        <Scoreboard game={game} achievements={achievements} update={update} />
+        <Scoreboard game={game} achievements={visibleSets(achievements)} update={update} />
 
         <div ref={columnsRef} className={styles.columns}>
           <section className={`${styles.window} ${styles.panel}`} aria-labelledby="tu-partida">
