@@ -7,7 +7,7 @@ import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCar
 import { SteamChooser } from "@/components/ui/StoreChooser";
 import { chooseSteamForGame, syncAchievements, usePendingSteamGames, useSteamProfilePrivate } from "@/lib/achievement-sync";
 import { completion, isManual, missingSorted, rarityTier, unlockedSorted } from "@/lib/achievements";
-import { xpTotals } from "@/lib/epic";
+import { epicOnly, xpTotals } from "@/lib/epic";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Achievement, Copy, Game, GameAchievements } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
@@ -29,15 +29,19 @@ export const PRIVATE_HINT = "Steam no deja ver tus logros. En tu perfil de Steam
 
 /**
  * Si la ficha de este juego lleva el panel de logros: todos lo llevan (los que no son de Steam, para apuntarlos a mano),
- * salvo un juego de Steam que no tiene logros.
+ * salvo un juego de Steam que no tiene logros. Uno de PC que solo tienes en Epic, sí: aunque Steam lo mirara, se apuntan
+ * a mano o con el marcador.
  */
-export function hasAchievementsPanel(rec: GameAchievements | undefined): boolean {
-  return !rec || isManual(rec) || rec.total > 0;
+export function hasAchievementsPanel(rec: GameAchievements | undefined, copies: Copy[]): boolean {
+  return !rec || isManual(rec) || rec.total > 0 || epicOnly(copies);
 }
 
-/** Si los logros de este juego llegan de Steam: enlazado con Steam, con logros de Steam guardados o de PC. */
+/**
+ * Si los logros de este juego llegan de Steam: enlazado con Steam, con logros de Steam guardados o de PC; salvo si solo
+ * lo tienes en Epic.
+ */
 const fromSteam = (game: Game, copies: Copy[], rec: GameAchievements | undefined) =>
-  !isManual(rec) && (game.steamAppId != null || rec != null || copies.some((c) => c.platform === "PC"));
+  !isManual(rec) && !epicOnly(copies) && (game.steamAppId != null || rec != null || copies.some((c) => c.platform === "PC"));
 
 /** Cuando aún no hay logros que enseñar: qué pasa y el botón para arreglarlo. */
 function Empty({ title, note, children }: { title: string; note: ReactNode; children: ReactNode }) {

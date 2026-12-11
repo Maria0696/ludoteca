@@ -2,7 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import type { GameResult } from "./steam-achievements";
-import { type Game, type GameAchievements, type Library, newId, nowIso, todayIso } from "./model";
+import { epicOnly } from "./epic";
+import { type Copy, type Game, type GameAchievements, type Library, newId, nowIso, todayIso } from "./model";
 import { type SteamCandidate, pickSteam } from "./price-watch";
 import { useLibrary } from "./store";
 
@@ -53,8 +54,16 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
 /** Los juegos propios con alguna copia de PC: los que pueden estar en Steam. */
 const onPc = (library: Library) => {
   const pc = new Set(library.copies.filter((c) => !c.demo && c.platform === "PC").map((c) => c.gameId));
-  return library.games.filter((g) => !g.demo && pc.has(g.id));
+  const epic = onlyOnEpic(library);
+  return library.games.filter((g) => !g.demo && pc.has(g.id) && !epic.has(g.id));
 };
+
+/** Los juegos de PC que solo tienes en Epic: Steam no da sus logros (ver `epicOnly`). */
+function onlyOnEpic(library: Library): Set<string> {
+  const byGame = new Map<string, Copy[]>();
+  for (const c of library.copies) byGame.set(c.gameId, [...(byGame.get(c.gameId) ?? []), c]);
+  return new Set(library.games.filter((g) => epicOnly(byGame.get(g.id) ?? [])).map((g) => g.id));
+}
 
 /** Los logros mirados de un juego, listos para guardar (con el mismo id si ya los tenía). */
 function toRecord(game: Game, appId: number, result: Done | null, before: GameAchievements | undefined): GameAchievements {
@@ -109,7 +118,8 @@ async function run(library: Library, actions: Actions, { force = false, gameId }
 
   // 2. Qué juegos mirar.
   const records = new Map(library.achievements.map((a) => [a.gameId, a]));
-  const linked = library.games.filter((g) => !g.demo && appOf.get(g.id) != null && !byHand.has(g.id) && (!gameId || g.id === gameId));
+  const epic = onlyOnEpic(library);
+  const linked = library.games.filter((g) => !g.demo && appOf.get(g.id) != null && !byHand.has(g.id) && !epic.has(g.id) && (!gameId || g.id === gameId));
   let recent = new Set<number>();
   if (!force && !gameId) {
     try {

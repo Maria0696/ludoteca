@@ -4,7 +4,7 @@ import { manualAchievement, manualRecord } from "../../src/lib/achievements";
 import { EPIC_BOOKMARKLET_SOURCE } from "../../src/lib/epic-bookmarklet";
 import { epicDate, epicPercent, epicXp, mergeEpic, parseEpicPaste, xpTotals } from "../../src/lib/epic";
 import { formatDate } from "../../src/lib/format";
-import { type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
+import { type GameAchievements, type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
 import { openAjustes, openApp } from "./helpers";
 
 /* Logros de Epic: lo que copia el marcador, cómo se lee y cómo se ve en la ficha. */
@@ -249,4 +249,97 @@ test("Ajustes ofrece el marcador de Epic para arrastrar", async ({ page }) => {
   await link.click();
   await expect(page).toHaveURL(/\/ajustes/);
   await expect(block).toContainText("Arrástralo a la barra de marcadores; se usa en la web de Epic");
+});
+
+// Lo que encontró la revisión final.
+
+test("un nombre larguísimo no da un api de más de 200 (las copias de seguridad lo rechazarían)", () => {
+  const raw = JSON.stringify({ ludoteca: "logros-epic", v: 1, juego: "X", total: 1, logros: [{ nombre: "a".repeat(300) }] });
+  expect(parseEpicPaste(raw)!.items[0].api.length).toBeLessThanOrEqual(200);
+});
+
+test("mergeEpic no repite un api aunque hayas renombrado el logro", () => {
+  const renamed = { ...manualAchievement("Maestro de la torre"), api: "epic-tower master" };
+  const merged = mergeEpic([renamed], parseEpicPaste(epicJson())!.items);
+  expect(new Set(merged.map((a) => a.api)).size).toBe(merged.length);
+});
+
+test("mergeEpic no borra lo que escribiste si Epic no lo trae", () => {
+  const mine = { ...manualAchievement("Treasure Hunter", "Mi nota"), icon: "data:image/png;base64,AAAA", percent: 2.5 };
+  const merged = mergeEpic([mine], parseEpicPaste(epicJson())!.items);
+  expect(merged[0]).toMatchObject({ description: "Mi nota", icon: "data:image/png;base64,AAAA", percent: 2.5, xp: 80 });
+});
+
+test("una fecha de Epic con el mes entero se lee; y si no se entiende, cuenta como conseguido sin fecha", () => {
+  expect(epicDate("Desbloqueado: 20 de enero de 2026")).toBe("2026-01-20T12:00:00.000Z");
+  expect(epicDate("Desbloqueado: 3 septiembre 2025")).toBe("2025-09-03T12:00:00.000Z");
+  const p = parseEpicPaste(epicJson("Desbloqueado: hace un rato"))!;
+  expect(p.items[0].unlockedAt).not.toBeNull();
+  expect(p.items[0].undated).toBe(true);
+});
+
+test("el marcador también coge un logro sin descripción ni rareza", async ({ page }) => {
+  const secret = `<div class="css-pd5zqt"><div class="css-img"></div><div class="css-body"><div class="css-n"><strong class="css-s">Logro secreto</strong></div><div class="css-x"><span data-testid="icon"><svg width="10" height="10"></svg></span><span>10 de EXP</span></div></div></div>`;
+  const { copied } = await runBookmarklet(page, EPIC_PAGE.replace('<div class="css-grid">', `<div class="css-grid">${secret}`));
+  const p = parseEpicPaste(copied!)!;
+  expect(p.items.map((a) => a.name)).toContain("Logro secreto");
+  expect(p.items.find((a) => a.name === "Logro secreto")).toMatchObject({ xp: 10, description: null, percent: null });
+  expect(p.items).toHaveLength(4);
+});
+
+const STEAM_ID = "76561197960287930";
+
+test("un juego de PC que solo tienes en Epic no se enlaza con Steam y deja pegar sus logros, aunque Steam ya lo hubiera mirado", async ({ page }) => {
+  const trine = createGame({ title: "Trine Enchanted Edition", steamAppId: 35700 });
+  const hades = createGame({ title: "Hades" });
+  const fresh = createGame({ title: "Trine 2" });
+  const steamZero: GameAchievements = {
+    id: crypto.randomUUID(),
+    gameId: trine.id,
+    steamAppId: 35700,
+    total: 0,
+    unlocked: 0,
+    items: [],
+    checkedAt: "2026-12-01T10:00:00.000Z",
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [trine, hades, fresh],
+    copies: [
+      createCopy(trine.id, { platform: "PC", format: "digital", store: "Epic Games" }),
+      createCopy(hades.id, { platform: "PC", format: "digital", store: "Steam" }),
+      createCopy(fresh.id, { platform: "PC", format: "digital", store: "Epic Games" }),
+    ],
+    achievements: [steamZero],
+    settings: { steamId: STEAM_ID },
+  });
+  await page.evaluate(() => localStorage.removeItem("ludoteca:logros-mirados"));
+  const searched: string[] = [];
+  const looked: number[][] = [];
+  await page.route("**/api/precios/steam/buscar?*", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    searched.push(q);
+    return route.fulfill({ json: { ok: true, candidates: [{ appId: q === "Hades" ? 1145360 : 1153640, title: q, amount: 5 }] } });
+  });
+  await page.route("**/api/logros/recientes?*", (route) => route.fulfill({ json: { ok: true, appIds: [] } }));
+  await page.route("**/api/logros", (route) => {
+    const body = route.request().postDataJSON() as { appIds: number[] };
+    looked.push(body.appIds);
+    return route.fulfill({ json: { ok: true, games: {}, sinLogros: [], noTuyos: body.appIds, failed: [] } });
+  });
+  await openApp(page, `/juego/${trine.id}`);
+  await expect.poll(() => looked.length).toBeGreaterThan(0);
+  expect(searched).toContain("Hades");
+  expect(searched).not.toContain("Trine 2");
+  expect(looked.flat()).not.toContain(35700);
+
+  const panel = page.getByRole("region", { name: "Logros" });
+  await panel.getByRole("button", { name: "Pegar una lista" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pegar logros de «Trine Enchanted Edition»" });
+  await dialog.getByLabel("Un logro por línea").fill(trineJson());
+  await dialog.getByRole("button", { name: "Añadir 3" }).click();
+  await expect(panel).toContainText("2 de 3");
+  await expect(panel.getByTestId("resumen-exp")).toHaveText("55 / 75 EXP");
 });
