@@ -383,6 +383,7 @@
   margin: 0;
   padding-left: 22px;
   color: var(--muted);
+  list-style: decimal;
 }
 .epicButton {
   display: inline-flex;
