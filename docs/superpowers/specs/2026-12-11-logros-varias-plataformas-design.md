@@ -42,21 +42,27 @@ Maqueta: `.superpowers/brainstorm/257-1796975367/content/logros-varias-plataform
 - En `achievements.ts`:
   - `achievementSource(rec): "steam" | "playstation" | "mano"`;
   - la etiqueta de cada una: «Steam», «PlayStation», «A mano».
-- **Migración 0030:**
-  - quitar el `unique` de `achievements.game_id` (viene de 0021);
-  - crear un índice único sobre `(game_id, (case when psn_id is not null then 'playstation' when steam_app_id is not null then 'steam' else 'mano' end))`;
-  - aplicarla en Supabase solo con permiso de María.
-- **Supabase** (`repo/supabase.ts`): el `upsert` de logros pasa de `onConflict: "game_id"` a `"id"`.
-- **IndexedDB** (`repo/local.ts`): `upsertByGame` pasa a ser «por id».
-- **Store** (`saveAchievements`): sustituye por `id` y además quita cualquier otro conjunto del mismo juego y la misma
-  plataforma, para que la regla se cumpla también sin la base de datos.
-- **Cuando un conjunto cambia de plataforma conserva su `id`, como hoy.** Casos:
+- **Migración en dos pasos** (decisión mía). Hay que aplicar cada paso en Supabase y pedir permiso a María antes de cada uno.
+  - **0030, antes de mergear.** Añade la columna `platform text generated always as (case when psn_id is not null then
+    'playstation' when steam_app_id is not null then 'steam' else 'mano' end) stored` y el índice único
+    `(game_id, platform)`. Mantiene el `unique` de `game_id`, así que el código desplegado sigue funcionando.
+  - **0031, justo después de que se publique.** Quita el `unique` de `game_id`. Mientras tanto solo falla guardar una
+    segunda plataforma, cosa que antes no existía.
+- **Guardar sin choques** (decisión mía). En Supabase, el `upsert` de logros pasa de `onConflict: "game_id"` a
+  `"game_id,platform"`, así que dos aparatos que crean a la vez el conjunto de Steam de un juego se juntan sin error, como
+  hoy. La columna `platform` no se envía (la calcula la base de datos) ni se lee en el modelo. En IndexedDB
+  (`repo/local.ts`), `upsertByGame` pasa a ser «por juego y plataforma».
+- **Cambiar de plataforma un conjunto** sustituye el que había, no suma otro:
   - los de a mano pasan a PlayStation al traer los trofeos;
   - un Steam con 0 de un juego solo de Epic pasa a ser «a mano» al pegar.
 
-  Así se sustituye la fila, en vez de sumar otra.
-- **Al importar una copia de seguridad,** si el juego ya tiene un conjunto de esa plataforma, el importado ocupa su `id`
-  (lo pisa, como hoy con un juego).
+  Como en Supabase choca el `id` con el `(juego, plataforma)` nuevo, el conjunto nuevo lleva otro `id` y el viejo se
+  borra. Hace falta una forma de borrar logros en el repositorio (por ejemplo, `achievementsRemoved` en los cambios, o un
+  método). Lo decide quien lo construya. «Deshacer» devuelve exactamente lo que había antes: el viejo vuelve y el nuevo se
+  va.
+- **Store** (`saveAchievements`): un conjunto guardado sustituye a cualquier otro del mismo juego y la misma plataforma.
+- **Al importar una copia de seguridad,** si el juego ya tiene un conjunto de esa plataforma, el importado lo pisa, como hoy
+  con un juego.
 - `local.ts` y `store.tsx` ya borran todos los conjuntos de un juego al borrarlo, porque filtran por `gameId`. Se queda igual.
 
 ### Sincronización
@@ -93,7 +99,18 @@ Maqueta: `.superpowers/brainstorm/257-1796975367/content/logros-varias-plataform
   - Steam: «Mirados…» con recargar y, si hace falta, «Traer de PlayStation».
   - PlayStation: `PsnHeader`.
   - A mano: `ManualTools`.
-- `hasAchievementsPanel` pasa a recibir la lista: hay panel si alguno lo pediría según la regla de hoy.
+- `hasAchievementsPanel` pasa a recibir la lista y las copias. Hay panel si alguno lo pediría según la regla de hoy, o si el
+  juego tiene copia de PlayStation sin conjunto de PlayStation (decisión mía). Así, un juego con un Steam vacío (Steam dice
+  que no tiene logros o que no es tuyo) y una copia de PS5 sigue ofreciendo «Traer de PlayStation».
+- **Si el único conjunto visible es el de PlayStation y el juego tiene copia de PC** (no solo de Epic), en esa vista sale
+  también, discreto, lo que haga falta de Steam (decisión mía):
+  - «Elegir en Steam» si hay varios títulos y está por elegir;
+  - el aviso de perfil privado;
+  - «Mirar ahora» si está enlazado y aún sin mirar.
+
+  Cuando lleguen logros de Steam, saldrán las pestañas.
+- **El marcador de la ficha** (Scoreboard, la casilla «Logros X / Y»), decidido con María (opción a): con más de un
+  conjunto visible, uno por plataforma en el orden de las pestañas, «Steam 30/49 · PS 49/49 ★». Con uno, como hoy.
 
 ### Página de Logros y totales
 
@@ -103,7 +120,14 @@ Maqueta: `.superpowers/brainstorm/257-1796975367/content/logros-varias-plataform
     «· a mano» al final);
   - el enlace lleva `?logros=<plataforma>` solo en esos juegos.
 - `achievementTotals`, `achievementsOfYear`, `nearlyDone` y Estadísticas ya recorren todos los conjuntos. Hay que comprobar
-  que no deduplican por juego. Donde se cuenten «juegos» (si se cuentan), cuenta cada fila.
+  que no deduplican por juego. En los números (logros conseguidos, juegos al 100 %), cuenta cada conjunto.
+- **Las listas con nombres de juegos** (decidido con María, opción a) nombran cada juego una vez, con las plataformas entre
+  paréntesis solo si el juego tiene más de un conjunto:
+  - «Completaste al 100 %: Hades (Steam y PlayStation)» si lo completó en las dos;
+  - «Hades (PlayStation)» si solo en una de sus dos;
+  - «Hades» si solo tiene un conjunto.
+
+  Esto vale en el Anuario y en «Juegos al 100 %» de Estadísticas.
 
 ## No se hace
 
@@ -117,7 +141,7 @@ Maqueta: `.superpowers/brainstorm/257-1796975367/content/logros-varias-plataform
 - **Datos:**
   - guardar un conjunto de Steam no borra el de PlayStation del mismo juego, ni al revés, en IndexedDB y en
     `libraryToRows`/`libraryFromRows`;
-  - convertir «a mano» en PlayStation conserva el `id` y deja un solo conjunto;
+  - convertir «a mano» en PlayStation deja un solo conjunto (el viejo se borra);
   - una copia de seguridad con un conjunto ya presente lo pisa.
 - **Sincronización:**
   - un juego de PC con trofeos de PlayStation se enlaza con Steam y guarda sus logros, y los trofeos siguen;
@@ -129,11 +153,17 @@ Maqueta: `.superpowers/brainstorm/257-1796975367/content/logros-varias-plataform
   - `?logros=playstation` abre esa pestaña;
   - con un solo conjunto no hay pestañas (las pruebas actuales de `logros.spec`, `trofeos.spec` y `epic.spec` siguen
     pasando).
+- **Marcador, panel y guardado:**
+  - marcador de la ficha con «Steam 30/49 · PS 49/49 ★»;
+  - juego con Steam vacío y copia de PS5: sale «Traer de PlayStation»;
+  - juego con solo trofeos y copia de PC por elegir: sale «Elegir en Steam»;
+  - el conjunto de Steam de un juego con trofeos se guarda en Supabase (`onConflict` por juego y plataforma);
+  - al convertir «a mano» en PlayStation queda uno solo, y «Deshacer» lo devuelve.
 - **Página de Logros:**
   - dos filas «Hades · Steam» y «Hades · PlayStation», con su %;
   - los juegos con una sola fila, sin plataforma;
   - el enlace lleva a la pestaña.
-- **Anuario y Estadísticas:** suman los dos conjuntos.
+- **Anuario y Estadísticas:** suman los dos conjuntos; «Hades (Steam y PlayStation)» en las listas de completados.
 
 ## Queda a juicio de quien lo construya
 
