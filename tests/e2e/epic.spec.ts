@@ -1,5 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
 import { manualAchievement } from "../../src/lib/achievements";
+import { EPIC_BOOKMARKLET_SOURCE } from "../../src/lib/epic-bookmarklet";
 import { epicDate, epicPercent, epicXp, mergeEpic, parseEpicPaste, xpTotals } from "../../src/lib/epic";
 
 /* Logros de Epic: lo que copia el marcador, cómo se lee y cómo se ve en la ficha. */
@@ -77,4 +79,50 @@ test("mergeEpic pone al día por nombre, añade los nuevos y no desmarca ni borr
 test("xpTotals suma lo conseguido y el total, y es null si no hay XP", () => {
   expect(xpTotals(parseEpicPaste(epicJson())!.items)).toEqual({ got: 30, total: 110 });
   expect(xpTotals([manualAchievement("Sin XP")])).toBeNull();
+});
+
+const EPIC_PAGE = readFileSync("tests/e2e/fixtures/epic-logros.html", "utf8");
+
+/** Ejecuta el marcador sobre `html`, con el portapapeles y `alert` de mentira: lo copiado y el aviso. */
+async function runBookmarklet(page: Page, html: string) {
+  await page.setContent(html);
+  await page.evaluate(() => {
+    const w = window as unknown as { __copied?: string; __alert?: string };
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => void (w.__copied = t) }, configurable: true });
+    window.alert = (m?: unknown) => void (w.__alert = String(m));
+  });
+  await page.evaluate(EPIC_BOOKMARKLET_SOURCE);
+  await page.waitForFunction(() => (window as unknown as { __alert?: string }).__alert !== undefined);
+  return page.evaluate(() => {
+    const w = window as unknown as { __copied?: string; __alert?: string };
+    return { copied: w.__copied ?? null, alert: w.__alert ?? null };
+  });
+}
+
+test("el marcador copia los logros de la página de Epic", async ({ page }) => {
+  const { copied, alert } = await runBookmarklet(page, EPIC_PAGE);
+  const p = parseEpicPaste(copied!)!;
+  expect(p.game).toBe("Trine Enchanted Edition");
+  expect(p.total).toBe(33);
+  expect(p.items.map((a) => a.name)).toEqual(["Tower Master", "Hallways Master", "Undead have rights, too!"]);
+  expect(p.items[0]).toMatchObject({
+    unlockedAt: "2026-01-20T12:00:00.000Z",
+    xp: 30,
+    percent: 1,
+    description: "Collect all experience in Tower of Sarek",
+    icon: "https://shared-static-prod.epicgames.com/epic-achievements/tower.png",
+  });
+  expect(p.items[2]).toMatchObject({ description: null, icon: null, unlockedAt: null, xp: 20, percent: 0.3 });
+  expect(alert).toBe("Solo veo 3 de 33: baja hasta el final y vuelve a pulsar.");
+});
+
+test("el marcador avisa si no hay logros", async ({ page }) => {
+  const { copied, alert } = await runBookmarklet(page, "<p>Hola</p>");
+  expect(alert).toBe("Aquí no veo logros. Abre los logros de un juego en Epic.");
+  expect(copied).toBeNull();
+});
+
+test("con todos a la vista, el marcador lo confirma", async ({ page }) => {
+  const { alert } = await runBookmarklet(page, EPIC_PAGE.replace("16/33 logros", "3/3 logros"));
+  expect(alert).toBe("Copiados 3 logros de «Trine Enchanted Edition». Pégalos en su ficha de la Ludoteca.");
 });
