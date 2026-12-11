@@ -309,6 +309,8 @@ export const achievementSchema = z.object({
   undated: z.boolean().optional(),
   /** El tipo de trofeo, en los de PlayStation. */
   type: z.enum(TROPHY_TYPES).optional(),
+  /** Los puntos de experiencia del logro, en los de Epic. */
+  xp: z.number().int().min(0).max(100000).optional(),
 });
 
 /**
