@@ -10,11 +10,13 @@ import { completion, isManual, missingSorted, rarityTier, unlockedSorted } from 
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Achievement, Copy, Game, GameAchievements } from "@/lib/model";
 import { checkedLabel } from "@/lib/price-watch";
-import { trophySummary } from "@/lib/trophies";
+import { hasTrophies, trophySummary } from "@/lib/trophies";
+import { usePsnError } from "@/lib/trophy-sync";
 import { useLibrary } from "@/lib/store";
 import adventure from "./adventure.module.css";
 import styles from "./achievements.module.css";
 import { AchievementEditor, type ManualDialog, ManualTools, PasteList, manualDate } from "./ManualAchievements";
+import { PsnBring, PsnHeader } from "./PsnTrophies";
 
 /** Qué logros se ven: todos (los que faltan y luego los conseguidos), solo los que faltan o solo los conseguidos. */
 type Show = "todos" | "faltan" | "conseguidos";
@@ -88,6 +90,8 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
   const pending = usePendingSteamGames().has(game.id);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const psnError = usePsnError();
+  const ps = hasTrophies(copies);
 
   const look = async () => {
     setBusy(true);
@@ -109,7 +113,12 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
     return (
       <>
         {head}
-        <Showcase rec={rec} top={null} card={(a) => ({ meta: <span className="num">{formatDate(a.unlockedAt)}</span> })} />
+        {psnError && (
+          <p className={styles.alert} role="alert">
+            {psnError}
+          </p>
+        )}
+        <Showcase rec={rec} top={<PsnHeader game={game} rec={rec} />} card={(a) => ({ meta: <span className="num">{formatDate(a.unlockedAt)}</span> })} />
       </>
     );
   }
@@ -123,7 +132,16 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
         {rec && rec.total > 0 ? (
           <Showcase
             rec={rec}
-            top={<ManualTools quiet onOpen={onManual} />}
+            top={
+              ps ? (
+                <div className={styles.tools}>
+                  <PsnBring game={game} rec={rec} quiet />
+                  <ManualTools quiet onOpen={onManual} />
+                </div>
+              ) : (
+                <ManualTools quiet onOpen={onManual} />
+              )
+            }
             card={(a) => ({
               meta: a.unlockedAt ? <span className="num">{manualDate(a)}</span> : undefined,
               onOpen: () => onManual({ edit: a.api }),
@@ -131,17 +149,32 @@ function PanelBody({ game, rec, onManual }: { game: Game; rec: GameAchievements 
             })}
           />
         ) : (
-          <>
-            <ManualTools onOpen={onManual} />
-            <p className={styles.note}>Apunta sus logros o trofeos a mano: su imagen, su nombre, su % y cuándo lo conseguiste. Uno a uno o pegando la lista entera.</p>
-          </>
+          ps ? (
+            <>
+              <div className={styles.tools}>
+                <PsnBring game={game} rec={rec} />
+                <ManualTools onOpen={onManual} />
+              </div>
+              <p className={styles.note}>Trae sus trofeos de PlayStation, o apúntalos tú a mano.</p>
+            </>
+          ) : (
+            <>
+              <ManualTools onOpen={onManual} />
+              <p className={styles.note}>Apunta sus logros o trofeos a mano: su imagen, su nombre, su % y cuándo lo conseguiste. Uno a uno o pegando la lista entera.</p>
+            </>
+          )
         )}
       </>
     );
   }
 
   // Un juego de PC aún sin logros de Steam también puede llevarlos a mano.
-  const byHand = <ManualTools addLabel="Apuntar a mano" onOpen={onManual} />;
+  const byHand = (
+    <>
+      {ps && <PsnBring game={game} rec={rec} />}
+      <ManualTools addLabel="Apuntar a mano" onOpen={onManual} />
+    </>
+  );
 
   if (!steamId) {
     return (

@@ -203,3 +203,172 @@ test("un trofeo enseña su tipo en la pegatina, de su color, y el panel el resum
   await expect(comun).not.toHaveAttribute("data-type", /.+/);
   await expect(page.getByTestId("resumen-trofeos")).toHaveCount(0);
 });
+
+const stored = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<Library>((resolve) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onsuccess = () => {
+          const req = open.result.transaction("library", "readonly").objectStore("library").get("data");
+          req.onsuccess = () => resolve(req.result);
+        };
+      }),
+  );
+
+type Trophies = { total: number; unlocked: number; items: Achievement[] };
+
+/** PlayStation, simulado: tu lista de juegos con trofeos y los trofeos de cada uno (o un fallo). */
+async function fakePsn(page: Page, opts: { titles?: PsnTitle[]; trophies?: Record<string, Trophies>; fail?: "caducado" | "falla" } = {}) {
+  const asked = { juegos: 0, trofeos: [] as string[] };
+  const failure = () =>
+    opts.fail === "caducado"
+      ? { ok: false, reason: "caducado", message: "El código de PlayStation ha caducado. Saca uno nuevo (entra en playstation.com y abre ca.account.sony.com/api/v1/ssocookie) y cámbialo en Vercel, en PSN_NPSSO." }
+      : { ok: false, reason: "falla", message: "PlayStation no responde ahora; prueba en un rato." };
+  await page.route("**/api/trofeos/juegos", (route) => {
+    asked.juegos++;
+    return route.fulfill({ json: opts.fail ? failure() : { ok: true, titles: opts.titles ?? [] } });
+  });
+  await page.route("**/api/trofeos", (route) => {
+    const { link } = route.request().postDataJSON() as { link: string };
+    asked.trofeos.push(link);
+    return route.fulfill({ json: opts.fail ? failure() : { ok: true, ...(opts.trophies?.[link] ?? { total: 0, unlocked: 0, items: [] }) } });
+  });
+  return asked;
+}
+
+const WOLVERINE = "NPWR11111_00:trophy2";
+const wolverineTrophies = (): Trophies => {
+  const items = wolverine().achievements.items;
+  return { total: items.length, unlocked: items.filter((i) => i.unlockedAt).length, items };
+};
+const logros = (page: Page) => page.getByRole("region", { name: "Logros" });
+
+test("con un solo juego del mismo título, se enlaza solo y se traen sus trofeos", async ({ page }) => {
+  const { game, copy } = wolverine();
+  await seed(page, { ...emptyLibrary(), games: [game], copies: [copy] });
+  const asked = await fakePsn(page, { titles: [title("Marvel's Wolverine", "PS5", WOLVERINE), title("Astro Bot")], trophies: { [WOLVERINE]: wolverineTrophies() } });
+  await openApp(page, `/juego/${game.id}`);
+  await expect(logros(page)).toContainText("Trae sus trofeos de PlayStation, o apúntalos tú a mano.");
+  await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
+  await expect(logros(page)).toContainText("2 de 4 · 50 %");
+  await expect(logros(page)).toContainText("De PlayStation · mirados hace un momento");
+  expect(asked.trofeos).toEqual([WOLVERINE]);
+  await expect.poll(async () => (await stored(page)).achievements.map((a) => [a.psnId, a.steamAppId, a.total])).toEqual([[WOLVERINE, null, 4]]);
+});
+
+test("con varios, se elige en la hoja; el filtro y el pie están", async ({ page }) => {
+  const game = createGame({ title: "Spider-Man" });
+  await seed(page, { ...emptyLibrary(), games: [game], copies: [createCopy(game.id, { platform: "PS4", format: "fisico" })] });
+  const miles = "NPWR22222_00:trophy";
+  await fakePsn(page, {
+    titles: [title("Astro Bot"), title("Marvel's Spider-Man 2", "PS5", "NPWR33333_00:trophy2"), title("Marvel's Spider-Man: Miles Morales", "PS4", miles)],
+    trophies: { [miles]: wolverineTrophies() },
+  });
+  await openApp(page, `/juego/${game.id}`);
+  await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
+  const sheet = page.getByRole("dialog", { name: "¿Cuál es «Spider-Man»?" });
+  await expect(sheet).toContainText("Solo salen los juegos que ya has empezado: PlayStation no enseña los trofeos de uno que nunca has abierto.");
+  const options = sheet.getByRole("listitem");
+  await expect(options).toHaveText([/Marvel's Spider-Man 2.*PS5 · 12 de 42/, /Miles Morales.*PS4 · 12 de 42/, /Astro Bot/]);
+  await sheet.getByLabel("Filtrar").fill("astro");
+  await expect(options).toHaveText([/Astro Bot/]);
+  await sheet.getByLabel("Filtrar").fill("");
+  await sheet.getByRole("button", { name: /Miles Morales/ }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(logros(page)).toContainText("2 de 4 · 50 %");
+  await expect.poll(async () => (await stored(page)).achievements.map((a) => a.psnId)).toEqual([miles]);
+});
+
+test("si ya hay logros a mano, pide confirmación antes de cambiarlos", async ({ page }) => {
+  const { game, copy } = wolverine();
+  const byHand = rec({ gameId: game.id, items: [trophy("mano-1", undefined, null, stamp), trophy("mano-2", undefined, null)], total: 2, unlocked: 1 });
+  await seed(page, { ...emptyLibrary(), games: [game], copies: [copy], achievements: [byHand] });
+  await fakePsn(page, { titles: [title("Marvel's Wolverine", "PS5", WOLVERINE)], trophies: { [WOLVERINE]: wolverineTrophies() } });
+  await openApp(page, `/juego/${game.id}`);
+  await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
+  const confirm = page.getByRole("dialog", { name: "¿Cambiar por los de PlayStation?" });
+  await expect(confirm).toContainText("Tienes 2 logros apuntados a mano. Los de PlayStation los sustituyen.");
+  await confirm.getByRole("button", { name: "Cancelar" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(logros(page)).toContainText("1 de 2 · 50 %");
+  await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
+  await confirm.getByRole("button", { name: "Traer de PlayStation" }).click();
+  await expect(logros(page)).toContainText("2 de 4 · 50 %");
+  await expect.poll(async () => (await stored(page)).achievements.map((a) => [a.id, a.psnId])).toEqual([[byHand.id, WOLVERINE]]);
+});
+
+test("«Elegir otro» cambia el juego enlazado y «Mirar ahora» vuelve a traerlos", async ({ page }) => {
+  const w = wolverine();
+  const linked = { ...w.achievements, psnId: WOLVERINE, checkedAt: "2026-12-01T10:00:00.000Z" };
+  await seed(page, { ...emptyLibrary(), games: [w.game], copies: [w.copy], achievements: [linked] });
+  const other = "NPWR44444_00:trophy";
+  const newer = { ...wolverineTrophies(), unlocked: 3, items: wolverineTrophies().items.map((i) => ({ ...i, unlockedAt: i.unlockedAt ?? (i.api === "3" ? stamp : null) })) };
+  const asked = await fakePsn(page, {
+    titles: [title("Marvel's Wolverine", "PS5", WOLVERINE), title("Marvel's Wolverine", "PS4", other)],
+    trophies: { [WOLVERINE]: newer, [other]: { total: 1, unlocked: 0, items: [trophy("9", "oro", 10)] } },
+  });
+  await openApp(page, `/juego/${w.game.id}`);
+  await logros(page).getByRole("button", { name: "Mirar ahora" }).click();
+  await expect(logros(page)).toContainText("3 de 4 · 75 %");
+  await logros(page).getByRole("button", { name: "Elegir otro" }).click();
+  const sheet = page.getByRole("dialog", { name: "¿Cuál es «Marvel's Wolverine»?" });
+  await sheet.getByRole("button", { name: /PS4/ }).click();
+  await expect(logros(page)).toContainText("0 de 1 · 0 %");
+  expect(asked.trofeos).toEqual([WOLVERINE, other]);
+  await expect.poll(async () => (await stored(page)).achievements.map((a) => a.psnId)).toEqual([other]);
+});
+
+test("si el código ha caducado, lo guardado se queda y sale el aviso", async ({ page }) => {
+  const w = wolverine();
+  await seed(page, { ...emptyLibrary(), games: [w.game], copies: [w.copy], achievements: [{ ...w.achievements, psnId: WOLVERINE }] });
+  await fakePsn(page, { fail: "caducado" });
+  await openApp(page, `/juego/${w.game.id}`);
+  await logros(page).getByRole("button", { name: "Mirar ahora" }).click();
+  await expect(logros(page).getByRole("alert")).toHaveText(
+    "El código de PlayStation ha caducado. Saca uno nuevo (entra en playstation.com y abre ca.account.sony.com/api/v1/ssocookie) y cámbialo en Vercel, en PSN_NPSSO.",
+  );
+  await expect(logros(page)).toContainText("2 de 4 · 50 %");
+  expect((await stored(page)).achievements[0].items).toHaveLength(4);
+});
+
+test("sin código o sin respuesta, «Traer de PlayStation» lo dice y no cambia nada", async ({ page }) => {
+  const { game, copy } = wolverine();
+  await seed(page, { ...emptyLibrary(), games: [game], copies: [copy] });
+  await fakePsn(page, { fail: "falla" });
+  await openApp(page, `/juego/${game.id}`);
+  await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
+  await expect(logros(page).getByRole("alert")).toHaveText("PlayStation no responde ahora; prueba en un rato.");
+  expect((await stored(page)).achievements).toEqual([]);
+});
+
+test("un juego de PC enlazado con Steam y con copia de PS5 sigue con Steam", async ({ page }) => {
+  const hades = createGame({ title: "Hades", steamAppId: 1145360 });
+  const steam = rec({ gameId: hades.id, steamAppId: 1145360 });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PC", format: "digital" }), createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [steam],
+    settings: { steamId: "76561197960287930" },
+  });
+  await openApp(page, `/juego/${hades.id}`);
+  await expect(logros(page)).toContainText("1 de 1 · 100 %");
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toHaveCount(0);
+});
+
+test("un juego de PC sin enlazar y con copia de PS5 ofrece los dos caminos; uno de PSP, ninguno de PlayStation", async ({ page }) => {
+  const tunic = createGame({ title: "Tunic" });
+  const psp = createGame({ title: "Patapon" });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [tunic, psp],
+    copies: [createCopy(tunic.id, { platform: "PC", format: "digital" }), createCopy(tunic.id, { platform: "PS5", format: "digital" }), createCopy(psp.id, { platform: "PSP", format: "fisico" })],
+  });
+  await openApp(page, `/juego/${tunic.id}`);
+  await expect(logros(page).getByRole("link", { name: "Ir a Ajustes" })).toBeVisible();
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toBeVisible();
+  await openApp(page, `/juego/${psp.id}`);
+  await expect(logros(page).getByRole("button", { name: "Añadir logro" })).toBeVisible();
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toHaveCount(0);
+});

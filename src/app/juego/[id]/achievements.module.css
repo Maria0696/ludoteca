@@ -242,3 +242,19 @@
 .summary [data-type="platino"] {
   color: var(--trophy-platino);
 }
+
+/* La hoja para elegir el juego de PlayStation: cada opción con su imagen al lado. */
+.psnOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.psnIcon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  background: var(--window);
+  box-shadow: inset 0 0 0 2px var(--line, currentColor);
+}
