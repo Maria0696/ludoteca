@@ -279,3 +279,22 @@ test("traer trofeos sobre logros a mano deja un solo conjunto, el de PlayStation
   await expect.poll(async () => (await stored(page)).achievements.map((a) => achievementPlatform(a))).toEqual(["playstation"]);
   await expect(logros(page).getByRole("tablist")).toHaveCount(0);
 });
+
+test("la página de Logros saca una fila por plataforma y lleva a su pestaña", async ({ page }) => {
+  const hades = createGame({ title: "Hades", steamAppId: 1145360 });
+  const celeste = createGame({ title: "Celeste", steamAppId: 504230 });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades, celeste],
+    achievements: [set(hades.id, "steam", 49, 30), set(hades.id, "playstation", 49, 49), set(celeste.id, "steam", 10, 5)],
+  });
+  await openApp(page, "/logros");
+  const list = page.getByRole("list", { name: "Tus juegos con logros" });
+  const steam = list.getByRole("link", { name: /^Hades · Steam/ });
+  const psn = list.getByRole("link", { name: /^Hades · PlayStation/ });
+  await expect(steam).toContainText("61 %");
+  await expect(psn).toContainText("100 %");
+  await expect(psn).toHaveAttribute("href", new RegExp(`/juego/${hades.id}\\?logros=playstation`));
+  await expect(list.getByRole("link", { name: /^Celeste/ })).not.toContainText(" · Steam");
+  await expect(list.getByRole("link", { name: /^Celeste/ })).toHaveAttribute("href", `/juego/${celeste.id}`);
+});

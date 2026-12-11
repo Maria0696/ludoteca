@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Cover } from "@/components/ui/Cover";
 import { syncAchievements, useLastAchievementCheck, useSteamProfilePrivate } from "@/lib/achievement-sync";
-import { achievementTotals, completion, isManual, nearlyDone } from "@/lib/achievements";
+import { achievementPlatform, achievementTotals, completion, isManual, nearlyDone, PLATFORM_LABEL } from "@/lib/achievements";
 import { checkedLabel } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { PRIVATE_HINT } from "../juego/[id]/AchievementsPanel";
@@ -26,6 +26,12 @@ export function AchievementsView() {
   const [busy, setBusy] = useState(false);
   const games = useMemo(() => new Map(library.games.map((g) => [g.id, g])), [library.games]);
   const list = useMemo(() => nearlyDone(library.achievements).filter((a) => games.has(a.gameId)), [library.achievements, games]);
+  // Cuántas filas tiene cada juego: con logros en varias plataformas sale una por plataforma, y cada una dice cuál es.
+  const rows = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const a of list) count.set(a.gameId, (count.get(a.gameId) ?? 0) + 1);
+    return count;
+  }, [list]);
   const totals = useMemo(() => achievementTotals(library.achievements.filter((a) => games.has(a.gameId))), [library.achievements, games]);
 
   const look = async () => {
@@ -97,17 +103,25 @@ export function AchievementsView() {
               const game = games.get(a.gameId)!;
               const pct = completion(a);
               const missing = a.total - a.unlocked;
+              const platform = (rows.get(a.gameId) ?? 0) > 1 ? achievementPlatform(a) : null;
               return (
-                <li key={a.gameId}>
-                  <Link href={`/juego/${game.id}`} className={styles.row} data-completo={missing === 0 || undefined}>
+                <li key={a.id}>
+                  <Link
+                    href={platform ? `/juego/${game.id}?logros=${platform}` : `/juego/${game.id}`}
+                    className={styles.row}
+                    data-completo={missing === 0 || undefined}
+                  >
                     <Cover src={game.coverUrl} title={game.title} className={styles.cover} />
-                    <span className={styles.title}>{game.title}</span>
+                    <span className={styles.title}>
+                      {game.title}
+                      {platform && <em className={styles.platform}> · {PLATFORM_LABEL[platform]}</em>}
+                    </span>
                     <span className={styles.bar} aria-hidden>
                       <span style={{ width: `${(a.unlocked / a.total) * 100}%` }} />
                     </span>
                     <span className={`${styles.meta} num`}>
                       {pct} %{missing > 0 ? ` · ${left(missing)}` : ""}
-                      {isManual(a) ? " · a mano" : ""}
+                      {isManual(a) && !platform ? " · a mano" : ""}
                     </span>
                   </Link>
                 </li>
