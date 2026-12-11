@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
-import { manualAchievement } from "../../src/lib/achievements";
+import { manualAchievement, manualRecord } from "../../src/lib/achievements";
 import { EPIC_BOOKMARKLET_SOURCE } from "../../src/lib/epic-bookmarklet";
 import { epicDate, epicPercent, epicXp, mergeEpic, parseEpicPaste, xpTotals } from "../../src/lib/epic";
+import { type Library, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
+import { openApp } from "./helpers";
 
 /* Logros de Epic: lo que copia el marcador, cómo se lee y cómo se ve en la ficha. */
 
@@ -125,4 +127,82 @@ test("el marcador avisa si no hay logros", async ({ page }) => {
 test("con todos a la vista, el marcador lo confirma", async ({ page }) => {
   const { alert } = await runBookmarklet(page, EPIC_PAGE.replace("16/33 logros", "3/3 logros"));
   expect(alert).toBe("Copiados 3 logros de «Trine Enchanted Edition». Pégalos en su ficha de la Ludoteca.");
+});
+
+async function seed(page: Page, lib: Library) {
+  await page.goto("/offline.html");
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("library");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.objectStore("library").put(value, "data");
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { ...lib, format: 2 },
+  );
+}
+
+/** Lo que copia el marcador en la página de prueba: 3 logros, 2 conseguidos, 55 de 75 de EXP. */
+const trineJson = (game = "Trine Enchanted Edition") =>
+  JSON.stringify({
+    ludoteca: "logros-epic",
+    v: 1,
+    juego: game,
+    total: 3,
+    logros: [
+      { nombre: "Tower Master", descripcion: "Collect all experience in Tower of Sarek", imagen: null, exp: "30 de EXP", rareza: "Desbloqueado por el 1 % de los jugadores", desbloqueado: "Desbloqueado: 20 ene 2026" },
+      { nombre: "Hallways Master", descripcion: "Collect all experience in Academy Hallways", imagen: null, exp: "25 de EXP", rareza: "Desbloqueado por el 4 % de los jugadores", desbloqueado: "Desbloqueado: 12 ene 2026" },
+      { nombre: "Undead have rights, too!", descripcion: null, imagen: null, exp: "20 de EXP", rareza: "Desbloqueado por el 0.3 % de los jugadores", desbloqueado: null },
+    ],
+  });
+
+/** Abre la ficha de un juego de PC (con logros a mano, si se dan) y el diálogo de «Pegar una lista». */
+async function openPaste(page: Page, title: string, items?: Parameters<typeof manualRecord>[1]) {
+  const game = createGame({ title });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [game],
+    copies: [createCopy(game.id, { platform: "PC", format: "digital" })],
+    achievements: items ? [manualRecord(game.id, items)] : [],
+  });
+  await openApp(page, `/juego/${game.id}`);
+  const panel = page.getByRole("region", { name: "Logros" });
+  await panel.getByRole("button", { name: "Pegar una lista" }).click();
+  return { panel, dialog: page.getByRole("dialog", { name: `Pegar logros de «${title}»` }) };
+}
+
+test("pegar lo del marcador de Epic añade los logros con su XP y su fecha", async ({ page }) => {
+  const { panel, dialog } = await openPaste(page, "Trine Enchanted Edition");
+  await dialog.getByLabel("Un logro por línea").fill(trineJson());
+  await expect(dialog).toContainText("Desde Epic · Trine Enchanted Edition");
+  await expect(dialog).toContainText("3 logros · 2 conseguidos · 55 / 75 EXP");
+  await expect(dialog.getByLabel(/Ya los tengo todos/)).toHaveCount(0);
+  await expect(dialog).not.toContainText("Lo copiado es de");
+  await dialog.getByRole("button", { name: "Añadir 3" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("3 logros de Epic en Trine Enchanted Edition")).toBeVisible();
+  await expect(panel).toContainText("2 de 3");
+});
+
+test("volver a pegar lo de Epic pone al día sin duplicar y respeta lo apuntado a mano", async ({ page }) => {
+  const { panel, dialog } = await openPaste(page, "Trine Enchanted Edition", [manualAchievement("Tower Master"), manualAchievement("Mi logro")]);
+  await dialog.getByLabel("Un logro por línea").fill(trineJson());
+  await dialog.getByRole("button", { name: "Añadir 3" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(panel).toContainText("2 de 4");
+  await expect(panel.getByText("Tower Master", { exact: true })).toHaveCount(1);
+  await expect(panel.getByText("Mi logro", { exact: true })).toHaveCount(1);
+});
+
+test("si lo copiado es de otro juego, avisa pero deja añadirlos", async ({ page }) => {
+  const { dialog } = await openPaste(page, "Hades");
+  await dialog.getByLabel("Un logro por línea").fill(trineJson());
+  await expect(dialog).toContainText("Lo copiado es de «Trine Enchanted Edition», no de «Hades».");
+  await expect(dialog.getByRole("button", { name: "Añadir 3" })).toBeEnabled();
 });
