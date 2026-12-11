@@ -107,12 +107,17 @@ export class SupabaseRepository implements Repository {
   async save(changes: Changes): Promise<void> {
     // Los juegos van primero: las copias dependen de ellos.
     if (changes.games?.length) await this.upsert("games", changes.games.map((g) => toRow(g, gameCols)));
+    // Los logros que cambian de plataforma (mismo id) se borran antes: si no, chocarían con el nuevo juego y plataforma.
+    if (changes.achievementsRemoved?.length) {
+      const { error } = await this.db.from("achievements").delete().in("id", changes.achievementsRemoved);
+      if (error) throw new Error(error.message);
+    }
     await Promise.all([
       changes.copies?.length ? this.upsert("copies", changes.copies.map((c) => toRow(c, copyCols))) : null,
       changes.wishlist?.length ? this.upsert("wishlist", changes.wishlist.map((w) => toRow(w, wishCols))) : null,
       changes.extras?.length ? this.upsert("saga_extras", changes.extras.map((x) => toRow(x, extraCols))) : null,
       changes.wraps?.length ? this.upsert("year_wraps", changes.wraps.map((w) => toRow(w, wrapCols)), "owner_id,year") : null,
-      changes.achievements?.length ? this.upsert("achievements", changes.achievements.map((a) => toRow(a, achievementCols)), "game_id") : null,
+      changes.achievements?.length ? this.upsert("achievements", changes.achievements.map((a) => toRow(a, achievementCols)), "game_id,platform") : null,
       changes.settings ? this.upsert("user_settings", [{ steam_id: changes.settings.steamId, updated_at: new Date().toISOString() }], "owner_id") : null,
     ]);
   }

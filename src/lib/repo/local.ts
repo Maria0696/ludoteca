@@ -1,3 +1,4 @@
+import { mergeAchievementSets } from "../achievements";
 import { type Game, type GameAchievements, type Library, type SagaExtra, type YearWrap, emptyLibrary, emptySettings, upgradeExtraV1, upgradeGameV1 } from "../model";
 import type { Changes, Repository } from "./types";
 
@@ -52,12 +53,10 @@ function upsertYears(list: YearWrap[], items: YearWrap[] | undefined): YearWrap[
   return [...byYear.values()];
 }
 
-/** Los logros, uno por juego: los que llegan sustituyen a los de ese juego. */
+/** Los logros, uno por juego y plataforma: los que llegan sustituyen a los de ese juego y esa plataforma. */
 function upsertByGame(list: GameAchievements[], items: GameAchievements[] | undefined): GameAchievements[] {
   if (!items?.length) return list;
-  const byGame = new Map(list.map((a) => [a.gameId, a]));
-  for (const a of items) byGame.set(a.gameId, a);
-  return [...byGame.values()];
+  return mergeAchievementSets(list, items).list;
 }
 
 function upsert<T extends { id: string }>(list: T[], items: T[] | undefined): T[] {
