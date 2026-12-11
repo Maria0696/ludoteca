@@ -427,8 +427,8 @@ function EpicFound({ paste, title }: { paste: EpicPaste; title: string }) {
         </span>
       )}
       <span className={styles.epicNote}>
-        Con su imagen, descripción, %, XP y el día en que lo conseguiste. Los que ya tengas con el mismo nombre se ponen al día;
-        los demás se añaden.
+        Con su imagen, descripción, %, XP y el día en que lo conseguiste. Los que ya tengas se ponen al día (si les cambiaste el
+        nombre, se queda el tuyo); los demás se añaden.
       </span>
     </>
   );
