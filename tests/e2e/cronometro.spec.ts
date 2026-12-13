@@ -209,3 +209,104 @@ test("con la app en segundo plano y las notificaciones permitidas, a las 3 h lle
       },
     ]);
 });
+
+/* Corregir el tiempo del marcador: tocando el reloj, o con la hora de empezar. */
+
+const adjustButton = (page: Page) => hud(page).getByRole("button", { name: "Toca para ajustar" });
+
+test("tocando el reloj se corrige el tiempo; corriendo, sigue contando desde ahí, y se puede deshacer", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  await page.clock.fastForward("50:00");
+  await adjustButton(page).click();
+  const form = hud(page).getByRole("form", { name: "Ajustar el tiempo jugado" });
+  await expect(form.getByLabel("Horas")).toBeFocused();
+  await expect(form.getByLabel("Horas")).toHaveValue("0");
+  await expect(form.getByLabel("Minutos")).toHaveValue("50");
+  await form.getByLabel("Minutos").fill("30");
+  await form.getByRole("button", { name: "Guardar" }).click();
+  await expect(hud(page).getByRole("timer")).toHaveText(/^00:30:0\d$/);
+  await expect(hud(page)).toContainText("Jugando");
+  await expect(adjustButton(page)).toBeFocused();
+  await expect(page.getByText("Tiempo ajustado: 00:30")).toBeVisible();
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(hud(page).getByRole("timer")).toHaveText(/^00:50:0\d$/);
+
+  // Otra vez, y sigue contando desde lo corregido.
+  await adjustButton(page).click();
+  await form.getByLabel("Minutos").fill("30");
+  await form.getByRole("button", { name: "Guardar" }).click();
+  await page.clock.fastForward("05:00");
+  await expect(hud(page).getByRole("timer")).toHaveText(/^00:35:0\d$/);
+});
+
+test("en pausa sigue en pausa; los minutos tienen que ser de 0 a 59; Escape no cambia nada", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  await page.clock.fastForward("20:00");
+  await hud(page).getByRole("button", { name: "Pausa" }).click();
+  await adjustButton(page).click();
+  const form = hud(page).getByRole("form", { name: "Ajustar el tiempo jugado" });
+  await expect(form).toContainText("Sigue en pausa con el tiempo que pongas.");
+  await form.getByLabel("Minutos").fill("75");
+  await expect(form).toContainText("Pon horas de 0 a 24 y minutos de 0 a 59.");
+  await expect(form.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(hud(page).getByRole("timer")).toHaveText("00:20:00");
+  await expect(adjustButton(page)).toBeFocused();
+
+  await adjustButton(page).click();
+  await form.getByLabel("Horas").fill("1");
+  await form.getByLabel("Minutos").fill("10");
+  await form.getByLabel("Minutos").press("Enter");
+  await expect(hud(page).getByRole("timer")).toHaveText("01:10:00");
+  await expect(hud(page)).toContainText("En pausa");
+  // Y al terminar se suma lo corregido.
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  await expect(page.getByRole("dialog", { name: "Game over" }).getByLabel("Minutos que se suman")).toHaveValue("70");
+});
+
+test("«o dime a qué hora empezaste»: en pausa, con la hora de empezar y la de parar", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  // Empezó a las 18:00, pausó a las 18:30 y ya son las 18:50.
+  await page.clock.fastForward("30:00");
+  await hud(page).getByRole("button", { name: "Pausa" }).click();
+  await page.clock.fastForward("20:00");
+  await adjustButton(page).click();
+  await hud(page).getByRole("button", { name: "o dime a qué hora empezaste" }).click();
+  const byTime = page.getByRole("dialog", { name: "Ajustar con la hora" });
+  const from = byTime.getByLabel("Empecé a jugar a las");
+  await expect(from).toBeFocused();
+  await expect(from).toHaveValue("18:00");
+  await expect(byTime.getByLabel("Paré a las")).toHaveValue("18:30");
+  await expect(byTime).toContainText("Serían 30 min. Cuenta todo el rato, sin pausas.");
+  await from.fill("17:45");
+  await expect(byTime).toContainText("Serían 45 min.");
+  await byTime.getByLabel("Paré a las").fill("17:30");
+  await expect(byTime).toContainText("La hora de parar tiene que ser después de la de empezar.");
+  await expect(byTime.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  await byTime.getByLabel("Paré a las").fill("18:40");
+  await expect(byTime).toContainText("Serían 55 min.");
+  await byTime.getByRole("button", { name: "Guardar" }).click();
+  await expect(byTime).toHaveCount(0);
+  await expect(hud(page).getByRole("timer")).toHaveText("00:55:00");
+  await expect(hud(page)).toContainText("En pausa");
+  await expect(adjustButton(page)).toBeFocused();
+});
+
+test("con la hora, corriendo: cuenta desde esa hora y sigue contando", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  await page.clock.fastForward("10:00");
+  await adjustButton(page).click();
+  await hud(page).getByRole("button", { name: "o dime a qué hora empezaste" }).click();
+  const byTime = page.getByRole("dialog", { name: "Ajustar con la hora" });
+  await expect(byTime.getByLabel("Paré a las")).toHaveCount(0);
+  await byTime.getByLabel("Empecé a jugar a las").fill("17:30");
+  await expect(byTime).toContainText("Serían 40 min, y sigue contando.");
+  await byTime.getByRole("button", { name: "Guardar" }).click();
+  await expect(hud(page).getByRole("timer")).toHaveText(/^00:40:0\d$/);
+  await expect(hud(page)).toContainText("Jugando");
+});

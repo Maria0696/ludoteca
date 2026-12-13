@@ -20,6 +20,8 @@ export interface PlaySession {
   checkAt?: number;
   /** Con «No, ya paré»: lo jugado se cuenta hasta la pregunta, no hasta ahora. */
   capped?: boolean;
+  /** Cuándo se pausó (ms): para proponer «Paré a las…» al ajustar el tiempo con la hora. */
+  pausedAt?: number;
 }
 
 /** Cada cuánto tiempo jugado se pregunta «¿Sigues jugando?», por si se olvidó pararlo. */
@@ -45,6 +47,7 @@ function parse(raw: string | null): PlaySession | null {
       ending: s.ending === true || undefined,
       checkAt: typeof s.checkAt === "number" ? s.checkAt : undefined,
       capped: s.capped === true || undefined,
+      pausedAt: typeof s.pausedAt === "number" ? s.pausedAt : undefined,
     };
   } catch {
     return null;
@@ -90,6 +93,29 @@ export const checkpoint = (s: PlaySession) => s.checkAt ?? CHECK_MS;
 /** Si ahora toca preguntar «¿Sigues jugando?»: corriendo y pasada la hora de la pregunta. */
 export const isAsking = (s: PlaySession, now = Date.now()) => s.runningSince != null && !s.ending && elapsedMs(s, now) >= checkpoint(s);
 
+/** Desde qué hora habría que contar lo jugado, sin pausas: para proponerla al ajustar el tiempo con la hora. */
+export const startedAt = (s: PlaySession, now = Date.now()) => (s.runningSince != null ? now : (s.pausedAt ?? now)) - elapsedMs(s, now);
+
+/**
+ * Corrige lo jugado («se me olvidó pausar», «empecé antes»): en pausa sigue en pausa; corriendo, sigue contando desde ahí.
+ * Devuelve cómo estaba, para «Deshacer».
+ */
+export function setPlayed(ms: number): PlaySession | null {
+  const s = snapshot();
+  if (!s) return null;
+  const played = Math.max(0, Math.round(ms));
+  const running = s.runningSince != null;
+  // Si lo pone por encima de la pregunta de las 3 h, la siguiente, dentro de otras 3 h.
+  const checkAt = played >= checkpoint(s) ? played + CHECK_MS : s.checkAt;
+  save({ ...s, accMs: running ? 0 : played, runningSince: running ? Date.now() - played : null, checkAt });
+  return s;
+}
+
+/** «Deshacer» un ajuste: vuelve a como estaba, si sigue siendo la misma partida. */
+export function restoreSession(prev: PlaySession) {
+  if (snapshot()?.gameId === prev.gameId) save(prev);
+}
+
 /** «Sí, sigo»: la próxima pregunta, dentro de otras 3 h jugadas. */
 export function keepPlaying() {
   const s = snapshot();
@@ -113,7 +139,7 @@ export function startSession(game: { id: string; title: string; coverUrl?: strin
 export function pauseSession() {
   const s = snapshot();
   if (!s || s.runningSince == null) return;
-  save({ ...s, accMs: elapsedMs(s), runningSince: null });
+  save({ ...s, accMs: elapsedMs(s), runningSince: null, pausedAt: Date.now() });
 }
 
 /** Sigue contando (también tras «Seguir jugando» en el resumen). */
@@ -122,14 +148,14 @@ export function resumeSession() {
   if (!s) return;
   // Si lo jugado ya pasa de la pregunta (tras «No, ya paré» y «Seguir jugando»), la siguiente, dentro de 3 h.
   const checkAt = s.accMs >= checkpoint(s) ? s.accMs + CHECK_MS : s.checkAt;
-  save({ ...s, runningSince: s.runningSince ?? Date.now(), ending: undefined, capped: undefined, checkAt });
+  save({ ...s, runningSince: s.runningSince ?? Date.now(), ending: undefined, capped: undefined, checkAt, pausedAt: undefined });
 }
 
 /** «Game over»: para el tiempo y enseña el resumen. */
 export function askEndSession() {
   const s = snapshot();
   if (!s) return;
-  save({ ...s, accMs: elapsedMs(s), runningSince: null, ending: true, capped: undefined });
+  save({ ...s, accMs: elapsedMs(s), runningSince: null, ending: true, capped: undefined, pausedAt: s.runningSince != null ? Date.now() : s.pausedAt });
 }
 
 /** Cierra el resumen sin sumar ni descartar: la partida queda en pausa. */
