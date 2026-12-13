@@ -1,0 +1,124 @@
+"use client";
+
+import { CalendarCheck, Pause, Play, Square, Timer } from "lucide-react";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { Dialog } from "@/components/ui/Dialog";
+import type { Game } from "@/lib/model";
+import { askEndSession, clockLabel, elapsedMs, pauseSession, resumeSession, startSession, usePlaySession, useTick } from "@/lib/play-session";
+import styles from "./adventure.module.css";
+
+/**
+ * «Inserta moneda»: pregunta si cronometrar la partida o solo apuntar «He jugado hoy». Cronometrando, la moneda se
+ * vuelve un marcador verde que corre, con «Pausa» y «Game over» (que abre el resumen para sumar el tiempo a las horas).
+ */
+export function CoinSlot({ game, onPlayedToday, onStart }: { game: Game; onPlayedToday: () => void; onStart: () => void }) {
+  const session = usePlaySession();
+  const mine = session?.gameId === game.id ? session : null;
+  const other = session && !mine ? session : null;
+  const [choosing, setChoosing] = useState(false);
+  const coinRef = useRef<HTMLButtonElement>(null);
+  useTick(mine?.runningSince != null);
+
+  const close = () => {
+    setChoosing(false);
+    requestAnimationFrame(() => coinRef.current?.focus());
+  };
+  const timeIt = () => {
+    setChoosing(false);
+    startSession(game);
+    onStart();
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-partida-pausa]")?.focus());
+  };
+  const playedToday = () => {
+    setChoosing(false);
+    onPlayedToday();
+    requestAnimationFrame(() => {
+      const coin = coinRef.current;
+      if (!coin) return;
+      coin.focus();
+      coin.classList.remove(styles.coinHit);
+      void coin.offsetWidth;
+      coin.classList.add(styles.coinHit);
+    });
+  };
+
+  if (mine) {
+    const paused = mine.runningSince == null;
+    return (
+      <div className={styles.hud} data-paused={paused || undefined} role="group" aria-label="Partida en marcha">
+        <span className={styles.hudTop}>
+          <span>{paused ? "En pausa" : "Jugando"}</span>
+          <span aria-hidden>1UP</span>
+        </span>
+        <span className={styles.hudClock} role="timer">
+          {clockLabel(elapsedMs(mine))}
+        </span>
+        <span className={styles.hudButtons}>
+          {paused ? (
+            <button type="button" className={`btn btn-sm ${styles.hudGo}`} data-partida-pausa onClick={resumeSession}>
+              <Play aria-hidden />
+              Seguir
+            </button>
+          ) : (
+            <button type="button" className="btn btn-sm" data-partida-pausa onClick={pauseSession}>
+              <Pause aria-hidden />
+              Pausa
+            </button>
+          )}
+          <button type="button" className={`btn btn-sm ${styles.hudStop}`} onClick={askEndSession}>
+            <Square aria-hidden />
+            Game over
+          </button>
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <button ref={coinRef} type="button" className={styles.coin} data-coin onClick={() => setChoosing(true)}>
+        Inserta moneda
+        <small>Empieza a jugar</small>
+      </button>
+      {choosing && (
+        <Dialog
+          open
+          onClose={close}
+          title="Inserta moneda"
+          initialFocus={other ? "[data-moneda-hoy]" : "[data-moneda-crono]"}
+          footer={
+            <button type="button" className="btn" onClick={close}>
+              Cancelar
+            </button>
+          }
+        >
+          <div className={styles.coinChoice}>
+            <button type="button" className={styles.coinOption} data-moneda-crono disabled={!!other} onClick={timeIt}>
+              <Timer aria-hidden />
+              <span>
+                <b>Cronometrar la partida</b>
+                <small>Cuenta el tiempo hasta «Game over» y lo suma a tus horas.</small>
+              </span>
+            </button>
+            {other && (
+              <p className={styles.coinBusy}>
+                Ya estás cronometrando «{other.title}»: termina esa partida primero.{" "}
+                <Link href={`/juego/${other.gameId}`} onClick={() => setChoosing(false)}>
+                  Ir a «{other.title}»
+                </Link>
+              </p>
+            )}
+            <button type="button" className={styles.coinOption} data-moneda-hoy onClick={playedToday}>
+              <CalendarCheck aria-hidden />
+              <span>
+                <b>He jugado hoy</b>
+                <small>Solo lo apunto, sin contar el tiempo.</small>
+              </span>
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}

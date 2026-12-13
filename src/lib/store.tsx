@@ -64,6 +64,8 @@ interface Actions {
   /** Anota o borra la fecha de inicio; de Pendiente pasa a Jugando y, al borrarla, vuelve a Pendiente. */
   setStartedAt(id: string, date: string | null): void;
   markPlayedToday(id: string): void;
+  /** Suma una partida cronometrada a sus horas y la anota como jugada hoy (con «Deshacer»). */
+  addPlayTime(id: string, minutes: number): void;
   deleteGame(id: string): void;
   /** Vacía la biblioteca; si no lo consigue del todo, avisa con un error. */
   deleteAllGames(): Promise<void>;
@@ -489,6 +491,22 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         const next = resumes ? withStatus(game, "jugando") : { ...game, lastPlayedAt: todayIso(), updatedAt: nowIso() };
         void saveGame(next);
         toast(`Anotado: has jugado a «${game.title}» hoy`, {
+          action: { label: "Deshacer", onClick: () => void saveGame({ ...game, updatedAt: nowIso() }) },
+        });
+      },
+
+      addPlayTime(id, minutes) {
+        const game = findGame(id);
+        if (!game || minutes <= 0) return;
+        // Lo mismo que «He jugado hoy» (de Pendiente o Pausado pasa a Jugando) y, además, las horas.
+        const resumes = game.status === "pendiente" || game.status === "pausado";
+        const played = resumes ? withStatus(game, "jugando") : { ...game, lastPlayedAt: todayIso(), updatedAt: nowIso() };
+        const hoursPlayed = Math.round(((game.hoursPlayed ?? 0) + minutes / 60) * 100) / 100;
+        void saveGame({ ...played, hoursPlayed });
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        const time = h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
+        toast(`Sumado: ${time} a «${game.title}»`, {
           action: { label: "Deshacer", onClick: () => void saveGame({ ...game, updatedAt: nowIso() }) },
         });
       },

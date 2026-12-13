@@ -605,6 +605,117 @@
 .coinHit {
   animation: coin 380ms steps(5);
 }
+/* La partida cronometrada en la ficha: la moneda vuelta marcador verde (dorado en pausa), con «Pausa» y «Game over». */
+.hud {
+  grid-column: 2;
+  justify-self: end;
+  display: grid;
+  gap: 8px;
+  min-width: min(100%, 300px);
+  padding: 10px 14px 12px;
+  background: #06140b;
+  box-shadow: 0 0 0 3px var(--st-jugando), 0 7px 0 3px #0b3b1d;
+}
+.hud[data-paused] {
+  background: #171204;
+  box-shadow: 0 0 0 3px var(--gold), 0 7px 0 3px #4d3a08;
+}
+.hudTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--st-jugando);
+  font-family: var(--arcade);
+  font-size: 11px;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.hud[data-paused] .hudTop {
+  color: var(--gold);
+}
+.hudClock {
+  color: var(--st-jugando);
+  font-family: var(--arcade);
+  font-size: clamp(20px, 2.4vw, 26px);
+  letter-spacing: 2px;
+  text-shadow: 0 0 8px #5dff8b66;
+}
+.hud[data-paused] .hudClock {
+  color: var(--gold);
+  text-shadow: none;
+  animation: hud-blink 1s steps(2) infinite;
+}
+@keyframes hud-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.hudButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hudButtons svg {
+  width: 14px;
+  height: 14px;
+}
+.hudGo {
+  background: var(--st-jugando) !important;
+  color: var(--window) !important;
+}
+.hudStop {
+  color: var(--danger) !important;
+}
+/* «Inserta moneda»: las dos salidas, cronometrar o solo «He jugado hoy». */
+.coinChoice {
+  display: grid;
+  gap: 12px;
+}
+.coinOption {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 14px;
+  border: 2px solid var(--line);
+  background: var(--raised);
+  color: var(--white);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.coinOption:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+.coinOption:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.coinOption svg {
+  width: 26px;
+  height: 26px;
+  color: var(--gold);
+}
+.coinOption span {
+  display: grid;
+  gap: 4px;
+}
+.coinOption b {
+  font-size: var(--size-body);
+  font-weight: 400;
+}
+.coinOption small {
+  color: var(--muted);
+  font-size: var(--size-note);
+}
+.coinBusy {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: var(--size-note);
+}
+.coinBusy a {
+  color: var(--paper);
+}
 @keyframes coin {
   25% {
     transform: translateX(-5px);
@@ -1654,7 +1765,8 @@ a.storyTitle:hover {
   .storyLink,
   .statusMenu,
   .extras,
-  .coin {
+  .coin,
+  .hud {
     grid-column: 1 / -1;
     min-width: 0;
   }
@@ -1671,7 +1783,8 @@ a.storyTitle:hover {
   .narrowOnly {
     display: inline;
   }
-  .coin {
+  .coin,
+  .hud {
     justify-self: stretch;
   }
   /* Favorito, 100 % y Rejugar, en una fila y a partes iguales. */
@@ -1722,6 +1835,7 @@ a.storyTitle:hover {
   .arrived,
   .hop,
   .coinHit,
+  .hud[data-paused] .hudClock,
   .badge,
   .score dl > div,
   .celebration,

@@ -712,6 +712,8 @@ dialog.sheet:not([open]) {
   position: sticky;
   bottom: 0;
   display: flex;
+  /* Con tres o cuatro botones en el móvil, bajan a otra línea en vez de salirse por un lado. */
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   padding: 16px 22px;

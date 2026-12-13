@@ -60,7 +60,8 @@ test("jugar hoy supera niveles y el 100 % da un trofeo que se conserva", async (
   await expect(page.getByRole("button", { name: "Primera partida, pendiente" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tus copias" }).getByRole("button", { name: /^PC Digital/ })).toBeVisible();
 
-  await page.getByRole("button", { name: /He jugado hoy/ }).click();
+  await page.getByRole("button", { name: /Inserta moneda/ }).click();
+  await page.getByRole("dialog", { name: "Inserta moneda" }).getByRole("button", { name: /He jugado hoy/ }).click();
   await expect(page.getByText("¡Nivel superado: Primera partida!")).toBeVisible();
   await expect(page.getByRole("button", { name: "Primera partida, conseguido" })).toBeVisible();
 
@@ -172,7 +173,8 @@ test("las casillas de empezar y terminar se marcan y desmarcan; las de datos son
   await quests.getByRole("textbox", { name: "Empezado", exact: true }).press("Enter");
   await expect(status.getByRole("radio", { name: "Jugando" })).toHaveAttribute("aria-checked", "true");
 
-  await page.getByRole("button", { name: /He jugado hoy/ }).click();
+  await page.getByRole("button", { name: /Inserta moneda/ }).click();
+  await page.getByRole("dialog", { name: "Inserta moneda" }).getByRole("button", { name: /He jugado hoy/ }).click();
   await expect(status.getByRole("radio", { name: "Jugando" })).toHaveAttribute("aria-checked", "true");
 
   // Marcar «Terminado» anota hoy y lo completa; desmarcarla lo devuelve a Jugando.
@@ -554,6 +556,7 @@ test("la primera moneda, la guardiana cuenta qué apunta", async ({ page }) => {
   const hint = await openFicha(page, /Hades/);
   await expect(hint).toHaveCount(0);
   await page.getByRole("button", { name: /Inserta moneda/ }).click();
+  await page.getByRole("dialog", { name: "Inserta moneda" }).getByRole("button", { name: /He jugado hoy/ }).click();
   await expect(hint).toContainText("¡Moneda echada!");
   await expect(hint.getByRole("link", { name: "Ver el manual" })).toHaveAttribute("href", "/manual?pagina=4");
   await expect(page.getByRole("status", { name: "Guardiana", exact: true })).toContainText("¡Hoy has jugado!");

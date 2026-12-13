@@ -6,6 +6,7 @@ import { TrophyWatch } from "@/lib/trophy-sync";
 import { LaunchWatch } from "@/lib/launch-sync";
 import { PriceWatch } from "@/lib/price-sync";
 import { LibraryProvider } from "@/lib/store";
+import { PlayLayer } from "../play/PlayLayer";
 import { AddGameProvider } from "../game/AddGameProvider";
 import { AppToaster } from "./AppToaster";
 import { BottomNav } from "./BottomNav";
@@ -47,6 +48,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main id="contenido" className={styles.main} tabIndex={-1}>
           <StateGate>{children}</StateGate>
         </main>
+        <PlayLayer />
         <BottomNav />
         <AppToaster />
         <ServiceWorker />

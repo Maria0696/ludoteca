@@ -210,6 +210,7 @@ test("un superado pausado que vuelve a Jugando es otra vuelta, también con «In
   await openGame(page, "Inside");
   await status(page, "Pausado").click();
   await page.getByRole("button", { name: /Inserta moneda/ }).click();
+  await page.getByRole("dialog", { name: "Inserta moneda" }).getByRole("button", { name: /He jugado hoy/ }).click();
   await expect(status(page, "Jugando")).toHaveAttribute("aria-checked", "true");
   await expect(lap(page)).toHaveText("Vuelta 2");
 });
