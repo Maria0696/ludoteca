@@ -1,8 +1,9 @@
 "use client";
 
-import { CalendarCheck, Pause, Play, Square, Timer } from "lucide-react";
+import { CalendarCheck, Pause, Pencil, Play, Square, Timer } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { Dialog } from "@/components/ui/Dialog";
 import type { Game } from "@/lib/model";
 import {
@@ -12,13 +13,16 @@ import {
   isAsking,
   keepPlaying,
   pauseSession,
+  restoreSession,
   resumeSession,
+  setPlayed,
   startSession,
   stoppedEarlier,
   usePlaySession,
   useTick,
 } from "@/lib/play-session";
 import styles from "./adventure.module.css";
+import { ByTimeDialog, ClockEditor } from "./HudAdjust";
 
 /**
  * «Inserta moneda»: pregunta si cronometrar la partida o solo apuntar «He jugado hoy». Cronometrando, la moneda se
@@ -30,7 +34,22 @@ export function CoinSlot({ game, onPlayedToday, onStart }: { game: Game; onPlaye
   const other = session && !mine ? session : null;
   const [choosing, setChoosing] = useState(false);
   const coinRef = useRef<HTMLButtonElement>(null);
+  // Corregir el tiempo: tocando el reloj («reloj») o con la hora de empezar («hora»).
+  const [adjusting, setAdjusting] = useState<"reloj" | "hora" | null>(null);
+  const adjustRef = useRef<HTMLButtonElement>(null);
   useTick(mine?.runningSince != null);
+
+  const stopAdjusting = () => {
+    setAdjusting(null);
+    requestAnimationFrame(() => adjustRef.current?.focus());
+  };
+  const adjust = (ms: number) => {
+    const before = setPlayed(ms);
+    stopAdjusting();
+    if (before) {
+      toast(`Tiempo ajustado: ${clockLabel(ms).slice(0, 5)}`, { action: { label: "Deshacer", onClick: () => restoreSession(before) } });
+    }
+  };
 
   const close = () => {
     setChoosing(false);
@@ -65,10 +84,24 @@ export function CoinSlot({ game, onPlayedToday, onStart }: { game: Game; onPlaye
           <span>{paused ? "En pausa" : "Jugando"}</span>
           <span aria-hidden>1UP</span>
         </span>
-        <span className={styles.hudClock} role="timer">
-          {clockLabel(elapsedMs(mine))}
-        </span>
-        {asking ? (
+        {adjusting === "reloj" ? (
+          <ClockEditor session={mine} onSave={adjust} onCancel={stopAdjusting} onByTime={() => setAdjusting("hora")} />
+        ) : (
+          <span className={styles.hudClockWrap}>
+            <span className={styles.hudClock} role="timer">
+              {clockLabel(elapsedMs(mine))}
+            </span>
+            {!asking && (
+              // Todo el reloj se puede tocar (el botón lo cubre), para corregir el tiempo.
+              <button ref={adjustRef} type="button" className={styles.hudAdjust} onClick={() => setAdjusting("reloj")}>
+                <Pencil aria-hidden />
+                Toca para ajustar
+              </button>
+            )}
+          </span>
+        )}
+        {adjusting === "hora" && <ByTimeDialog session={mine} onSave={adjust} onClose={stopAdjusting} />}
+        {adjusting === "reloj" ? null : asking ? (
           <>
             <span className={styles.hudAsk} role="status">
               ¿Sigues jugando?
