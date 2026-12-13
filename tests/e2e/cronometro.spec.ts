@@ -15,7 +15,8 @@ const hades = { ...createGame({ title: "Hades" }), hoursPlayed: 2 };
 const celeste = createGame({ title: "Celeste" });
 
 async function open(page: Page, game: Game = hades) {
-  await page.clock.install({ time: new Date("2026-12-13T18:00:00") });
+  // Con su zona: las pruebas usan la hora de Madrid, y la CI va en UTC.
+  await page.clock.install({ time: new Date("2026-12-13T18:00:00+01:00") });
   await seedLibrary(page, { games: [hades, celeste], copies: [hades, celeste].map((g) => createCopy(g.id, { platform: "PC", format: "digital" })) });
   await openApp(page, `/juego/${game.id}`);
   await expect(page.getByRole("heading", { level: 1, name: game.title })).toBeVisible();
