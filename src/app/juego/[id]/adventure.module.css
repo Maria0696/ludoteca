@@ -650,6 +650,10 @@
     opacity: 0.35;
   }
 }
+.hudAsk {
+  color: var(--white);
+  font-size: var(--size-body);
+}
 .hudButtons {
   display: flex;
   flex-wrap: wrap;

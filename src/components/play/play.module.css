@@ -46,6 +46,18 @@
 .bar[data-paused] .clock {
   color: var(--gold);
 }
+/* «¿Sigues jugando?» y debajo el juego, recortado si no cabe. */
+.ask {
+  color: var(--white);
+  font-size: var(--size-label);
+}
+.askGame {
+  overflow: hidden;
+  color: var(--st-jugando, #5dff8b);
+  font-size: var(--size-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .bar svg {
   width: 18px;
   height: 18px;

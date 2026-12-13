@@ -5,7 +5,19 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import type { Game } from "@/lib/model";
-import { askEndSession, clockLabel, elapsedMs, pauseSession, resumeSession, startSession, usePlaySession, useTick } from "@/lib/play-session";
+import {
+  askEndSession,
+  clockLabel,
+  elapsedMs,
+  isAsking,
+  keepPlaying,
+  pauseSession,
+  resumeSession,
+  startSession,
+  stoppedEarlier,
+  usePlaySession,
+  useTick,
+} from "@/lib/play-session";
 import styles from "./adventure.module.css";
 
 /**
@@ -45,6 +57,8 @@ export function CoinSlot({ game, onPlayedToday, onStart }: { game: Game; onPlaye
 
   if (mine) {
     const paused = mine.runningSince == null;
+    // A las 3 h jugadas (y cada 3 h más), por si se olvidó pararlo.
+    const asking = isAsking(mine);
     return (
       <div className={styles.hud} data-paused={paused || undefined} role="group" aria-label="Partida en marcha">
         <span className={styles.hudTop}>
@@ -54,6 +68,23 @@ export function CoinSlot({ game, onPlayedToday, onStart }: { game: Game; onPlaye
         <span className={styles.hudClock} role="timer">
           {clockLabel(elapsedMs(mine))}
         </span>
+        {asking ? (
+          <>
+            <span className={styles.hudAsk} role="status">
+              ¿Sigues jugando?
+            </span>
+            <span className={styles.hudButtons}>
+              <button type="button" className={`btn btn-sm ${styles.hudGo}`} data-partida-pausa onClick={keepPlaying}>
+                <Play aria-hidden />
+                Sí, sigo
+              </button>
+              <button type="button" className="btn btn-sm" onClick={stoppedEarlier}>
+                <Square aria-hidden />
+                No, ya paré
+              </button>
+            </span>
+          </>
+        ) : (
         <span className={styles.hudButtons}>
           {paused ? (
             <button type="button" className={`btn btn-sm ${styles.hudGo}`} data-partida-pausa onClick={resumeSession}>
@@ -71,6 +102,7 @@ export function CoinSlot({ game, onPlayedToday, onStart }: { game: Game; onPlaye
             Game over
           </button>
         </span>
+        )}
       </div>
     );
   }
