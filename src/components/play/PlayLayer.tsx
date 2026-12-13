@@ -9,13 +9,17 @@ import { Dialog } from "@/components/ui/Dialog";
 import {
   type PlaySession,
   askEndSession,
+  checkpoint,
   clearSession,
   clockLabel,
   closeEndSession,
   elapsedMs,
+  isAsking,
+  keepPlaying,
   minutesLabel,
   pauseSession,
   resumeSession,
+  stoppedEarlier,
   usePlaySession,
   useTick,
 } from "@/lib/play-session";
@@ -34,6 +38,15 @@ export function PlayLayer() {
   const pathname = usePathname();
   const showBar = !!session && pathname !== `/juego/${session.gameId}`;
 
+  // Con la app en segundo plano, a la hora de la pregunta llega además un aviso (si las notificaciones están permitidas).
+  useEffect(() => {
+    if (!session || session.runningSince == null || session.ending) return;
+    const wait = checkpoint(session) - elapsedMs(session);
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => void notifyStillPlaying(session), wait);
+    return () => window.clearTimeout(timer);
+  }, [session]);
+
   useEffect(() => {
     const root = document.documentElement.style;
     root.setProperty("--partida", showBar ? BAR_ROOM : "0px");
@@ -50,9 +63,50 @@ export function PlayLayer() {
   );
 }
 
+/** El aviso de «¿Sigues jugando?», solo si la app no se está viendo y las notificaciones están permitidas. */
+async function notifyStillPlaying(session: PlaySession) {
+  if (document.visibilityState !== "hidden" || !("Notification" in window) || Notification.permission !== "granted") return;
+  const registration = await navigator.serviceWorker?.getRegistration("/");
+  await registration?.showNotification(`¿Sigues jugando a «${session.title}»?`, {
+    body: `El cronómetro lleva ${minutesLabel(Math.round(checkpoint(session) / 60000))}. Toca para seguir o pararlo.`,
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    lang: "es-ES",
+    tag: "ludoteca-partida",
+    data: { url: `/juego/${session.gameId}` },
+  });
+}
+
 function PlayBar({ session }: { session: PlaySession }) {
   const paused = session.runningSince == null;
   useTick(!paused);
+  const asking = isAsking(session);
+  if (asking) {
+    return (
+      <section className={styles.bar} aria-label="Partida en marcha">
+        <span className={styles.what}>
+          <span className={styles.ask} role="status">
+            ¿Sigues jugando?
+          </span>
+          {/* El juego en su propia línea: en el móvil no cabe en la pregunta. */}
+          <span className={styles.askGame}>
+            {session.title} · {clockLabel(elapsedMs(session))}
+          </span>
+        </span>
+        <button
+          type="button"
+          className={`btn btn-sm ${styles.go}`}
+          aria-label={`Sí, sigo jugando a «${session.title}»`}
+          onClick={keepPlaying}
+        >
+          Sí, sigo
+        </button>
+        <button type="button" className="btn btn-sm" aria-label={`Ya paré de jugar a «${session.title}»`} onClick={stoppedEarlier}>
+          Ya paré
+        </button>
+      </section>
+    );
+  }
   return (
     <section className={styles.bar} data-paused={paused || undefined} aria-label="Partida en marcha">
       {session.cover ? (
@@ -161,7 +215,9 @@ function GameOver({ session }: { session: PlaySession }) {
             <p className="hint" id={`${id}-nota`}>
               {!valid
                 ? "Pon los minutos jugados, de 1 a 1440."
-                : long
+                : session.capped
+                  ? `Contado hasta que te preguntó si seguías (${minutesLabel(played)}). Si paraste antes, corrígelo aquí.`
+                  : long
                   ? "Son muchas horas: si se te olvidó pararlo, corrígelo aquí."
                   : "Se suma a tus horas jugadas y la última partida pasa a hoy."}
             </p>
