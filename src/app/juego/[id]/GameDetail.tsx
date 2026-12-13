@@ -23,6 +23,7 @@ import { storyPosition } from "@/lib/sagas";
 import { useLibrary } from "@/lib/store";
 import { AchievementsPanel, hasAchievementsPanel } from "./AchievementsPanel";
 import { AddByHand } from "./AddByHand";
+import { CoinSlot } from "./CoinSlot";
 import { ContentsPanel } from "./ContentsPanel";
 import styles from "./adventure.module.css";
 import { AdventureMap } from "./AdventureMap";
@@ -252,22 +253,15 @@ export function GameDetail({ id }: { id: string }) {
               )}
               {game.demo && <span className={styles.demoTag}>Juego de demostración</span>}
             </div>
-            <button
-              type="button"
-              className={styles.coin}
-              onClick={(e) => {
+            <CoinSlot
+              game={game}
+              onPlayedToday={() => {
                 actions.markPlayedToday(game.id);
                 if (!pistasVistas().has("moneda")) setPista("moneda");
                 setHopSignal((n) => n + 1);
-                const coin = e.currentTarget;
-                coin.classList.remove(styles.coinHit);
-                void coin.offsetWidth;
-                coin.classList.add(styles.coinHit);
               }}
-            >
-              Inserta moneda
-              <small>He jugado hoy</small>
-            </button>
+              onStart={() => setHopSignal((n) => n + 1)}
+            />
           </div>
         </header>
 

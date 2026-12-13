@@ -1,0 +1,81 @@
+/* La partida cronometrada: la barra de abajo, en toda la app, y el resumen de «Game over». */
+.bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--bottombar) + 12px);
+  z-index: 25;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(calc(100vw - 24px), 560px);
+  padding: 8px 8px 8px 10px;
+  background: var(--window);
+  box-shadow: 0 0 0 3px var(--st-jugando, #5dff8b), 6px 6px 0 3px var(--black);
+  font-family: var(--font-term);
+}
+.bar[data-paused] {
+  box-shadow: 0 0 0 3px var(--gold), 6px 6px 0 3px var(--black);
+}
+.thumb {
+  flex: none;
+  width: 36px;
+  height: 48px;
+  object-fit: cover;
+  background: var(--raised);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  overflow: hidden;
+  color: var(--white);
+  font-size: var(--size-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clock {
+  color: var(--st-jugando, #5dff8b);
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.bar[data-paused] .clock {
+  color: var(--gold);
+}
+.bar svg {
+  width: 18px;
+  height: 18px;
+}
+.go {
+  background: var(--st-jugando, #5dff8b) !important;
+  color: var(--window) !important;
+}
+.stop {
+  color: var(--danger) !important;
+}
+
+.over {
+  display: grid;
+  gap: 16px;
+}
+.played {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--size-body);
+}
+.played b {
+  color: var(--st-jugando, #5dff8b);
+  font-family: var(--font-pixel);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.minutes {
+  max-width: 10ch;
+}

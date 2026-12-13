@@ -262,7 +262,8 @@
 
 .main {
   min-height: calc(100dvh - var(--topbar));
-  padding-bottom: calc(var(--bottombar) + 64px);
+  /* `--partida`: el sitio de la barra de la partida cronometrada, cuando se ve. */
+  padding-bottom: calc(var(--bottombar) + 64px + var(--partida, 0px));
   outline: none;
 }
 

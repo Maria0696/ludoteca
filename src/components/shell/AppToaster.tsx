@@ -12,8 +12,9 @@ export function AppToaster({ id }: { id?: string }) {
     <Toaster
       id={id}
       position="bottom-center"
-      offset={24}
-      mobileOffset={{ bottom: "calc(var(--bottombar) + 12px)" }}
+      // Con la barra de la partida a la vista (`--partida`), los avisos salen por encima de ella.
+      offset={{ bottom: "calc(24px + var(--partida, 0px))" }}
+      mobileOffset={{ bottom: "calc(var(--bottombar) + 12px + var(--partida, 0px))" }}
       toastOptions={{ className: styles.toast }}
     />
   );
