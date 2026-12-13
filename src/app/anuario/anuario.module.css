@@ -29,6 +29,14 @@
   padding: 40px 24px;
   text-align: center;
 }
+/* Su texto, en la escala de lectura: sin tamaño propio heredaba los 15 px de la página y en VT323 se quedaba diminuto. */
+.emptyYear p {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--paper);
+  font-size: var(--size-lead);
+  line-height: 1.25;
+}
 
 /* El escenario: toda la pantalla, por encima de la cabecera y el menú. Debajo, el color de la pantalla de la que se viene. */
 .stage {

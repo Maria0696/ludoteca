@@ -1,8 +1,8 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import { activeYears, compareLine, computeYear } from "../../src/lib/anuario";
 import { createBackup, parseBackup, planImport, resolveImport } from "../../src/lib/backup";
 import { type Copy, type Game, type Library, type YearWrap, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
-import { loadDemo, openApp, seedDemo } from "./helpers";
+import { loadDemo, openApp, seedDemo, seedLibrary } from "./helpers";
 
 /* Anuario: el resumen de cada año, calculado de las fechas que hay y congelado al cerrarlo. */
 
@@ -342,7 +342,19 @@ test("un año sin nada lo dice y no ofrece guardarlo", async ({ page }) => {
   await openYear(page, {}, 2019);
   await expect(page.getByText("No hay nada de 2019 en tu ludoteca.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Guardar este año|Cerrar el año/ })).toHaveCount(0);
+  expect(await fontSize(page.getByText("No hay nada de 2019 en tu ludoteca."))).toBeGreaterThanOrEqual(18);
 });
+
+test("sin ningún año, la lista lo dice en letra de leer, no diminuta", async ({ page }) => {
+  await seedLibrary(page, { games: [], copies: [] });
+  await openApp(page, "/anuario");
+  const empty = page.getByText("Aún no hay ningún año que contar");
+  await expect(empty).toBeVisible();
+  expect(await fontSize(empty)).toBeGreaterThanOrEqual(18);
+});
+
+/** El tamaño de letra de algo, en píxeles. */
+const fontSize = (el: Locator) => el.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
 
 test("desde Estadísticas se llega al año en curso del Anuario", async ({ page }) => {
   await openYear(page, { Hades: { finishedAt: "2026-05-01" } });
