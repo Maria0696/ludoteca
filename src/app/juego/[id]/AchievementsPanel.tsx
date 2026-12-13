@@ -2,7 +2,7 @@
 
 import { RefreshCw, Trophy } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCard";
 import { SteamChooser } from "@/components/ui/StoreChooser";
@@ -135,8 +135,6 @@ function Empty({ title, note, children }: { title: string; note: ReactNode; chil
  */
 export function AchievementsPanel({ game }: { game: Game }) {
   const { library } = useLibrary();
-  const router = useRouter();
-  const pathname = usePathname();
   const params = useSearchParams();
   const sets = library.achievements.filter((a) => a.gameId === game.id);
   const shown = visibleSets(sets);
@@ -158,10 +156,11 @@ export function AchievementsPanel({ game }: { game: Game }) {
     const back = typeof was === "object" && was ? `[data-logro="${CSS.escape(was.edit)}"] button` : `[data-manual-tool="${was}"]`;
     requestAnimationFrame(() => document.querySelector<HTMLElement>(back)?.focus());
   };
+  // La pestaña va en la dirección sin pedirle nada al servidor: Next.js pone al día `useSearchParams` solo.
   const select = (platform: AchievementPlatform) => {
-    const next = new URLSearchParams(params.toString());
+    const next = new URLSearchParams(window.location.search);
     next.set("logros", platform);
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    window.history.replaceState(null, "", `?${next.toString()}`);
   };
   const selected = rec ? achievementPlatform(rec) : null;
   return (
@@ -173,11 +172,11 @@ export function AchievementsPanel({ game }: { game: Game }) {
         <>
           <PlatformTabs gameId={game.id} sets={shown} selected={selected} onSelect={select} />
           <div role="tabpanel" id={tabPanelId(game.id, selected)} aria-labelledby={tabId(game.id, selected)}>
-            <PanelBody game={game} rec={rec} sets={sets} manual={manual} onManual={setDialog} />
+            <PanelBody game={game} rec={rec} sets={sets} manual={manual} onManual={setDialog} onSelect={select} />
           </div>
         </>
       ) : (
-        <PanelBody game={game} rec={rec} sets={sets} manual={manual} onManual={setDialog} />
+        <PanelBody game={game} rec={rec} sets={sets} manual={manual} onManual={setDialog} onSelect={select} />
       )}
       {dialog === "uno" && <AchievementEditor game={game} rec={manual} onClose={close} />}
       {editing && manual && <AchievementEditor game={game} rec={manual} item={editing} onClose={close} />}
@@ -196,12 +195,15 @@ function PanelBody({
   sets,
   manual,
   onManual,
+  onSelect,
 }: {
   game: Game;
   rec: GameAchievements | undefined;
   sets: GameAchievements[];
   manual: GameAchievements | undefined;
   onManual: (d: ManualDialog) => void;
+  /** Abre la pestaña de una plataforma. */
+  onSelect: (platform: AchievementPlatform) => void;
 }) {
   const { library, actions } = useLibrary();
   const copies = library.copies.filter((c) => c.gameId === game.id);
@@ -216,7 +218,8 @@ function PanelBody({
   const steamSet = sets.find((s) => achievementPlatform(s) === "steam");
   // «Traer de PlayStation», junto a los de Steam: con copia de PlayStation y aún sin sus trofeos. Si hay logros a mano,
   // pregunta antes de cambiarlos.
-  const bringPsn = (quiet: boolean) => ps && !psnSet && <PsnBring game={game} rec={manual} quiet={quiet} />;
+  // Al llegar, se abre su pestaña.
+  const bringPsn = (quiet: boolean) => ps && !psnSet && <PsnBring game={game} rec={manual} quiet={quiet} onBrought={() => onSelect("playstation")} />;
   const chooser = choosing && (
     <SteamChooser
       title={game.title}
@@ -270,7 +273,7 @@ function PanelBody({
           <Showcase
             rec={rec}
             top={
-              ps ? (
+              ps && !psnSet ? (
                 <div className={styles.tools}>
                   <PsnBring game={game} rec={rec} quiet />
                   <ManualTools quiet onOpen={onManual} />
@@ -286,7 +289,7 @@ function PanelBody({
             })}
           />
         ) : (
-          ps ? (
+          ps && !psnSet ? (
             <>
               <div className={styles.tools}>
                 <PsnBring game={game} rec={rec} />
