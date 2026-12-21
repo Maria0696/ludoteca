@@ -16,9 +16,9 @@
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.120.0",
-    "lucide-react": "^1.87.0",
-    "next": "16.5.0",
+    "@supabase/supabase-js": "^2.120.1",
+    "lucide-react": "^1.94.0",
+    "next": "16.5.3",
     "psn-api": "^2.18.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -28,13 +28,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
     "eslint": "^9",
-    "eslint-config-next": "16.5.0",
+    "eslint-config-next": "16.5.3",
     "typescript": "^5"
   },
   "overrides": {
