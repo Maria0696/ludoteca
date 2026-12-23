@@ -43,8 +43,9 @@ export function CoinSlot({ game, onPlayedToday, onStart }: { game: Game; onPlaye
     setAdjusting(null);
     requestAnimationFrame(() => adjustRef.current?.focus());
   };
-  const adjust = (ms: number) => {
-    const before = setPlayed(ms);
+  /** `start`: con «dime a qué hora empezaste», esa hora (la partida se guardará como empezada entonces). */
+  const adjust = (ms: number, start?: number) => {
+    const before = setPlayed(ms, start);
     stopAdjusting();
     if (before) {
       toast(`Tiempo ajustado: ${clockLabel(ms).slice(0, 5)}`, { action: { label: "Deshacer", onClick: () => restoreSession(before) } });

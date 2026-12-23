@@ -121,7 +121,7 @@ function lastTime(value: string, now: number) {
 }
 
 /** «Empecé a jugar a las…» (y, en pausa, «Paré a las…»): el tiempo sale de las horas. */
-export function ByTimeDialog({ session, onSave, onClose }: { session: PlaySession; onSave: (ms: number) => void; onClose: () => void }) {
+export function ByTimeDialog({ session, onSave, onClose }: { session: PlaySession; onSave: (ms: number, start: number) => void; onClose: () => void }) {
   const id = useId();
   const paused = session.runningSince == null;
   const [now] = useState(() => Date.now());
@@ -134,7 +134,7 @@ export function ByTimeDialog({ session, onSave, onClose }: { session: PlaySessio
   const save = () => {
     if (played == null || start == null) return;
     // Corriendo, cuenta hasta el momento de guardar.
-    onSave(paused ? played : Date.now() - start);
+    onSave(paused ? played : Date.now() - start, start);
   };
 
   return (

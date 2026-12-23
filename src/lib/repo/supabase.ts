@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { achievementPlatform } from "../achievements";
-import { type Copy, type Game, type GameAchievements, type Library, type SagaExtra, type WishItem, type YearWrap, emptySettings } from "../model";
+import { type Copy, type Game, type GameAchievements, type Library, type PlayRecord, type SagaExtra, type WishItem, type YearWrap, emptySettings } from "../model";
 import type { Changes, Repository } from "./types";
 
 /*
@@ -49,12 +49,16 @@ const achievementCols: [keyof GameAchievements, string][] = [
   ["checkedAt", "checked_at"], ["createdAt", "created_at"], ["updatedAt", "updated_at"],
 ];
 
+const playCols: [keyof PlayRecord, string][] = [
+  ["id", "id"], ["gameId", "game_id"], ["startedAt", "started_at"], ["minutes", "minutes"], ["createdAt", "created_at"],
+];
+
 /**
- * Sin una tabla nueva (juegos de saga que no tienes, 0012; años del Anuario, 0017; logros y ajustes, 0021), la
- * biblioteca carga igual.
+ * Sin una tabla nueva (juegos de saga que no tienes, 0012; años del Anuario, 0017; logros y ajustes, 0021; partidas,
+ * 0032), la biblioteca carga igual.
  */
 const missingTable = (error: { code?: string; message?: string } | null) =>
-  Boolean(error && (error.code === "42P01" || error.code === "PGRST205" || /saga_extras|year_wraps|achievements|user_settings/.test(error.message ?? "")));
+  Boolean(error && (error.code === "42P01" || error.code === "PGRST205" || /saga_extras|year_wraps|achievements|user_settings|play_sessions/.test(error.message ?? "")));
 
 const NUMERIC = new Set(["rating", "hours_played", "length_hours", "price_paid", "target_price"]);
 
@@ -83,7 +87,7 @@ export class SupabaseRepository implements Repository {
   constructor(private readonly db: SupabaseClient) {}
 
   async load(): Promise<Library> {
-    const [games, copies, wishlist, extras, wraps, achievements, settings] = await Promise.all([
+    const [games, copies, wishlist, extras, wraps, achievements, settings, plays] = await Promise.all([
       this.db.from("games").select("*"),
       this.db.from("copies").select("*"),
       this.db.from("wishlist").select("*"),
@@ -91,9 +95,10 @@ export class SupabaseRepository implements Repository {
       this.db.from("year_wraps").select("*"),
       this.db.from("achievements").select("*"),
       this.db.from("user_settings").select("*"),
+      this.db.from("play_sessions").select("*"),
     ]);
     for (const r of [games, copies, wishlist]) if (r.error) throw new Error(r.error.message);
-    for (const r of [extras, wraps, achievements, settings]) if (r.error && !missingTable(r.error)) throw new Error(r.error.message);
+    for (const r of [extras, wraps, achievements, settings, plays]) if (r.error && !missingTable(r.error)) throw new Error(r.error.message);
     return libraryFromRows({
       games: games.data ?? [],
       copies: copies.data ?? [],
@@ -102,6 +107,7 @@ export class SupabaseRepository implements Repository {
       year_wraps: wraps.error ? [] : (wraps.data ?? []),
       achievements: achievements.error ? [] : (achievements.data ?? []),
       user_settings: settings.error ? [] : (settings.data ?? []),
+      play_sessions: plays.error ? [] : (plays.data ?? []),
     });
   }
 
@@ -125,6 +131,7 @@ export class SupabaseRepository implements Repository {
       changes.extras?.length ? this.upsert("saga_extras", changes.extras.map((x) => toRow(x, extraCols))) : null,
       changes.wraps?.length ? this.upsert("year_wraps", changes.wraps.map((w) => toRow(w, wrapCols)), "owner_id,year") : null,
       rest.length ? this.upsert("achievements", rest.map((a) => toRow(a, achievementCols)), "game_id,platform") : null,
+      changes.plays?.length ? this.upsert("play_sessions", changes.plays.map((p) => toRow(p, playCols))) : null,
       changes.settings ? this.upsert("user_settings", [{ steam_id: changes.settings.steamId, updated_at: new Date().toISOString() }], "owner_id") : null,
     ]);
   }
@@ -154,6 +161,10 @@ export class SupabaseRepository implements Repository {
     return this.remove("saga_extras", "id", id);
   }
 
+  deletePlay(id: string) {
+    return this.remove("play_sessions", "id", id);
+  }
+
   async deleteAllGames() {
     // Las copias se borran en cascada con su juego. Supabase exige un filtro para borrar.
     const games = await this.db.from("games").delete().not("id", "is", null);
@@ -180,6 +191,7 @@ export type LibraryRows = {
   year_wraps?: Row[];
   achievements?: Row[];
   user_settings?: Row[];
+  play_sessions?: Row[];
 };
 
 /** De filas de Supabase a la biblioteca de la app. Lo usan la carga normal y la copia automática. */
@@ -193,6 +205,7 @@ export function libraryFromRows(rows: LibraryRows): Library {
     wraps: (rows.year_wraps ?? []).map((r) => fromRow<YearWrap>(r, wrapCols)),
     // Sin enlace con PlayStation (los de Steam y los apuntados a mano), sin `psnId`: como antes de la migración 0029.
     achievements: (rows.achievements ?? []).map((r) => fromRow<GameAchievements>(r, achievementCols)).map(({ psnId, ...a }) => (psnId == null ? a : { ...a, psnId })),
+    plays: (rows.play_sessions ?? []).map((r) => fromRow<PlayRecord>(r, playCols)),
     settings: { ...emptySettings(), steamId: (rows.user_settings?.[0]?.steam_id as string | null | undefined) ?? null },
   };
 }
@@ -207,5 +220,6 @@ export function libraryToRows(library: Library): Required<LibraryRows> {
     year_wraps: library.wraps.map((w) => toRow(w, wrapCols)),
     achievements: library.achievements.map((a) => toRow(a, achievementCols)),
     user_settings: [{ steam_id: library.settings.steamId }],
+    play_sessions: library.plays.map((p) => toRow(p, playCols)),
   };
 }

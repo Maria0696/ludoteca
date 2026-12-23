@@ -1,7 +1,7 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { activeYears, compareLine, computeYear } from "../../src/lib/anuario";
 import { createBackup, parseBackup, planImport, resolveImport } from "../../src/lib/backup";
-import { type Copy, type Game, type Library, type YearWrap, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
+import { type Copy, type Game, type Library, type PlayRecord, type YearWrap, createCopy, createGame, emptyLibrary } from "../../src/lib/model";
 import { loadDemo, openApp, seedDemo, seedLibrary } from "./helpers";
 
 /* Anuario: el resumen de cada año, calculado de las fechas que hay y congelado al cerrarlo. */
@@ -432,4 +432,97 @@ test("«Guardado el» dice el día de Madrid, aunque en UTC aún sea el día ant
   await openApp(page, "/anuario");
   const years = page.getByRole("region", { name: "Tus años" });
   await expect(years.getByRole("link", { name: /^2025/ })).toContainText("Guardado el 1 ene 2026");
+});
+
+/* Las horas cronometradas del año: la suma de las partidas que empezaron en él, y su mejor mes. */
+
+const partida = (gameId: string, startedAt: string, minutes: number): PlayRecord => ({ id: crypto.randomUUID(), gameId, startedAt, minutes, createdAt: startedAt });
+
+test("el año suma sus partidas cronometradas y su mejor mes; lo de demostración no cuenta", () => {
+  const hades = game("Hades");
+  const celeste = game("Celeste");
+  const demo = game("Spiritfarer", { demo: true });
+  const library: Library = {
+    ...lib([hades, celeste, demo]),
+    plays: [
+      partida(hades.id, "2026-11-15T18:00:00+01:00", 120),
+      partida(hades.id, "2026-11-16T18:00:00+01:00", 80),
+      partida(celeste.id, "2026-03-10T18:00:00+01:00", 100),
+      partida(celeste.id, "2025-12-10T18:00:00+01:00", 500),
+      partida(demo.id, "2026-06-10T18:00:00+02:00", 900),
+    ],
+  };
+  expect(computeYear(library, 2026).plays).toEqual({ minutes: 300, bestMonth: 10 });
+  // Sin partidas en el año, el anuario no trae la parte de partidas (como los años congelados de antes).
+  expect("plays" in computeYear(library, 2024)).toBe(false);
+});
+
+/** Deja como partidas guardadas solo estas, del juego de ese título. */
+async function seedPlays(page: Page, title: string, plays: { startedAt: string; minutes: number }[]) {
+  await page.evaluate(
+    ({ title, plays }) =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.oncomplete = () => resolve();
+          const store = tx.objectStore("library");
+          const req = store.get("data");
+          req.onsuccess = () => {
+            const value = req.result;
+            const g = value.games.find((x: { title: string }) => x.title === title);
+            value.plays = plays.map((p) => ({ id: crypto.randomUUID(), gameId: g.id, createdAt: p.startedAt, ...p }));
+            store.put(value, "data");
+          };
+        };
+      }),
+    { title, plays },
+  );
+}
+
+test("el Anuario cuenta las horas cronometradas del año y el mejor mes", async ({ page }) => {
+  await openYear(page, { Hades: { finishedAt: "2026-05-01" } });
+  await seedPlays(page, "Hades", [
+    { startedAt: "2026-11-15T18:00:00+01:00", minutes: 200 },
+    { startedAt: "2026-03-10T18:00:00+01:00", minutes: 100 },
+  ]);
+  await openApp(page, "/anuario/2026");
+  await pause(page);
+  const n = await total(page);
+  for (let i = 1; i < n && !(await screen(page).textContent())?.includes("cronometr"); i++) await page.keyboard.press("ArrowRight");
+  await expect(screen(page)).toContainText("Este año cronometraste5 horas");
+  await expect(screen(page)).toContainText("noviembre");
+});
+
+test("un año congelado sin partidas se sigue viendo igual", async ({ page }) => {
+  await openYear(page, { Hades: { finishedAt: "2026-05-01" } });
+  // El 2025 guardado antes de las partidas: su resumen no trae «plays».
+  const frozen = wrap(2025, { data: computeYear(lib([game("Celeste", { finishedAt: "2025-03-01" })]), 2025) });
+  expect("plays" in frozen.data).toBe(false);
+  await page.evaluate(
+    (w) =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("library", "readwrite");
+          tx.oncomplete = () => resolve();
+          const store = tx.objectStore("library");
+          const req = store.get("data");
+          req.onsuccess = () => {
+            const value = req.result;
+            value.wraps = [w];
+            store.put(value, "data");
+          };
+        };
+      }),
+    frozen,
+  );
+  await openApp(page, "/anuario/2025");
+  await pause(page);
+  const n = await total(page);
+  for (let i = 1; i < n; i++) {
+    await expect(screen(page)).not.toContainText("cronometr");
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(screen(page)).toContainText("Guardado el");
 });

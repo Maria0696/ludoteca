@@ -1,4 +1,4 @@
-import type { Copy, Game, GameAchievements, Library, SagaExtra, Settings, WishItem, YearWrap } from "../model";
+import type { Copy, Game, GameAchievements, Library, PlayRecord, SagaExtra, Settings, WishItem, YearWrap } from "../model";
 
 export type StorageMode = "local" | "supabase";
 
@@ -13,6 +13,8 @@ export interface Changes {
   achievements?: GameAchievements[];
   /** Conjuntos de logros de `achievements` que cambian de plataforma (mismo id): se actualizan en su sitio. */
   achievementsMoved?: string[];
+  /** Partidas cronometradas (si ya está, se sustituye). */
+  plays?: PlayRecord[];
   /** Si viene, sustituye los ajustes (el perfil de Steam). */
   settings?: Settings;
 }
@@ -29,7 +31,8 @@ export interface Repository {
   deleteCopy(id: string): Promise<void>;
   deleteWish(id: string): Promise<void>;
   deleteExtra(id: string): Promise<void>;
-  /** Borra todos los juegos, sus copias y los juegos de saga que no tienes; los deseos no se tocan. */
+  deletePlay(id: string): Promise<void>;
+  /** Borra todos los juegos, sus copias, sus partidas y los juegos de saga que no tienes; los deseos no se tocan. */
   deleteAllGames(): Promise<void>;
   /** Elimina todos los registros marcados como demostración. */
   deleteDemo(): Promise<void>;

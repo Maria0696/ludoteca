@@ -22,6 +22,11 @@ export interface PlaySession {
   capped?: boolean;
   /** Cuándo se pausó (ms): para proponer «Paré a las…» al ajustar el tiempo con la hora. */
   pausedAt?: number;
+  /**
+   * Cuándo empezó de verdad (ms), con pausas y todo: para guardar la partida. Lo cambia corregir con la hora de empezar;
+   * corregir solo los minutos, no. Las partidas empezadas antes de guardarlo no lo tienen (ver `sessionStart`).
+   */
+  firstStartedAt?: number;
 }
 
 /** Cada cuánto tiempo jugado se pregunta «¿Sigues jugando?», por si se olvidó pararlo. */
@@ -48,6 +53,7 @@ function parse(raw: string | null): PlaySession | null {
       checkAt: typeof s.checkAt === "number" ? s.checkAt : undefined,
       capped: s.capped === true || undefined,
       pausedAt: typeof s.pausedAt === "number" ? s.pausedAt : undefined,
+      firstStartedAt: typeof s.firstStartedAt === "number" ? s.firstStartedAt : undefined,
     };
   } catch {
     return null;
@@ -97,17 +103,23 @@ export const isAsking = (s: PlaySession, now = Date.now()) => s.runningSince != 
 export const startedAt = (s: PlaySession, now = Date.now()) => (s.runningSince != null ? now : (s.pausedAt ?? now)) - elapsedMs(s, now);
 
 /**
+ * Cuándo empezó la partida (ms, redondeado al minuto), para guardarla: la hora real si se sabe; si no, como si no hubiera
+ * habido pausas.
+ */
+export const sessionStart = (s: PlaySession, now = Date.now()) => Math.round((s.firstStartedAt ?? startedAt(s, now)) / 60000) * 60000;
+
+/**
  * Corrige lo jugado («se me olvidó pausar», «empecé antes»): en pausa sigue en pausa; corriendo, sigue contando desde ahí.
  * Devuelve cómo estaba, para «Deshacer».
  */
-export function setPlayed(ms: number): PlaySession | null {
+export function setPlayed(ms: number, start?: number): PlaySession | null {
   const s = snapshot();
   if (!s) return null;
   const played = Math.max(0, Math.round(ms));
   const running = s.runningSince != null;
   // Si lo pone por encima de la pregunta de las 3 h, la siguiente, dentro de otras 3 h.
   const checkAt = played >= checkpoint(s) ? played + CHECK_MS : s.checkAt;
-  save({ ...s, accMs: running ? 0 : played, runningSince: running ? Date.now() - played : null, checkAt });
+  save({ ...s, accMs: running ? 0 : played, runningSince: running ? Date.now() - played : null, checkAt, firstStartedAt: start ?? s.firstStartedAt });
   return s;
 }
 
@@ -132,7 +144,8 @@ export function stoppedEarlier() {
 
 /** Empieza a contar la partida de un juego (si ya había otra, la sustituye: quien llama lo evita). */
 export function startSession(game: { id: string; title: string; coverUrl?: string | null }) {
-  save({ gameId: game.id, title: game.title, cover: game.coverUrl ?? null, runningSince: Date.now(), accMs: 0 });
+  const now = Date.now();
+  save({ gameId: game.id, title: game.title, cover: game.coverUrl ?? null, runningSince: now, accMs: 0, firstStartedAt: now });
 }
 
 /** Pausa: guarda lo jugado y deja de contar. */

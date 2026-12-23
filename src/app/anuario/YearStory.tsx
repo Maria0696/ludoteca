@@ -32,6 +32,7 @@ const PALETTE: Record<string, { bg: string; ink: string; accent: string; mark: s
   ludoteca: { bg: "#3d7bff", ink: "#ffffff", accent: "#ffd76a", mark: "#7fa6ff" },
   resumen: { bg: "#12101f", ink: "#f3ead2", accent: "#ffd76a", mark: "#f3ead2" },
   logros: { bg: "#00c2a8", ink: "#021a16", accent: "#ffd76a", mark: "#3de0c8" },
+  horas: { bg: "#c6ff3d", ink: "#141a00", accent: "#7b5cff", mark: "#c6ff3d" },
 };
 
 type Screen = { key: string; label: string; body: ReactNode };
@@ -229,6 +230,29 @@ function buildScreens(data: YearWrapData, before: YearWrapData | null, summary: 
               {completed.length > 0 && <span className={styles.lead}>Completaste al 100 %: {listed(completed.map((g) => g.title))}.</span>}
             </p>
           )}
+        </>
+      ),
+    });
+  }
+  if (data.plays) {
+    const { minutes, bestMonth } = data.plays;
+    const inHours = minutes >= 60;
+    const n = inHours ? Math.round(minutes / 60) : minutes;
+    screens.push({
+      key: "horas",
+      label: "Tus horas",
+      body: (
+        <>
+          <h2 className={styles.sentence}>
+            <span className={styles.line}>Este año cronometraste</span>
+            <span className={styles.giantRow}>
+              <Giant chars={String(n).length}>
+                <Score value={n} />
+              </Giant>{" "}
+              <span className={styles.unit}>{inHours ? (n === 1 ? "hora" : "horas") : n === 1 ? "minuto" : "minutos"}</span>
+            </span>
+          </h2>
+          {bestMonth != null && <p className={styles.lead}>Sobre todo en {monthName(bestMonth)}.</p>}
         </>
       ),
     });

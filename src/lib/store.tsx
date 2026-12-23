@@ -14,6 +14,7 @@ import {
   type NewGameInput,
   type NewExtraInput,
   type GameAchievements,
+  type PlayRecord,
   type SagaExtra,
   type WishItem,
   type YearWrap,
@@ -67,6 +68,12 @@ interface Actions {
   markPlayedToday(id: string): void;
   /** Suma una partida cronometrada a sus horas y la anota como jugada hoy (con «Deshacer»). */
   addPlayTime(id: string, minutes: number): void;
+  /** Guarda una partida cronometrada (al sumarla a las horas). No toca las horas: eso es `addPlayTime`. */
+  addPlay(gameId: string, startedAt: string, minutes: number): PlayRecord | null;
+  /** Borra una partida (no resta horas) y la devuelve, para «Deshacer». */
+  deletePlay(id: string): PlayRecord | null;
+  /** Vuelve a poner una partida borrada. */
+  restorePlay(play: PlayRecord): void;
   deleteGame(id: string): void;
   /** Vacía la biblioteca; si no lo consigue del todo, avisa con un error. */
   deleteAllGames(): Promise<void>;
@@ -520,11 +527,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         if (!game) return;
         const copies = before.copies.filter((c) => c.gameId === id);
         const achievements = before.achievements.filter((a) => a.gameId === id);
+        const plays = before.plays.filter((p) => p.gameId === id);
         commit({
           ...before,
           games: before.games.filter((g) => g.id !== id),
           copies: before.copies.filter((c) => c.gameId !== id),
           achievements: before.achievements.filter((a) => a.gameId !== id),
+          plays: before.plays.filter((p) => p.gameId !== id),
         });
         void persist((r) => r.deleteGame(id));
         toast(`«${game.title}» eliminado de la biblioteca`, {
@@ -533,8 +542,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
             label: "Deshacer",
             onClick: () => {
               const now = libRef.current;
-              commit({ ...now, games: [...now.games, game], copies: [...now.copies, ...copies], achievements: [...now.achievements, ...achievements] });
-              void persist((r) => r.save({ games: [game], copies, achievements }));
+              commit({ ...now, games: [...now.games, game], copies: [...now.copies, ...copies], achievements: [...now.achievements, ...achievements], plays: [...now.plays, ...plays] });
+              void persist((r) => r.save({ games: [game], copies, achievements, plays }));
             },
           },
         });
@@ -550,6 +559,28 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         const copy = libRef.current.copies.find((c) => c.id === id);
         if (!copy) return;
         void saveCopy({ ...copy, ...patch, id, updatedAt: nowIso() });
+      },
+
+      addPlay(gameId, startedAt, minutes) {
+        if (!findGame(gameId) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return null;
+        const play: PlayRecord = { id: newId(), gameId, startedAt, minutes, createdAt: nowIso() };
+        commit({ ...libRef.current, plays: [...libRef.current.plays, play] });
+        void persist((r) => r.save({ plays: [play] }));
+        return play;
+      },
+
+      deletePlay(id) {
+        const play = libRef.current.plays.find((p) => p.id === id);
+        if (!play) return null;
+        commit({ ...libRef.current, plays: libRef.current.plays.filter((p) => p.id !== id) });
+        void persist((r) => r.deletePlay(id));
+        return play;
+      },
+
+      restorePlay(play) {
+        if (!findGame(play.gameId) || libRef.current.plays.some((p) => p.id === play.id)) return;
+        commit({ ...libRef.current, plays: [...libRef.current.plays, play] });
+        void persist((r) => r.save({ plays: [play] }));
       },
 
       deleteCopy(id) {
@@ -795,9 +826,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       async loadDemo() {
         const repo = repoRef.current;
         if (!repo) return;
-        // La demostración no trae logros ni perfil: no pisa los tuyos.
-        const { games, copies, wishlist, extras, wraps } = createDemoLibrary();
-        await repo.save({ games, copies, wishlist, extras, wraps });
+        // La demostración no trae logros ni perfil: no pisa los tuyos. Sí unas partidas de sus juegos.
+        const { games, copies, wishlist, extras, wraps, plays } = createDemoLibrary();
+        await repo.save({ games, copies, wishlist, extras, wraps, plays });
         commit(await repo.load());
       },
 

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { type PlayRecord, createGame } from "../../src/lib/model";
 import { criticScore } from "../../src/lib/stats";
-import { loadDemo, openApp, seedDemo } from "./helpers";
+import { loadDemo, openApp, seedDemo, seedLibrary } from "./helpers";
 
 /* Estadísticas: lo que cuenta cada sección, con los datos de demostración. */
 
@@ -114,4 +115,48 @@ test("un juego sin nota de Metacritic cuenta con la de IGDB, en las joyas y en l
   await expect(gems.first().locator("[data-score]")).toHaveText("97");
   await expect(gems.nth(1)).not.toContainText("nota de IGDB");
   await expect(page.getByRole("region", { name: "Nota de la crítica" })).toContainText(/en 21 juegos con nota\. Una es de IGDB, porque no tiene la de Metacritic\./);
+});
+
+/* «Horas por mes»: de lo cronometrado, una barra por mes; al tocarla, sus horas y lo que más jugaste. */
+
+const partida = (gameId: string, startedAt: string, minutes: number): PlayRecord => ({ id: crypto.randomUUID(), gameId, startedAt, minutes, createdAt: startedAt });
+
+test("horas por mes: una barra por mes con sus horas y el juego estrella", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-23T12:00:00+01:00") });
+  const hades = createGame({ title: "Hades" });
+  const celeste = createGame({ title: "Celeste" });
+  await seedLibrary(page, {
+    games: [hades, celeste],
+    copies: [],
+    plays: [
+      partida(hades.id, "2026-11-10T18:00:00+01:00", 90),
+      partida(celeste.id, "2026-11-12T18:00:00+01:00", 30),
+      partida(celeste.id, "2026-12-01T18:00:00+01:00", 60),
+    ],
+  });
+  await openApp(page, "/estadisticas");
+  const panel = page.getByRole("region", { name: "Horas por mes" });
+  await expect(panel).toContainText("Últimos 12 meses · 3 h");
+  const bars = panel.getByRole("button", { name: /de 202[56]:/ });
+  await expect(bars).toHaveCount(12);
+  await expect(bars.first()).toHaveAccessibleName("Enero de 2026: sin partidas");
+  // Al abrir, el mes de ahora, elegido.
+  const dic = panel.getByRole("button", { name: "Diciembre de 2026: 1 h · Celeste" });
+  await expect(dic).toHaveAttribute("aria-pressed", "true");
+  const detail = panel.getByRole("status");
+  await expect(detail).toContainText("Diciembre de 2026 · 1 h");
+  await expect(detail).toContainText("Lo que más jugaste: Celeste (1 h)");
+  await panel.getByRole("button", { name: "Noviembre de 2026: 2 h · Hades" }).click();
+  await expect(detail).toContainText("Noviembre de 2026 · 2 h");
+  await expect(detail).toContainText("Lo que más jugaste: Hades (1 h 30 min)");
+  await panel.getByRole("button", { name: "Junio de 2026: sin partidas" }).click();
+  await expect(detail).toContainText("Ese mes no cronometraste nada.");
+  await expect(panel).toContainText("Solo cuenta lo cronometrado");
+});
+
+test("sin partidas no sale «Horas por mes»", async ({ page }) => {
+  await seedLibrary(page, { games: [createGame({ title: "Hades" })], copies: [] });
+  await openApp(page, "/estadisticas");
+  await expect(page.getByRole("region", { name: "Marcador" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Horas por mes" })).toHaveCount(0);
 });
