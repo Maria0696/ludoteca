@@ -190,7 +190,8 @@ export function achievementsOfYear(
   const sets = (gameId: string) => list.filter((g) => g.gameId === gameId && g.total > 0).length;
   const completed = [...done].map(([gameId, { platforms, date }]) => {
     const title = titles.get(gameId)!;
-    const names = PLATFORMS.filter((p) => platforms.includes(p)).map((p) => PLATFORM_LABEL[p]);
+    // Dentro de la frase, «a mano» va en minúscula: «Hades (Steam y a mano)».
+    const names = PLATFORMS.filter((p) => platforms.includes(p)).map((p) => (p === "mano" ? "a mano" : PLATFORM_LABEL[p]));
     return { gameId, title: sets(gameId) > 1 ? `${title} (${names.join(" y ")})` : title, date };
   });
   completed.sort((a, b) => a.date.localeCompare(b.date));

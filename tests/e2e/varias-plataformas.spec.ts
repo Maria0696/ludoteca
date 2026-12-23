@@ -4,6 +4,7 @@ import { type Achievement, type GameAchievements, type Library, createCopy, crea
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBackup, parseBackup, planImport, resolveImport } from "../../src/lib/backup";
 import { libraryFromRows, libraryToRows, SupabaseRepository } from "../../src/lib/repo/supabase";
+import { oneAtATime } from "../../src/lib/one-at-a-time";
 import { openApp } from "./helpers";
 
 /* Un juego con logros en varias plataformas: Steam, PlayStation y a mano, cada uno con su conjunto. */
@@ -203,6 +204,42 @@ test("con logros de Steam y de PlayStation, la ficha los enseña en pestañas", 
   await expect(page.getByText("Steam 30/49 · PS 49/49 ★")).toBeVisible();
 });
 
+test("las pestañas apuntan a su panel, y la que no se ve no apunta a nada", async ({ page }) => {
+  const hades = await seedHades(page);
+  await openApp(page, `/juego/${hades.id}`);
+  const panel = await logros(page).getByRole("tabpanel").getAttribute("id");
+  await expect(logros(page).getByRole("tab", { name: /^Steam/ })).toHaveAttribute("aria-controls", panel!);
+  await expect(logros(page).getByRole("tab", { name: /^PlayStation/ })).not.toHaveAttribute("aria-controls");
+});
+
+test("cambiar de pestaña no le pide nada al servidor", async ({ page }) => {
+  const hades = await seedHades(page);
+  await openApp(page, `/juego/${hades.id}`);
+  await expect(logros(page).getByRole("tab", { name: /^Steam/ })).toHaveAttribute("aria-selected", "true");
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes(`/juego/${hades.id}`)) asked.push(r.url());
+  });
+  await logros(page).getByRole("tab", { name: /^PlayStation/ }).click();
+  await expect(page).toHaveURL(/logros=playstation/);
+  await expect(logros(page).getByRole("tabpanel")).toContainText("49 de 49");
+  expect(asked).toEqual([]);
+});
+
+test("en la pestaña «A mano», con trofeos ya traídos, no se ofrece traerlos otra vez", async ({ page }) => {
+  const hades = createGame({ title: "Hades" });
+  await seed(page, {
+    ...emptyLibrary(),
+    games: [hades],
+    copies: [createCopy(hades.id, { platform: "PS5", format: "digital" })],
+    achievements: [set(hades.id, "mano", 2, 1), set(hades.id, "playstation", 2, 2)],
+  });
+  await openApp(page, `/juego/${hades.id}?logros=mano`);
+  await expect(logros(page).getByRole("tab", { name: /^A mano/ })).toHaveAttribute("aria-selected", "true");
+  await expect(logros(page).getByRole("tabpanel")).toContainText("1 de 2");
+  await expect(logros(page).getByRole("button", { name: "Traer de PlayStation" })).toHaveCount(0);
+});
+
 test("?logros=playstation abre esa pestaña, y una que no existe abre la primera", async ({ page }) => {
   const hades = await seedHades(page);
   await openApp(page, `/juego/${hades.id}?logros=playstation`);
@@ -232,8 +269,10 @@ test("un juego con logros de Steam y copia de PS5 ofrece «Traer de PlayStation�
   await openApp(page, `/juego/${hades.id}`);
   await logros(page).getByRole("button", { name: "Traer de PlayStation" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(logros(page).getByRole("tab", { name: "PlayStation 2 / 2 ★" })).toBeVisible();
+  // Se abre la pestaña de lo traído, con el foco en su «Mirar ahora».
+  await expect(logros(page).getByRole("tab", { name: "PlayStation 2 / 2 ★" })).toHaveAttribute("aria-selected", "true");
   await expect(logros(page).getByRole("tab", { name: "Steam 1 / 3" })).toBeVisible();
+  await expect(logros(page).getByRole("tabpanel").getByRole("button", { name: "Mirar ahora" })).toBeFocused();
   await expect.poll(async () => (await stored(page)).achievements.map((a) => achievementPlatform(a)).sort()).toEqual(["playstation", "steam"]);
 });
 
@@ -324,6 +363,10 @@ test("achievementsOfYear suma los dos conjuntos y nombra el juego una vez con su
     { gameId: hades.id, title: "Hades (Steam y PlayStation)", date: late },
   ]);
 
+  // «a mano», en minúscula dentro de la frase.
+  const manoDone = set(celeste.id, "mano", 1, 1);
+  expect(achievementsOfYear([celesteDone, manoDone], [celeste], 2026).completed[0].title).toBe("Celeste (Steam y a mano)");
+
   const onlyPsn = achievementsOfYear([steamHalf, psnDone], [hades], 2026);
   expect(onlyPsn.count).toBe(3);
   expect(onlyPsn.completed).toEqual([{ gameId: hades.id, title: "Hades (PlayStation)", date: late }]);
@@ -393,4 +436,27 @@ test("una copia de seguridad pisa el conjunto de su plataforma, no el que ahora 
   // Si sigue siendo de la misma plataforma, lo pisa con su mismo id.
   const same = { ...emptyLibrary(), games: [hades], achievements: [{ ...manual, unlocked: 0 }] };
   expect(resolveImport(planImport(same, parsed.backup), {}).achievements).toEqual([manual]);
+});
+
+test("los guardados de logros van de uno en uno: el segundo espera a que acabe el primero", async () => {
+  const queue = oneAtATime();
+  const log: string[] = [];
+  let release!: () => void;
+  const first = queue(async () => {
+    log.push("empieza 1");
+    await new Promise<void>((r) => (release = r));
+    log.push("acaba 1");
+  });
+  const second = queue(async () => {
+    log.push("empieza 2");
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  expect(log).toEqual(["empieza 1"]);
+  release();
+  await Promise.all([first, second]);
+  expect(log).toEqual(["empieza 1", "acaba 1", "empieza 2"]);
+  // Un fallo no para la cola.
+  await queue(() => Promise.reject(new Error("falla"))).catch(() => {});
+  await queue(async () => void log.push("sigue"));
+  expect(log.at(-1)).toBe("sigue");
 });
