@@ -1,5 +1,6 @@
 import { type Copy, type Game, type Library, type Mood, PLATFORM_FAMILIES } from "./model";
 import { achievementsOfYear } from "./achievements";
+import { yearPlays } from "./plays";
 import { finishDates } from "./runs";
 
 /*
@@ -32,6 +33,11 @@ export type YearWrapData = {
    * congelados antes de los logros no lo traen.
    */
   achievements?: { count: number; completed: WrapGame[]; rarest: { title: string; name: string; percent: number } | null };
+  /**
+   * Lo cronometrado del año: los minutos de las partidas que empezaron en él y su mes con más (0 = enero). Solo si
+   * hubo alguna; los años congelados antes del historial de partidas no lo traen.
+   */
+  plays?: { minutes: number; bestMonth: number | null };
 };
 
 const inYear = (date: string | null | undefined, year: number) => date != null && date.slice(0, 4) === String(year);
@@ -123,6 +129,7 @@ export function computeYear(library: Library, year: number): YearWrapData {
       line: profileLine(genres[0]),
     },
     ...achievementsPart(library, games, year),
+    ...playsPart(library, games, year),
     library: {
       copies: ofYear.length,
       newGames: [...firstAcquired.values()].filter((d) => inYear(d, year)).length,
@@ -140,6 +147,13 @@ function achievementsPart(library: Library, games: Game[], year: number): Pick<Y
   if (!y.count) return {};
   const byId = new Map(games.map((g) => [g.id, g]));
   return { achievements: { count: y.count, completed: y.completed.map((c) => ({ ...wrapGame(byId.get(c.gameId)!, c.date.slice(0, 10)), title: c.title })), rarest: y.rarest } };
+}
+
+/** La parte de partidas del año, solo si cronometraste alguna (de juegos que no son de demostración). */
+function playsPart(library: Library, games: Game[], year: number): Pick<YearWrapData, "plays"> {
+  const ids = new Set(games.map((g) => g.id));
+  const y = yearPlays((library.plays ?? []).filter((p) => ids.has(p.gameId)), year);
+  return y.minutes > 0 ? { plays: y } : {};
 }
 
 /** Si el año tiene algo que contar: algún terminado, empezado o copia. */
