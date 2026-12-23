@@ -478,6 +478,7 @@
 }
 .hoursHead > span {
   color: var(--muted);
+  font-size: var(--size-meta);
 }
 .hoursBars,
 .hoursMonths {
@@ -499,6 +500,7 @@
 }
 .hoursNum {
   color: var(--muted);
+  font-size: var(--size-note);
   text-align: center;
   white-space: nowrap;
 }
@@ -522,6 +524,7 @@
 }
 .hoursMonths {
   color: var(--faint);
+  font-size: var(--size-note);
   text-align: center;
 }
 .hoursMonths [data-elegido] {
@@ -529,6 +532,7 @@
 }
 .hoursDetail {
   display: grid;
+  font-size: var(--size-body);
   gap: 4px;
   padding: 12px 14px;
   background: var(--raised);
@@ -547,7 +551,6 @@
     visibility: hidden;
   }
   .hoursMonths span {
-    font-size: 18px;
     overflow: hidden;
   }
 }
