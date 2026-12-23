@@ -2,6 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { createBackup, parseBackup, planImport, resolveImport } from "../../src/lib/backup";
 import { type Game, type Library, type PlayRecord, createGame, emptyLibrary, playRecordSchema } from "../../src/lib/model";
 import { libraryFromRows, libraryToRows } from "../../src/lib/repo/supabase";
+import { hoursByMonth, localMonth, playsOfGame, yearPlays } from "../../src/lib/plays";
 import { openApp } from "./helpers";
 
 /*
@@ -133,4 +134,65 @@ test("eliminar todos los juegos se lleva también sus partidas", async ({ page }
   await dialog.getByRole("button", { name: /^Eliminar (1 juego|tu juego)/ }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(async () => (await stored(page)).plays).toEqual([]);
+});
+
+/* Las sumas: por juego, por mes y por año, en hora de aquí (las pruebas puras corren con la hora de la CI, en UTC). */
+
+const MADRID = "Europe/Madrid";
+
+test("una partida cuenta en el mes en que empezó, en hora de aquí", () => {
+  const hades = createGame({ title: "Hades" });
+  const lib: Library = { ...emptyLibrary(), games: [hades], plays: [play(hades.id, { startedAt: "2026-11-30T23:30:00+01:00", minutes: 120 })] };
+  const months = hoursByMonth(lib, new Date("2026-12-23T12:00:00+01:00"), 12, MADRID);
+  expect(months.find((m) => m.month === "2026-11")?.minutes).toBe(120);
+  expect(months.find((m) => m.month === "2026-12")?.minutes).toBe(0);
+  // El 1 de diciembre a las 00:30 aquí es aún 30 de noviembre en UTC: cuenta en diciembre.
+  expect(localMonth("2026-12-01T00:30:00+01:00", MADRID)).toBe("2026-12");
+  expect(localMonth("2026-12-01T00:30:00+01:00", "UTC")).toBe("2026-11");
+});
+
+test("horas por mes: 12 meses, del más viejo al de ahora, con el juego estrella de cada uno", () => {
+  const hades = createGame({ title: "Hades" });
+  const celeste = createGame({ title: "Celeste" });
+  const lib: Library = {
+    ...emptyLibrary(),
+    games: [hades, celeste],
+    plays: [
+      play(celeste.id, { startedAt: "2026-11-10T18:00:00+01:00", minutes: 30 }),
+      play(hades.id, { startedAt: "2026-11-12T18:00:00+01:00", minutes: 90 }),
+      play(celeste.id, { startedAt: "2026-12-02T18:00:00+01:00", minutes: 60 }),
+      // Hace más de 12 meses: no sale.
+      play(hades.id, { startedAt: "2025-12-02T18:00:00+01:00", minutes: 60 }),
+    ],
+  };
+  const months = hoursByMonth(lib, new Date("2026-12-23T12:00:00+01:00"), 12, MADRID);
+  expect(months.map((m) => m.month)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
+  expect(months[10]).toEqual({ month: "2026-11", minutes: 120, top: { gameId: hades.id, title: "Hades", minutes: 90 } });
+  expect(months[11].top?.title).toBe("Celeste");
+  expect(months[0]).toEqual({ month: "2026-01", minutes: 0, top: null });
+});
+
+test("horas por mes: el juego estrella de un juego borrado sale como «Juego borrado»", () => {
+  const lib: Library = { ...emptyLibrary(), plays: [play("ya-no-esta", { startedAt: "2026-12-02T18:00:00+01:00", minutes: 60 })] };
+  const [december] = hoursByMonth(lib, new Date("2026-12-23T12:00:00+01:00"), 1, MADRID);
+  expect(december.top).toEqual({ gameId: "ya-no-esta", title: "Juego borrado", minutes: 60 });
+});
+
+test("el año: sus horas y el mejor mes; sin partidas, nada", () => {
+  const plays = [
+    play("a", { startedAt: "2026-11-02T18:00:00+01:00", minutes: 200 }),
+    play("a", { startedAt: "2026-03-02T18:00:00+01:00", minutes: 100 }),
+    // La Nochevieja de 2025 a las 23:30 aquí: cuenta en 2025, aunque acabe en 2026.
+    play("a", { startedAt: "2025-12-31T23:30:00+01:00", minutes: 90 }),
+  ];
+  expect(yearPlays(plays, 2026, MADRID)).toEqual({ minutes: 300, bestMonth: 10 });
+  expect(yearPlays(plays, 2025, MADRID)).toEqual({ minutes: 90, bestMonth: 11 });
+  expect(yearPlays(plays, 2024, MADRID)).toEqual({ minutes: 0, bestMonth: null });
+});
+
+test("las partidas de un juego, de la más nueva a la más vieja", () => {
+  const older = play("a", { startedAt: "2026-11-02T18:00:00+01:00" });
+  const newer = play("a", { startedAt: "2026-12-02T18:00:00+01:00" });
+  const other = play("b");
+  expect(playsOfGame([older, other, newer], "a")).toEqual([newer, older]);
 });
