@@ -67,10 +67,21 @@ sus minutos, en la ficha del juego, y cuántas horas juega cada mes.
 8. **Anuario:** las horas cronometradas del año y el mejor mes. Los años ya congelados guardan su resumen: los campos nuevos
    son opcionales y no se recalculan.
 
-## Lo que decide la demo
+## Lo que eligió María en la demo (2026-12-23)
 
-Cómo se ven «Tus partidas» en la ficha y «Horas por mes» en Estadísticas: 2 o 3 opciones jugables en una página privada,
-y María elige antes de construirlo.
+Demo: https://claude.ai/artifact/WCgh7KAABwEmQdHd9qWC29
+
+- **Ficha: B, el calendario.**
+  - El mes con los días jugados en verde, más claro cuanto más rato.
+  - Encima, ‹ › para cambiar de mes, con el nombre del mes y su resumen («6 partidas · 7 h 30 min»).
+  - Al tocar un día, salen debajo sus partidas, cada una con su papelera.
+  - Esto sustituye a «las últimas 5 y Ver las N» del punto 6.
+  - Se abre en el mes y el día de la última partida.
+- **Estadísticas: A, las barras de pie.**
+  - 12 barras con las horas encima y el mes debajo.
+  - Al tocar una, debajo salen su total y lo que más jugaste.
+  - Empieza elegido el mes de ahora.
+- Descartadas: en la ficha, A (lista) y C (por meses); en Estadísticas, B (filas por mes).
 
 ## Lo que queda a quien lo construya
 
