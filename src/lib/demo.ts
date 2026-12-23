@@ -1,5 +1,5 @@
 import { demoBackdropUrl, demoCoverUrl } from "./demo-art";
-import type { Copy, Game, GameStatus, Library, Mood, PlayMode, WishItem } from "./model";
+import type { Copy, Game, GameStatus, Library, Mood, PlayMode, PlayRecord, WishItem } from "./model";
 import { newId } from "./model";
 
 /*
@@ -217,5 +217,36 @@ export function createDemoLibrary(today = new Date()): Library {
     demo: true,
   }));
 
-  return { games, copies, wishlist, extras: [], wraps: [], achievements: [], settings: { steamId: null } };
+  return { games, copies, wishlist, extras: [], wraps: [], achievements: [], plays: demoPlays(games, today), settings: { steamId: null } };
+}
+
+/**
+ * Unas partidas cronometradas de los juegos de la demo que estás jugando, repartidas por los últimos meses (siempre
+ * las mismas, para que la demo se vea igual cada vez): para ver «Tus partidas» y las horas por mes.
+ */
+const DEMO_PLAYS: { title: string; daysAgo: number; hour: number; minutes: number }[] = [
+  { title: "Hades", daysAgo: 1, hour: 21, minutes: 45 },
+  { title: "Hades", daysAgo: 3, hour: 22, minutes: 60 },
+  { title: "Hades", daysAgo: 9, hour: 18, minutes: 35 },
+  { title: "Hades", daysAgo: 40, hour: 20, minutes: 90 },
+  { title: "Hades", daysAgo: 75, hour: 19, minutes: 50 },
+  { title: "Spiritfarer", daysAgo: 4, hour: 17, minutes: 70 },
+  { title: "Spiritfarer", daysAgo: 33, hour: 16, minutes: 55 },
+  { title: "Astro Bot", daysAgo: 2, hour: 12, minutes: 40 },
+  { title: "Astro Bot", daysAgo: 60, hour: 11, minutes: 120 },
+  { title: "Stardew Valley", daysAgo: 6, hour: 23, minutes: 100 },
+  { title: "Stardew Valley", daysAgo: 100, hour: 22, minutes: 150 },
+  { title: "Stardew Valley", daysAgo: 130, hour: 21, minutes: 80 },
+  { title: "Mario Kart 8 Deluxe", daysAgo: 9, hour: 20, minutes: 25 },
+  { title: "Mario Kart 8 Deluxe", daysAgo: 150, hour: 19, minutes: 45 },
+];
+
+function demoPlays(games: Game[], today: Date): PlayRecord[] {
+  const byTitle = new Map(games.map((g) => [g.title, g.id]));
+  return DEMO_PLAYS.flatMap((p) => {
+    const gameId = byTitle.get(p.title);
+    if (!gameId) return [];
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - p.daysAgo, p.hour, 5);
+    return [{ id: newId(), gameId, startedAt: start.toISOString(), minutes: p.minutes, createdAt: start.toISOString() }];
+  });
 }

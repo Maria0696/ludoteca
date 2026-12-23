@@ -332,6 +332,18 @@ export const gameAchievementsSchema = z.object({
   updatedAt: z.string(),
 });
 
+/**
+ * Una partida cronometrada, guardada al sumarla a las horas con «Game over»: el juego, cuándo empezó (fecha y hora) y
+ * los minutos que se sumaron. Es un registro aparte: borrarla no resta horas al juego.
+ */
+export const playRecordSchema = z.object({
+  id: z.string().min(1),
+  gameId: z.string().min(1),
+  startedAt: z.iso.datetime({ offset: true }),
+  minutes: z.number().int().min(1).max(1440),
+  createdAt: z.string(),
+});
+
 /** Ajustes que viajan con la biblioteca: de momento, el perfil de Steam (sus 17 cifras) para los logros. */
 export const settingsSchema = z.object({ steamId: z.string().regex(/^\d{17}$/).nullable() });
 
@@ -365,6 +377,7 @@ export type SagaExtra = z.infer<typeof sagaExtraSchema>;
 export type YearWrap = z.infer<typeof yearWrapSchema>;
 export type Achievement = z.infer<typeof achievementSchema>;
 export type GameAchievements = z.infer<typeof gameAchievementsSchema>;
+export type PlayRecord = z.infer<typeof playRecordSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type NewExtraInput = Omit<SagaExtra, "id" | "createdAt" | "updatedAt">;
 
@@ -378,11 +391,13 @@ export interface Library {
   wraps: YearWrap[];
   /** Los logros de Steam de los juegos que los tienen: uno por juego. */
   achievements: GameAchievements[];
+  /** Las partidas cronometradas, de todos los juegos. */
+  plays: PlayRecord[];
   settings: Settings;
 }
 
 export const emptySettings = (): Settings => ({ steamId: null });
-export const emptyLibrary = (): Library => ({ games: [], copies: [], wishlist: [], extras: [], wraps: [], achievements: [], settings: emptySettings() });
+export const emptyLibrary = (): Library => ({ games: [], copies: [], wishlist: [], extras: [], wraps: [], achievements: [], plays: [], settings: emptySettings() });
 
 /*
  * Formato 1 de los datos guardados (hasta noviembre de 2026): «saga» era la franquicia, «series» la saga y

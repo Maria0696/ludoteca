@@ -5,6 +5,7 @@ import {
   type Game,
   type GameAchievements,
   type Library,
+  type PlayRecord,
   type Settings,
   type SagaExtra,
   type WishItem,
@@ -13,6 +14,7 @@ import {
   emptySettings,
   gameAchievementsSchema,
   gameSchema,
+  playRecordSchema,
   settingsSchema,
   sagaExtraSchema,
   newId,
@@ -53,6 +55,8 @@ const backupSchema = z.object({
     wraps: z.array(yearWrapSchema).default([]),
     /** Logros de Steam de los juegos y el perfil para mirarlos; las copias de antes no los traen. */
     achievements: z.array(gameAchievementsSchema).default([]),
+    /** Las partidas cronometradas; las copias de antes no las traen. */
+    plays: z.array(playRecordSchema).default([]),
     settings: settingsSchema.default(emptySettings),
     /** Las copias de cuando había «Mis listas» las traen: se aceptan y no se importan. */
     lists: z.array(z.unknown()).optional(),
@@ -64,6 +68,7 @@ export type Backup = z.infer<typeof backupSchema>;
 export function createBackup(library: Library, options: { includeDemo?: boolean } = {}): Backup {
   const keep = <T extends { demo?: boolean }>(items: T[]) =>
     options.includeDemo ? items : items.filter((i) => !i.demo);
+  const demoGames = new Set(library.games.filter((g) => g.demo).map((g) => g.id));
   return {
     app: BACKUP_APP,
     version: BACKUP_VERSION,
@@ -75,6 +80,8 @@ export function createBackup(library: Library, options: { includeDemo?: boolean 
       extras: keep(library.extras),
       wraps: library.wraps,
       achievements: library.achievements,
+      // Las de los juegos de demostración, solo si van esos juegos.
+      plays: options.includeDemo ? library.plays : library.plays.filter((p) => !demoGames.has(p.gameId)),
       settings: library.settings,
     },
   };
@@ -232,6 +239,8 @@ export interface ImportChanges {
   wraps: YearWrap[];
   /** Los logros de los juegos que se importan (con el id con que quedan guardados). */
   achievements: GameAchievements[];
+  /** Las partidas de los juegos que se importan (con el juego con que quedan guardados). */
+  plays: PlayRecord[];
   settings?: Settings;
 }
 
@@ -244,6 +253,7 @@ export function resolveImport(plan: ImportPlan, decisions: Record<string, Resolu
     extras: plan.newExtras,
     wraps: plan.newWraps,
     achievements: [],
+    plays: [],
     ...(plan.newSettings ? { settings: plan.newSettings } : {}),
   };
   const byKey = new Map(plan.conflicts.map((c) => [c.key, c]));
@@ -286,6 +296,13 @@ export function resolveImport(plan: ImportPlan, decisions: Record<string, Resolu
     // pisa el de su plataforma.
     const other = plan.setPlatforms[a.id] && plan.setPlatforms[a.id] !== achievementPlatform(a);
     out.achievements.push(target === a.gameId && !other ? a : { ...a, id: newId(), gameId: target, updatedAt: stamp });
+  }
+
+  // Como las copias: con su juego, si entra; si va a otro (el tuyo o uno nuevo), con id nuevo.
+  for (const p of plan.backup.data.plays) {
+    const target = gameIdMap.get(p.gameId);
+    if (!target) continue;
+    out.plays.push(target === p.gameId ? p : { ...p, id: newId(), gameId: target });
   }
 
   for (const w of plan.backup.data.wishlist) {

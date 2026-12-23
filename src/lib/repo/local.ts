@@ -95,6 +95,8 @@ export class LocalRepository implements Repository {
       extras,
       wraps: stored?.wraps ?? [],
       achievements: stored?.achievements ?? [],
+      // Lo guardado antes del historial de partidas no las trae.
+      plays: stored?.plays ?? [],
       settings: stored?.settings ?? emptySettings(),
     };
     return structuredClone(this.data);
@@ -117,6 +119,7 @@ export class LocalRepository implements Repository {
       extras: upsert(d.extras, changes.extras),
       wraps: upsertYears(d.wraps, changes.wraps),
       achievements: upsertByGame(d.achievements, changes.achievements),
+      plays: upsert(d.plays, changes.plays),
       settings: changes.settings ?? d.settings,
     }));
   }
@@ -127,7 +130,12 @@ export class LocalRepository implements Repository {
       games: d.games.filter((g) => g.id !== id),
       copies: d.copies.filter((c) => c.gameId !== id),
       achievements: d.achievements.filter((a) => a.gameId !== id),
+      plays: d.plays.filter((p) => p.gameId !== id),
     }));
+  }
+
+  deletePlay(id: string) {
+    return this.commit((d) => ({ ...d, plays: d.plays.filter((p) => p.id !== id) }));
   }
 
   deleteCopy(id: string) {
@@ -143,7 +151,7 @@ export class LocalRepository implements Repository {
   }
 
   deleteAllGames() {
-    return this.commit((d) => ({ ...d, games: [], copies: [], extras: [], achievements: [] }));
+    return this.commit((d) => ({ ...d, games: [], copies: [], extras: [], achievements: [], plays: [] }));
   }
 
   deleteDemo() {
@@ -156,6 +164,7 @@ export class LocalRepository implements Repository {
         extras: d.extras.filter((x) => !x.demo),
         wraps: d.wraps,
         achievements: d.achievements.filter((a) => !demoGames.has(a.gameId)),
+        plays: d.plays.filter((p) => !demoGames.has(p.gameId)),
         settings: d.settings,
       };
     });

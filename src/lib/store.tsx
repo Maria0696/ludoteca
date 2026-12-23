@@ -795,9 +795,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       async loadDemo() {
         const repo = repoRef.current;
         if (!repo) return;
-        // La demostración no trae logros ni perfil: no pisa los tuyos.
-        const { games, copies, wishlist, extras, wraps } = createDemoLibrary();
-        await repo.save({ games, copies, wishlist, extras, wraps });
+        // La demostración no trae logros ni perfil: no pisa los tuyos. Sí unas partidas de sus juegos.
+        const { games, copies, wishlist, extras, wraps, plays } = createDemoLibrary();
+        await repo.save({ games, copies, wishlist, extras, wraps, plays });
         commit(await repo.load());
       },
 
