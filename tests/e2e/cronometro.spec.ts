@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { type Game, createCopy, createGame } from "../../src/lib/model";
+import { type Game, type PlayRecord, createCopy, createGame } from "../../src/lib/model";
 import { clockLabel, minutesLabel } from "../../src/lib/play-session";
 import { openApp, reloadApp, seedLibrary } from "./helpers";
 
@@ -310,4 +310,100 @@ test("con la hora, corriendo: cuenta desde esa hora y sigue contando", async ({ 
   await byTime.getByRole("button", { name: "Guardar" }).click();
   await expect(hud(page).getByRole("timer")).toHaveText(/^00:40:0\d$/);
   await expect(hud(page)).toContainText("Jugando");
+});
+
+/* Al sumar a las horas, la partida queda guardada: juego, cuándo empezó y los minutos (idea 50). */
+
+/** Las partidas guardadas en este navegador. */
+const storedPlays = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<PlayRecord[]>((resolve) => {
+        const open = indexedDB.open("ludoteca", 1);
+        open.onsuccess = () => {
+          const req = open.result.transaction("library", "readonly").objectStore("library").get("data");
+          req.onsuccess = () => resolve(req.result?.plays ?? []);
+        };
+      }),
+  );
+
+test("al sumar a las horas, la partida queda guardada con su inicio y los minutos del cuadro", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  // Empieza a las 18:00 y hace una pausa: el inicio sigue siendo las 18:00, no «ahora menos lo jugado».
+  await page.clock.fastForward("40:00");
+  await hud(page).getByRole("button", { name: "Pausa" }).click();
+  await page.clock.fastForward("30:00");
+  await hud(page).getByRole("button", { name: "Seguir" }).click();
+  await page.clock.fastForward("01:00:00");
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  const over = page.getByRole("dialog", { name: "Game over" });
+  await expect(over.getByLabel("Minutos que se suman")).toHaveValue("100");
+  await over.getByLabel("Minutos que se suman").fill("90");
+  await over.getByRole("button", { name: "Sumar a mis horas" }).click();
+  await expect.poll(() => storedPlays(page)).toHaveLength(1);
+  const [p] = await storedPlays(page);
+  expect(p).toMatchObject({ gameId: hades.id, minutes: 90 });
+  expect(Date.parse(p.startedAt)).toBe(Date.parse("2026-12-13T18:00:00+01:00"));
+});
+
+test("descartar la partida no la guarda", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  await page.clock.fastForward("20:00");
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  await page.getByRole("dialog", { name: "Game over" }).getByRole("button", { name: "Descartar" }).click();
+  await expect(page.getByText("Partida descartada: no se ha sumado nada.")).toBeVisible();
+  expect(await storedPlays(page)).toEqual([]);
+});
+
+test("una partida empezada antes de guardar el inicio también se guarda, desde «ahora menos lo jugado»", async ({ page }) => {
+  await open(page);
+  // Como la guardaba la app antes: sin `firstStartedAt`. Corre desde hace 20 min.
+  await page.evaluate((id) => {
+    localStorage.setItem("ludoteca:partida", JSON.stringify({ gameId: id, title: "Hades", cover: null, runningSince: Date.now() - 20 * 60000, accMs: 0 }));
+  }, hades.id);
+  await reloadApp(page);
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  await page.getByRole("dialog", { name: "Game over" }).getByRole("button", { name: "Sumar a mis horas" }).click();
+  await expect.poll(() => storedPlays(page)).toHaveLength(1);
+  const [p] = await storedPlays(page);
+  expect(p.minutes).toBe(20);
+  expect(Date.parse(p.startedAt)).toBe(Date.parse("2026-12-13T17:40:00+01:00"));
+});
+
+test("si se corrige con la hora de empezar, la partida empieza a esa hora; corrigiendo solo los minutos, no cambia", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  await page.clock.fastForward("30:00");
+  await adjustButton(page).click();
+  await hud(page).getByRole("button", { name: "o dime a qué hora empezaste" }).click();
+  const byTime = page.getByRole("dialog", { name: "Ajustar con la hora" });
+  await byTime.getByLabel("Empecé a jugar a las").fill("17:15");
+  await byTime.getByRole("button", { name: "Guardar" }).click();
+  await expect(byTime).toHaveCount(0);
+  // Y luego, solo los minutos: el inicio se queda en las 17:15.
+  await adjustButton(page).click();
+  const form = hud(page).getByRole("form", { name: "Ajustar el tiempo jugado" });
+  await form.getByLabel("Horas").fill("1");
+  await form.getByLabel("Minutos").fill("0");
+  await form.getByRole("button", { name: "Guardar" }).click();
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  await page.getByRole("dialog", { name: "Game over" }).getByRole("button", { name: "Sumar a mis horas" }).click();
+  await expect.poll(() => storedPlays(page)).toHaveLength(1);
+  const [p] = await storedPlays(page);
+  expect(p.minutes).toBe(60);
+  expect(Date.parse(p.startedAt)).toBe(Date.parse("2026-12-13T17:15:00+01:00"));
+});
+
+test("borrar un juego y deshacer devuelve también sus partidas", async ({ page }) => {
+  const p: PlayRecord = { id: crypto.randomUUID(), gameId: hades.id, startedAt: "2026-12-12T17:00:00.000Z", minutes: 45, createdAt: "2026-12-12T18:00:00.000Z" };
+  await page.clock.install({ time: new Date("2026-12-13T18:00:00+01:00") });
+  await seedLibrary(page, { games: [hades, celeste], copies: [], plays: [p] });
+  await openApp(page, `/juego/${hades.id}`);
+  await page.getByRole("button", { name: "Eliminar «Hades»" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Eliminar juego" }).click();
+  await expect.poll(() => storedPlays(page)).toEqual([]);
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect.poll(() => storedPlays(page)).toEqual([p]);
 });

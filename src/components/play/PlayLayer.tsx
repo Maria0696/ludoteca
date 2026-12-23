@@ -19,6 +19,7 @@ import {
   minutesLabel,
   pauseSession,
   resumeSession,
+  sessionStart,
   stoppedEarlier,
   usePlaySession,
   useTick,
@@ -156,6 +157,8 @@ function GameOver({ session }: { session: PlaySession }) {
   const add = () => {
     if (!game || !valid) return;
     actions.addPlayTime(game.id, minutes);
+    // Y la partida queda en el historial, con los minutos que se suman (los corregidos, si se cambiaron).
+    actions.addPlay(game.id, new Date(sessionStart(session)).toISOString(), minutes);
     clearSession();
     backToCoin();
   };
