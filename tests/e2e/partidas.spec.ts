@@ -255,3 +255,22 @@ test("sin partidas, la ficha no enseña «Tus partidas»", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Hades" })).toBeVisible();
   await expect(page.getByRole("region", { name: /^Tus partidas/ })).toHaveCount(0);
 });
+
+test("al pasar a otro juego de la saga, su calendario abre en su última partida, no en el mes que mirabas", async ({ page }) => {
+  const hades = { ...createGame({ title: "Hades" }), saga: "Hades", sagaOrder: 1 };
+  const hades2 = { ...createGame({ title: "Hades II" }), saga: "Hades", sagaOrder: 2 };
+  await page.clock.install({ time: new Date("2026-12-23T12:00:00+01:00") });
+  await seed(page, [hades, hades2], [
+    play(hades.id, { startedAt: "2026-12-20T18:00:00+01:00", minutes: 60 }),
+    play(hades.id, { startedAt: "2026-11-02T18:00:00+01:00", minutes: 60 }),
+    play(hades2.id, { startedAt: "2026-12-21T18:00:00+01:00", minutes: 45 }),
+  ]);
+  await openApp(page, `/juego/${hades.id}`);
+  const panel = page.getByRole("region", { name: /^Tus partidas/ });
+  await panel.getByRole("button", { name: "Mes anterior" }).click();
+  await expect(panel).toContainText("Noviembre de 2026");
+  await page.getByRole("link", { name: "Hades II" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Hades II" })).toBeVisible();
+  await expect(panel).toContainText("Diciembre de 2026");
+  await expect(panel.getByRole("button", { name: "21 de diciembre: 45 min" })).toHaveAttribute("aria-pressed", "true");
+});
