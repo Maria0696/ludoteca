@@ -372,6 +372,39 @@ test("una partida empezada antes de guardar el inicio también se guarda, desde 
   expect(Date.parse(p.startedAt)).toBe(Date.parse("2026-12-13T17:40:00+01:00"));
 });
 
+/* La partida en marcha lleva la hora de su último cambio y un id: para ponerse al día entre dispositivos (idea 51). */
+
+/** Lo guardado en este navegador para la partida en marcha, tal cual. */
+const storedTimer = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("ludoteca:partida") ?? "null"));
+
+test("la partida guardada lleva su hora de cambio y un id", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  const started = await storedTimer(page);
+  expect(started).toMatchObject({ v: 2, pushed: false });
+  expect(typeof started.updatedAt).toBe("number");
+  expect(started.session.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  await page.clock.fastForward("20:00");
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  await page.getByRole("dialog", { name: "Game over" }).getByRole("button", { name: "Descartar" }).click();
+  await expect(hud(page)).toHaveCount(0);
+  const ended = await storedTimer(page);
+  expect(ended.session).toBeNull();
+  expect(ended.updatedAt).toBeGreaterThan(started.updatedAt);
+});
+
+test("al sumar, la partida del historial usa el id de la partida", async ({ page }) => {
+  await open(page);
+  await startTimer(page);
+  const { session } = await storedTimer(page);
+  await page.clock.fastForward("30:00");
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  await page.getByRole("dialog", { name: "Game over" }).getByRole("button", { name: "Sumar a mis horas" }).click();
+  await expect.poll(() => storedPlays(page)).toHaveLength(1);
+  const [p] = await storedPlays(page);
+  expect(p.id).toBe(session.id);
+});
+
 test("si se corrige con la hora de empezar, la partida empieza a esa hora; corrigiendo solo los minutos, no cambia", async ({ page }) => {
   await open(page);
   await startTimer(page);

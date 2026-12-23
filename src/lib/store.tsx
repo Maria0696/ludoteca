@@ -69,7 +69,7 @@ interface Actions {
   /** Suma una partida cronometrada a sus horas y la anota como jugada hoy (con «Deshacer»). */
   addPlayTime(id: string, minutes: number): void;
   /** Guarda una partida cronometrada (al sumarla a las horas). No toca las horas: eso es `addPlayTime`. */
-  addPlay(gameId: string, startedAt: string, minutes: number): PlayRecord | null;
+  addPlay(gameId: string, startedAt: string, minutes: number, id?: string): PlayRecord | null;
   /** Borra una partida (no resta horas) y la devuelve, para «Deshacer». */
   deletePlay(id: string): PlayRecord | null;
   /** Vuelve a poner una partida borrada. */
@@ -561,9 +561,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         void saveCopy({ ...copy, ...patch, id, updatedAt: nowIso() });
       },
 
-      addPlay(gameId, startedAt, minutes) {
+      addPlay(gameId, startedAt, minutes, id) {
         if (!findGame(gameId) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return null;
-        const play: PlayRecord = { id: newId(), gameId, startedAt, minutes, createdAt: nowIso() };
+        const play: PlayRecord = { id: id ?? newId(), gameId, startedAt, minutes, createdAt: nowIso() };
         commit({ ...libRef.current, plays: [...libRef.current.plays, play] });
         void persist((r) => r.save({ plays: [play] }));
         return play;

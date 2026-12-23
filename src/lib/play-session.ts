@@ -27,6 +27,18 @@ export interface PlaySession {
    * corregir solo los minutos, no. Las partidas empezadas antes de guardarlo no lo tienen (ver `sessionStart`).
    */
   firstStartedAt?: number;
+  /** Su id, el mismo que llevará en el historial al sumarla: así se sabe si es la misma partida en otro dispositivo. */
+  id?: string;
+}
+
+/**
+ * Lo que se guarda: la partida (o `null`, ya terminada) con la hora de su último cambio (ms, en el dispositivo que lo
+ * hizo) y si ese cambio ya se subió a Supabase. Entre dispositivos gana el cambio más reciente.
+ */
+export interface StoredTimer {
+  session: PlaySession | null;
+  updatedAt: number;
+  pushed: boolean;
 }
 
 /** Cada cuánto tiempo jugado se pregunta «¿Sigues jugando?», por si se olvidó pararlo. */
@@ -35,32 +47,49 @@ export const CHECK_MS = 3 * 3600_000;
 const KEY = "ludoteca:partida";
 const EVENT = "ludoteca:partida";
 
-let cachedRaw: string | null = null;
-let cached: PlaySession | null = null;
+/** Solo los cambios hechos en esta pestaña (no los que llegan de Supabase): para subirlos. */
+const LOCAL_EVENT = "ludoteca:partida-local";
 
-function parse(raw: string | null): PlaySession | null {
-  if (!raw) return null;
+const EMPTY: StoredTimer = { session: null, updatedAt: 0, pushed: true };
+
+let cachedRaw: string | null = null;
+let cached: StoredTimer = EMPTY;
+
+function parseSession(value: unknown): PlaySession | null {
+  const s = value as PlaySession | null;
+  if (typeof s?.gameId !== "string" || typeof s.accMs !== "number") return null;
+  return {
+    gameId: s.gameId,
+    title: String(s.title ?? ""),
+    cover: s.cover ?? null,
+    runningSince: typeof s.runningSince === "number" ? s.runningSince : null,
+    accMs: Math.max(0, s.accMs),
+    ending: s.ending === true || undefined,
+    checkAt: typeof s.checkAt === "number" ? s.checkAt : undefined,
+    capped: s.capped === true || undefined,
+    pausedAt: typeof s.pausedAt === "number" ? s.pausedAt : undefined,
+    firstStartedAt: typeof s.firstStartedAt === "number" ? s.firstStartedAt : undefined,
+    id: typeof s.id === "string" ? s.id : undefined,
+  };
+}
+
+/** Lee el sobre de ahora (`v: 2`) o, como se guardaba antes, la partida suelta: esa cuenta como el cambio más viejo. */
+function parse(raw: string | null): StoredTimer {
+  if (!raw) return EMPTY;
   try {
-    const s = JSON.parse(raw) as PlaySession;
-    if (typeof s?.gameId !== "string" || typeof s.accMs !== "number") return null;
-    return {
-      gameId: s.gameId,
-      title: String(s.title ?? ""),
-      cover: s.cover ?? null,
-      runningSince: typeof s.runningSince === "number" ? s.runningSince : null,
-      accMs: Math.max(0, s.accMs),
-      ending: s.ending === true || undefined,
-      checkAt: typeof s.checkAt === "number" ? s.checkAt : undefined,
-      capped: s.capped === true || undefined,
-      pausedAt: typeof s.pausedAt === "number" ? s.pausedAt : undefined,
-      firstStartedAt: typeof s.firstStartedAt === "number" ? s.firstStartedAt : undefined,
-    };
+    const data = JSON.parse(raw) as { v?: unknown; session?: unknown; updatedAt?: unknown; pushed?: unknown } | null;
+    if (data?.v === 2) {
+      return { session: parseSession(data.session), updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : 0, pushed: data.pushed === true };
+    }
+    const session = parseSession(data);
+    return session ? { session, updatedAt: 0, pushed: false } : EMPTY;
   } catch {
-    return null;
+    return EMPTY;
   }
 }
 
-function snapshot(): PlaySession | null {
+/** Lo guardado en este navegador para la partida en marcha. */
+export function readStoredTimer(): StoredTimer {
   const raw = localStorage.getItem(KEY);
   if (raw !== cachedRaw) {
     cachedRaw = raw;
@@ -69,10 +98,26 @@ function snapshot(): PlaySession | null {
   return cached;
 }
 
-function save(next: PlaySession | null) {
-  if (next) localStorage.setItem(KEY, JSON.stringify(next));
-  else localStorage.removeItem(KEY);
+/** Lo escribe tal cual, sin cambiar su hora, y avisa a esta pestaña (las demás se enteran por el evento `storage`). */
+export function writeStoredTimer(t: StoredTimer) {
+  localStorage.setItem(KEY, JSON.stringify({ v: 2, session: t.session, updatedAt: t.updatedAt, pushed: t.pushed }));
   window.dispatchEvent(new Event(EVENT));
+}
+
+/** Avisa de cada cambio hecho aquí (empezar, pausar, sumar…), para subirlo. */
+export function onLocalTimerChange(cb: () => void) {
+  window.addEventListener(LOCAL_EVENT, cb);
+  return () => window.removeEventListener(LOCAL_EVENT, cb);
+}
+
+function snapshot(): PlaySession | null {
+  return readStoredTimer().session;
+}
+
+/** Un cambio hecho aquí: con su hora y pendiente de subir. */
+function save(next: PlaySession | null) {
+  writeStoredTimer({ session: next, updatedAt: Date.now(), pushed: false });
+  window.dispatchEvent(new Event(LOCAL_EVENT));
 }
 
 function subscribe(onChange: () => void) {
@@ -145,7 +190,7 @@ export function stoppedEarlier() {
 /** Empieza a contar la partida de un juego (si ya había otra, la sustituye: quien llama lo evita). */
 export function startSession(game: { id: string; title: string; coverUrl?: string | null }) {
   const now = Date.now();
-  save({ gameId: game.id, title: game.title, cover: game.coverUrl ?? null, runningSince: now, accMs: 0, firstStartedAt: now });
+  save({ gameId: game.id, title: game.title, cover: game.coverUrl ?? null, runningSince: now, accMs: 0, firstStartedAt: now, id: crypto.randomUUID() });
 }
 
 /** Pausa: guarda lo jugado y deja de contar. */
@@ -178,7 +223,7 @@ export function closeEndSession() {
   save({ ...s, ending: undefined });
 }
 
-/** Termina la partida (sumada o descartada). */
+/** Termina la partida (sumada o descartada): queda `null` con su hora, para que gane a la partida en otros dispositivos. */
 export function clearSession() {
   save(null);
 }

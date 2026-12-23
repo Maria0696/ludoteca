@@ -158,7 +158,7 @@ function GameOver({ session }: { session: PlaySession }) {
     if (!game || !valid) return;
     actions.addPlayTime(game.id, minutes);
     // Y la partida queda en el historial, con los minutos que se suman (los corregidos, si se cambiaron).
-    actions.addPlay(game.id, new Date(sessionStart(session)).toISOString(), minutes);
+    actions.addPlay(game.id, new Date(sessionStart(session)).toISOString(), minutes, session.id);
     clearSession();
     backToCoin();
   };
