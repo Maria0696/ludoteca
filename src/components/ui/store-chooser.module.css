@@ -46,3 +46,10 @@
   color: var(--muted);
   font-size: var(--size-meta);
 }
+/* El que ya estaba elegido, al cambiarlo. */
+.option[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.optionNow {
+  color: var(--primary);
+}

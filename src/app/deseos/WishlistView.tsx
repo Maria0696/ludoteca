@@ -11,7 +11,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { formatDate, formatMoney } from "@/lib/format";
 import { daysSinceLaunch, isUpcoming, launchLabel, launchSortKey, launchTile, recentShift } from "@/lib/launch";
 import { type PriceRecord, type Priority, type WishItem, PRIORITIES, PRIORITY_LABEL, normalizeTitle, todayIso } from "@/lib/model";
-import { type SyncResult, chooseSteam, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
+import { type SyncResult, chooseSteam, restoreLinks, syncPrices, useItadLows, useLastPriceCheck, usePendingEshop } from "@/lib/price-sync";
 import { ESHOP, atHistoryLow, checkedLabel, currentOffer, historyLow, priceGauge, storeIn, storePrices, untilLabel, visiblePrices } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import { PLATFORM_STORES, sameStore, storeLink, storeWhere, storesToLook } from "@/lib/store-links";
@@ -423,17 +423,19 @@ export function WishlistView() {
       className={more === `acciones-${w.id}` ? `${styles.secondary} ${styles.secondaryOpen}` : styles.secondary}
       onClick={closeOnChoice}
     >
-      {pendingEshop.has(w.id) && !w.eshopNsuid && (
+      {/* «Elegir» si el eShop tiene varias opciones y falta escoger; «Cambiar» si ya está enlazado (y era otra edición…). */}
+      {((pendingEshop.has(w.id) && !w.eshopNsuid) || (w.eshopNsuid && !w.demo)) && (
         <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDialog({ kind: "eshop", wish: w })}>
           <ListChecks aria-hidden />
-          Elegir en el eShop
+          {w.eshopNsuid ? "Cambiar en el eShop" : "Elegir en el eShop"}
         </button>
       )}
-      {/* Un deseo de PC que no se ha enlazado solo con Steam (escrito a mano, o con un título que no está una sola vez). */}
-      {w.platform === "PC" && w.steamAppId == null && !w.demo && (
+      {/* De PC: «Elegir» si no se ha enlazado solo con Steam (escrito a mano, o con un título que no está una sola vez);
+          «Cambiar» si ya lo está, por si el juego enlazado no era el bueno. */}
+      {w.platform === "PC" && !w.demo && (
         <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDialog({ kind: "steam", wish: w })}>
           <ListChecks aria-hidden />
-          Elegir en Steam
+          {w.steamAppId == null ? "Elegir en Steam" : "Cambiar en Steam"}
         </button>
       )}
       <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDialog({ kind: "price", wish: w })}>
@@ -832,6 +834,7 @@ export function WishlistView() {
           title={dialog.wish.title}
           done={`«${dialog.wish.title}» se vigila en Steam`}
           choose={(appId) => chooseSteam(dialog.wish, appId, actions.updateWish)}
+          current={dialog.wish.steamAppId != null ? { appId: dialog.wish.steamAppId, undo: () => restoreLinks(dialog.wish, actions.updateWish) } : null}
           onClose={() => setDialog(null)}
         />
       )}
