@@ -196,3 +196,62 @@ test("las partidas de un juego, de la más nueva a la más vieja", () => {
   const other = play("b");
   expect(playsOfGame([older, other, newer], "a")).toEqual([newer, older]);
 });
+
+/* «Tus partidas» en la ficha: un calendario del mes, con los días jugados, y las partidas del día que se toque. */
+
+async function openGame(page: Page, game: Game, plays: PlayRecord[]) {
+  await page.clock.install({ time: new Date("2026-12-23T12:00:00+01:00") });
+  await seed(page, [game], plays);
+  await openApp(page, `/juego/${game.id}`);
+  return page.getByRole("region", { name: /^Tus partidas/ });
+}
+
+test("la ficha abre el calendario en el mes y el día de la última partida, con sus partidas", async ({ page }) => {
+  const hades = { ...createGame({ title: "Hades" }), hoursPlayed: 41 };
+  const panel = await openGame(page, hades, [
+    play(hades.id, { startedAt: "2026-12-22T18:05:00+01:00", minutes: 100 }),
+    play(hades.id, { startedAt: "2026-12-22T22:00:00+01:00", minutes: 30 }),
+    play(hades.id, { startedAt: "2026-12-05T17:20:00+01:00", minutes: 90 }),
+    play(hades.id, { startedAt: "2026-11-27T23:15:00+01:00", minutes: 55 }),
+  ]);
+  await expect(panel).toContainText("Diciembre de 2026");
+  await expect(panel).toContainText("3 partidas · 3 h 40 min");
+  // Los días jugados son botones; el de la última partida, elegido.
+  await expect(panel.getByRole("button", { name: "22 de diciembre: 2 h 10 min" })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("button", { name: "5 de diciembre: 1 h 30 min" })).toHaveAttribute("aria-pressed", "false");
+  await expect(panel.getByRole("button", { name: /^23 de diciembre/ })).toHaveCount(0);
+  const day = panel.getByRole("list", { name: "Partidas del día" });
+  await expect(day.getByRole("listitem")).toHaveText([/mar 22 dic · 22:00\s*30 min/, /mar 22 dic · 18:05\s*1 h 40 min/]);
+
+  // Otro día, y el mes de antes.
+  await panel.getByRole("button", { name: "5 de diciembre: 1 h 30 min" }).click();
+  await expect(day.getByRole("listitem")).toHaveText([/sáb 5 dic · 17:20\s*1 h 30 min/]);
+  await expect(panel.getByRole("button", { name: "Mes siguiente" })).toBeDisabled();
+  await panel.getByRole("button", { name: "Mes anterior" }).click();
+  await expect(panel).toContainText("Noviembre de 2026");
+  await expect(panel).toContainText("1 partida · 55 min");
+  await expect(panel.getByRole("button", { name: "Mes anterior" })).toBeDisabled();
+  await expect(day.getByRole("listitem")).toHaveText([/vie 27 nov · 23:15\s*55 min/]);
+});
+
+test("borrar una partida no cambia las horas y se puede deshacer", async ({ page }) => {
+  const hades = { ...createGame({ title: "Hades" }), hoursPlayed: 41 };
+  const p1 = play(hades.id, { startedAt: "2026-12-22T18:05:00+01:00", minutes: 100 });
+  const p2 = play(hades.id, { startedAt: "2026-12-05T17:20:00+01:00", minutes: 90 });
+  const panel = await openGame(page, hades, [p1, p2]);
+  await panel.getByRole("button", { name: "Borrar la partida del mar 22 dic · 18:05" }).click();
+  await expect(page.getByText("Partida borrada. No cambia tus horas.")).toBeVisible();
+  await expect.poll(async () => (await stored(page)).plays.map((p) => p.id)).toEqual([p2.id]);
+  expect((await stored(page)).games[0].hoursPlayed).toBe(41);
+  await expect(panel).toContainText("1 partida · 1 h 30 min");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect.poll(async () => (await stored(page)).plays.map((p) => p.id).sort()).toEqual([p1.id, p2.id].sort());
+  await expect(panel).toContainText("2 partidas · 3 h 10 min");
+});
+
+test("sin partidas, la ficha no enseña «Tus partidas»", async ({ page }) => {
+  const hades = createGame({ title: "Hades" });
+  await openGame(page, hades, []);
+  await expect(page.getByRole("heading", { level: 1, name: "Hades" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Tus partidas/ })).toHaveCount(0);
+});

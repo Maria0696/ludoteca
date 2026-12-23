@@ -32,6 +32,7 @@ import { CoverDialog } from "./CoverDialog";
 import { Copies } from "./Inventory";
 import { Journey, MorePanel, PlayOptions, Scoreboard, TechSheet } from "./panels";
 import { TROPHY_STAGE, keeperLine, reachedStages, stagesFor } from "./progress";
+import { PlaysPanel } from "./PlaysPanel";
 import { StoryPanel } from "./StoryPanel";
 import { useIgdbContents } from "./useIgdbContents";
 import { WhatsInside } from "./WhatsInside";
@@ -274,6 +275,8 @@ export function GameDetail({ id }: { id: string }) {
           {/* El cofre puede mandar aquí: `round` lo vuelve a montar con esa copia abierta. */}
           <Copies key={details.round} gameId={game.id} copies={copies} hours={game.hoursPlayed} onAdd={() => openAdd({ gameId: game.id })} onCurrentCopy={setCopyId} />
         </div>
+
+        <PlaysPanel game={game} />
 
         {(showGames || showDlc) && (
           <Foldable label="Contenido" labelledBy="contenido-del-juego">
