@@ -10,6 +10,7 @@ import { AchievementCard, achievementGrid } from "@/components/ui/AchievementCar
 import { achievementTotals } from "@/lib/achievements";
 import { computeStats } from "@/lib/stats";
 import { useLibrary } from "@/lib/store";
+import { HoursByMonth } from "./HoursByMonth";
 import styles from "./stats.module.css";
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -378,6 +379,8 @@ export function StatsView() {
           </p>
         </section>
       )}
+
+      <HoursByMonth library={library} />
 
       <section className={`window ${styles.panel}`} aria-labelledby="h-registro">
         <h2 id="h-registro">Horas y gasto</h2>

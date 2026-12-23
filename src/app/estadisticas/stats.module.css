@@ -458,3 +458,96 @@
     border-top: 0;
   }
 }
+
+/* «Horas por mes»: barras de pie, como en la demo que eligió María (opción A). */
+.hoursHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* El título va junto al total: se pinta como el de las demás ventanas («.window > h2»). */
+.hoursHead > h2 {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--gold);
+}
+.hoursHead > span {
+  color: var(--muted);
+}
+.hoursBars,
+.hoursMonths {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+}
+.hoursBars {
+  align-items: end;
+  height: 250px;
+  border-bottom: 2px solid var(--line);
+}
+.hoursBar {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+}
+.hoursNum {
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+.hoursBar button {
+  width: 100%;
+  min-height: 4px;
+  padding: 0;
+  border: 0;
+  background: var(--ok);
+  cursor: pointer;
+}
+.hoursBar button:hover {
+  filter: brightness(1.15);
+}
+.hoursBar[data-elegido] .hoursNum {
+  color: var(--gold);
+}
+.hoursBar[data-elegido] button {
+  background: var(--gold);
+  box-shadow: inset 0 0 0 2px #1b1400;
+}
+.hoursMonths {
+  color: var(--faint);
+  text-align: center;
+}
+.hoursMonths [data-elegido] {
+  color: var(--gold);
+}
+.hoursDetail {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--raised);
+}
+.hoursDetail b {
+  color: var(--gold);
+  font-weight: 400;
+}
+/* En el móvil no caben las doce cifras: solo la del mes elegido, que también sale debajo. */
+@media (max-width: 599px) {
+  .hoursBars,
+  .hoursMonths {
+    gap: 4px;
+  }
+  .hoursBar:not([data-elegido]) .hoursNum {
+    visibility: hidden;
+  }
+  .hoursMonths span {
+    font-size: 18px;
+    overflow: hidden;
+  }
+}
