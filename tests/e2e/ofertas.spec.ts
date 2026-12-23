@@ -476,7 +476,9 @@ test("si el eShop tiene varias opciones, el deseo queda por elegir y se elige vi
   await expect.poll(async () => (await storedWishes(page))[0].eshopNsuid).toBe("70010000096822");
   await expect(item).toContainText("79,99 €");
   await item.getByRole("button", { name: /^Más acciones de/ }).click();
+  // Ya elegido, se puede cambiar.
   await expect(item.getByRole("button", { name: "Elegir en el eShop" })).toHaveCount(0);
+  await expect(item.getByRole("button", { name: "Cambiar en el eShop" })).toBeVisible();
   expect(asked.eshop).toContain("70010000096822");
 });
 
@@ -586,6 +588,7 @@ test("un deseo de PC escrito a mano se enlaza solo con Steam por su título, y s
   await expect.poll(async () => (await storedWishes(page))[0].steamAppId).toBe(1145350);
   await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await expect(item.getByRole("button", { name: "Elegir en Steam" })).toHaveCount(0);
+  await expect(item.getByRole("button", { name: "Cambiar en Steam" })).toBeVisible();
 });
 
 test("si Steam no tiene un único juego con ese título, se elige viendo el precio de cada uno", async ({ page }) => {
@@ -616,7 +619,86 @@ test("si Steam no tiene un único juego con ese título, se elige viendo el prec
   await expect.poll(async () => (await storedWishes(page))[0].steamAppId).toBe(1145360);
   await item.getByRole("button", { name: /^Más acciones de/ }).click();
   await expect(item.getByRole("button", { name: "Elegir en Steam" })).toHaveCount(0);
+  await expect(item.getByRole("button", { name: "Cambiar en Steam" })).toBeVisible();
   expect(asked.steam).toContain(1145360);
+});
+
+test("ya enlazado con Steam, se cambia de juego: se borran sus precios de antes, se enlaza otra vez IsThereAnyDeal y se puede deshacer", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T10:00:00"));
+  const SOUNDTRACK_ITAD = "018d937f-0000-7000-8000-000000000002";
+  await withWishes(page, [
+    wish({
+      title: "Hades II",
+      platform: "PC",
+      steamAppId: 2950840,
+      itadId: SOUNDTRACK_ITAD,
+      prices: [
+        { id: "p1", amount: 6.82, regular: null, until: null, store: STEAM, date: "2026-11-20" },
+        { id: "p2", amount: 4.99, regular: null, until: null, store: EPIC, date: "2026-11-20" },
+        { id: "p3", amount: 18, regular: null, until: null, store: "Fnac", date: "2026-11-21" },
+      ],
+    }),
+  ]);
+  const asked = await fakeStores(page, [], {}, {
+    steamSearch: [
+      { appId: 1145350, title: "Hades II", amount: 20.29 },
+      { appId: 2950840, title: "Hades II Original Soundtrack", amount: 6.82 },
+    ],
+    steam: { "1145350": { amount: 20.29, regular: 28.99, until: null } },
+    itadLinks: { steam: { "1145350": ITAD_HADES } },
+  });
+  await openApp(page, "/deseos");
+  const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Hades II" });
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
+  await expect(item.getByRole("button", { name: "Elegir en Steam" })).toHaveCount(0);
+  await item.getByRole("button", { name: "Cambiar en Steam" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cambiar «Hades II» en Steam" });
+  // El de ahora, marcado.
+  const now = dialog.getByRole("button", { name: /Soundtrack/ });
+  await expect(now).toHaveAttribute("aria-current", "true");
+  await expect(now).toContainText("el que se vigila ahora");
+  await dialog.getByRole("button", { name: /^Hades II\s*20,29/ }).click();
+  await expect(dialog).toHaveCount(0);
+  // Los de Steam y Epic eran de la banda sonora: fuera. Lo apuntado a mano en otra tienda se queda.
+  await expect.poll(async () => (await storedWishes(page))[0].prices.map((p) => `${p.store} ${p.amount}`)).toEqual(["Fnac 18", "Steam 20.29"]);
+  expect((await storedWishes(page))[0]).toMatchObject({ steamAppId: 1145350, itadId: ITAD_HADES });
+  expect(asked.itadLookup).toContainEqual({ steam: [1145350], titles: [] });
+  await expect(item).toContainText("20,29 €");
+
+  // «Deshacer» lo deja como estaba, con sus precios.
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect.poll(async () => (await storedWishes(page))[0].steamAppId).toBe(2950840);
+  expect((await storedWishes(page))[0]).toMatchObject({ itadId: SOUNDTRACK_ITAD, prices: [{ id: "p1" }, { id: "p2" }, { id: "p3" }] });
+});
+
+test("ya enlazado con el eShop, se cambia de producto y los precios del anterior se borran", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T10:00:00"));
+  await withWishes(page, [
+    wish({
+      title: "Zelda TOTK Switch 2 Edition",
+      platform: "Switch 2",
+      eshopNsuid: "70050000056808",
+      prices: [{ id: "p1", amount: 9.99, regular: 9.99, until: null, store: ESHOP, date: "2026-11-20" }],
+    }),
+  ]);
+  const asked = await fakeStores(
+    page,
+    [
+      { nsuid: "70050000056808", title: "Zelda TOTK Switch 2 Edition", platform: "Switch 2", amount: 9.99 },
+      { nsuid: "70010000096822", title: "Zelda TOTK Switch 2 Edition", platform: "Switch 2", amount: 79.99 },
+    ],
+    { "70010000096822": { amount: 69.99, regular: 79.99, until: UNTIL } },
+  );
+  await openApp(page, "/deseos");
+  const item = page.getByRole("region", { name: "Deseos" }).getByRole("listitem").filter({ hasText: "Zelda" });
+  await item.getByRole("button", { name: /^Más acciones de/ }).click();
+  await item.getByRole("button", { name: "Cambiar en el eShop" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cambiar «Zelda TOTK Switch 2 Edition» en el eShop" });
+  await expect(dialog.getByRole("button", { name: /Solo la mejora/ })).toHaveAttribute("aria-current", "true");
+  await dialog.getByRole("button", { name: /79,99\s€/ }).click();
+  await expect.poll(async () => (await storedWishes(page))[0].prices.map((p) => `${p.store} ${p.amount}`)).toEqual([`${ESHOP} 69.99`]);
+  expect((await storedWishes(page))[0].eshopNsuid).toBe("70010000096822");
+  expect(asked.eshop).toContain("70010000096822");
 });
 
 test("el mínimo histórico de IsThereAnyDeal: solo Steam, Epic y Ubisoft, en euros, el más bajo de las tres", () => {

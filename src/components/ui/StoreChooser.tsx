@@ -5,13 +5,16 @@ import { toast } from "sonner";
 import { Dialog } from "@/components/ui/Dialog";
 import { formatMoney } from "@/lib/format";
 import type { WishItem } from "@/lib/model";
-import { chooseEshop, eshopOptions, steamOptions } from "@/lib/price-sync";
+import { chooseEshop, eshopOptions, restoreLinks, steamOptions } from "@/lib/price-sync";
 import { eshopKindLabel, rankEshop, rankEshopOptions } from "@/lib/price-watch";
 import { useLibrary } from "@/lib/store";
 import styles from "./store-chooser.module.css";
 
 /** Una opción para elegir: su nombre y, debajo, lo que la distingue (consola, precio). */
 type Option = { key: string; title: string; meta: string; choose: () => Promise<void> };
+
+/** Si ya había uno elegido: cuál es (su clave entre las opciones) y cómo volver a él si se cambia. */
+type Current = { key: string; undo: () => void };
 
 const price = (amount: number | null) => (amount != null ? formatMoney(amount) : "sin precio");
 
@@ -26,6 +29,7 @@ function StoreChooser({
   empty,
   done,
   load,
+  current,
   onClose,
 }: {
   title: string;
@@ -35,6 +39,7 @@ function StoreChooser({
   /** El aviso al elegir. */
   done: string;
   load: (query: string) => Promise<Option[]>;
+  current?: Current | null;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState(title);
@@ -68,15 +73,20 @@ function StoreChooser({
 
   const choose = (option: Option) => {
     onClose();
+    // El de ahora: no cambia nada.
+    if (option.key === current?.key) return;
+    const undo = current ? { action: { label: "Deshacer", onClick: current.undo } } : undefined;
     void option.choose().then(
-      () => toast(done),
-      () => toast.error(`Enlazado, pero ${store} no ha respondido: se mirará la próxima vez.`),
+      () => toast(done, undo),
+      () => toast.error(`Enlazado, pero ${store} no ha respondido: se mirará la próxima vez.`, undo),
     );
   };
 
   return (
-    <Dialog open onClose={onClose} title={`Elegir «${title}» en ${store}`}>
-      <p className={styles.chooserNote}>{note}</p>
+    <Dialog open onClose={onClose} title={`${current ? "Cambiar" : "Elegir"} «${title}» en ${store}`}>
+      <p className={styles.chooserNote}>
+        {current ? `Elige otro (o busca con otras palabras). Los precios de ${store} que se apuntaron con el de ahora se borran, porque eran de otro producto.` : note}
+      </p>
       <form className={styles.chooserSearch} onSubmit={submit} role="search">
         <input
           type="search"
@@ -100,9 +110,12 @@ function StoreChooser({
         <ul className={styles.chooser}>
           {options.map((o) => (
             <li key={o.key}>
-              <button type="button" className={styles.option} onClick={() => choose(o)}>
+              <button type="button" className={styles.option} aria-current={o.key === current?.key || undefined} onClick={() => choose(o)}>
                 <span className={styles.optionTitle}>{o.title}</span>
-                <span className={`${styles.optionMeta} num`}>{o.meta}</span>
+                <span className={`${styles.optionMeta} num`}>
+                  {o.meta}
+                  {o.key === current?.key && <span className={styles.optionNow}> · el que se vigila ahora</span>}
+                </span>
               </button>
             </li>
           ))}
@@ -115,6 +128,7 @@ function StoreChooser({
 /** En el eShop, cuando hay varias opciones con el mismo nombre: cada una con su consola, qué es (juego, mejora, lote) y su precio. */
 export function EshopChooser({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
   const { actions } = useLibrary();
+  const current = wish.eshopNsuid ? { key: wish.eshopNsuid, undo: () => restoreLinks(wish, actions.updateWish) } : null;
   const load = async (query: string) =>
     rankEshopOptions(query, await eshopOptions({ ...wish, title: query })).map((o) => ({
       key: o.nsuid,
@@ -130,6 +144,7 @@ export function EshopChooser({ wish, onClose }: { wish: WishItem; onClose: () =>
       note="Hay varias opciones con ese nombre. Elige la que quieres (o busca con otras palabras): se vigilará su precio."
       empty="El eShop no encuentra este juego. Prueba con otras palabras, o comprueba la consola del deseo."
       load={load}
+      current={current}
       onClose={onClose}
     />
   );
@@ -139,7 +154,20 @@ export function EshopChooser({ wish, onClose }: { wish: WishItem; onClose: () =>
  * En Steam, para un deseo o un juego de PC que no se ha podido enlazar solo: los juegos que encuentra con ese título,
  * con su precio. `choose` enlaza el elegido (y mira su precio o sus logros).
  */
-export function SteamChooser({ title, done, choose, onClose }: { title: string; done: string; choose: (appId: number) => Promise<void>; onClose: () => void }) {
+export function SteamChooser({
+  title,
+  done,
+  choose,
+  current,
+  onClose,
+}: {
+  title: string;
+  done: string;
+  choose: (appId: number) => Promise<void>;
+  /** El juego de Steam ya elegido, si se está cambiando, y cómo volver a él. */
+  current?: { appId: number; undo: () => void } | null;
+  onClose: () => void;
+}) {
   const load = async (query: string) =>
     rankEshop(query, await steamOptions(query)).map((o) => ({
       key: String(o.appId),
@@ -155,6 +183,7 @@ export function SteamChooser({ title, done, choose, onClose }: { title: string; 
       empty="Steam no encuentra este título. Prueba con otras palabras."
       done={done}
       load={load}
+      current={current ? { key: String(current.appId), undo: current.undo } : null}
       onClose={onClose}
     />
   );

@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type WishItem, newId, todayIso } from "./model";
 import {
+  ESHOP,
+  ITAD_SHOPS,
+  STEAM,
   type EshopCandidate,
   type StorePrices,
   type SteamCandidate,
@@ -30,6 +33,8 @@ const PENDING_KEY = "ludoteca:eshop-por-elegir";
 const CHANGE_EVENT = "ludoteca:precios-cambiados";
 const LOWS_KEY = "ludoteca:minimos-historicos";
 const EVERY_MS = 6 * 60 * 60 * 1000;
+/** Las tiendas cuyo precio llega por IsThereAnyDeal (Epic, Ubisoft, EA). */
+const ITAD_STORES = Object.values(ITAD_SHOPS);
 
 type UpdateWish = (id: string, patch: Partial<WishItem>) => void;
 type Links = Map<string, { eshop: string | null; steam: number | null; itad: string | null }>;
@@ -235,19 +240,49 @@ export async function steamOptions(title: string): Promise<SteamCandidate[]> {
 
 /** Enlaza un deseo con el juego de Steam elegido y mira su precio enseguida. */
 export async function chooseSteam(wish: WishItem, appId: number, updateWish: UpdateWish): Promise<void> {
-  updateWish(wish.id, { steamAppId: appId });
-  await refreshPrices([wish], new Map([[wish.id, { eshop: wish.eshopNsuid ?? null, steam: appId, itad: wish.itadId ?? null }]]), updateWish);
+  const changed = wish.steamAppId != null && wish.steamAppId !== appId;
+  let next: WishItem = { ...wish, steamAppId: appId };
+  // Al cambiar de juego, los precios de Steam apuntados eran del otro: se borran (si no, mezclarían la gráfica y el
+  // mínimo). Y como IsThereAnyDeal se enlaza por el número de Steam, se vuelve a enlazar con el nuevo; si no responde,
+  // se queda el de antes.
+  if (changed) {
+    next = { ...next, prices: wish.prices.filter((p) => p.store !== STEAM) };
+    const itad = await itadForSteam(appId);
+    if (itad !== undefined && itad !== (wish.itadId ?? null)) {
+      next = { ...next, itadId: itad, prices: next.prices.filter((p) => !ITAD_STORES.includes(p.store ?? "")) };
+    }
+  }
+  updateWish(wish.id, { steamAppId: appId, ...(changed ? { prices: next.prices, itadId: next.itadId ?? null } : {}) });
+  await refreshPrices([next], new Map([[wish.id, { eshop: next.eshopNsuid ?? null, steam: appId, itad: next.itadId ?? null }]]), updateWish);
+}
+
+/** El juego de IsThereAnyDeal de este número de Steam: `null` si no lo tiene, `undefined` si no se ha podido saber. */
+async function itadForSteam(appId: number): Promise<string | null | undefined> {
+  try {
+    const res = await call<{ ok: boolean; steam?: Record<string, string> }>("/api/precios/itad", { steam: [appId], titles: [] });
+    return res.ok ? (res.steam?.[String(appId)] ?? null) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Enlaza un deseo con el producto del eShop elegido y mira su precio enseguida. */
 export async function chooseEshop(wish: WishItem, nsuid: string, updateWish: UpdateWish): Promise<void> {
-  updateWish(wish.id, { eshopNsuid: nsuid });
+  // Al cambiar de producto, los precios del eShop apuntados eran del otro: se borran.
+  const changed = wish.eshopNsuid != null && wish.eshopNsuid !== nsuid;
+  const next: WishItem = { ...wish, eshopNsuid: nsuid, prices: changed ? wish.prices.filter((p) => p.store !== ESHOP) : wish.prices };
+  updateWish(wish.id, { eshopNsuid: nsuid, ...(changed ? { prices: next.prices } : {}) });
   writeJson(
     PENDING_KEY,
     readJson<string[]>(PENDING_KEY, []).filter((id) => id !== wish.id),
   );
   window.dispatchEvent(new Event(CHANGE_EVENT));
-  await refreshPrices([wish], new Map([[wish.id, { eshop: nsuid, steam: wish.steamAppId ?? null, itad: wish.itadId ?? null }]]), updateWish);
+  await refreshPrices([next], new Map([[wish.id, { eshop: nsuid, steam: wish.steamAppId ?? null, itad: wish.itadId ?? null }]]), updateWish);
+}
+
+/** Deshace un cambio de tienda: el deseo vuelve a estar enlazado como antes, con sus precios de antes. */
+export function restoreLinks(before: WishItem, updateWish: UpdateWish) {
+  updateWish(before.id, { steamAppId: before.steamAppId ?? null, eshopNsuid: before.eshopNsuid ?? null, itadId: before.itadId ?? null, prices: before.prices });
 }
 
 function subscribe(onChange: () => void) {
