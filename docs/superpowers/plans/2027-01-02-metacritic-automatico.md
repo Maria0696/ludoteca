@@ -2,62 +2,53 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Que los juegos sin nota de Metacritic la reciban sola desde Steam, y que en la ficha haya una marca «nota de PC» y un botón «Buscar en Metacritic».
+**Goal:** Que los juegos que tienes en PC reciban solos la nota de Metacritic desde Steam, y que la ficha ofrezca «Buscar en Metacritic» cuando falta la nota.
 
 **Architecture:**
 - Una ruta nueva del servidor, `/api/metacritic`, pide a Steam `appdetails?filters=metacritic`, un juego por consulta.
-- En el cliente, `MetacriticWatch` (montado en `AppShell`, como `AchievementWatch`) elige unos pocos juegos sin nota.
+- En el cliente, `MetacriticWatch` (montado en `AppShell`, como `AchievementWatch`) elige unos pocos juegos de PC sin nota.
   - Si no tienen número de Steam, lo consigue por IGDB con la ruta que ya existe, `/api/precios/steam`.
   - Guarda la nota con `updateGame`, solo si el juego sigue sin nota.
-- El juego guarda de dónde salió su nota en `metacriticSource`, que va en la columna nueva `metacritic_source` (migración 0034).
+- No hay cambios en la base de datos.
 
-**Tech Stack:** Next.js 16 (leer `node_modules/next/dist/docs/` antes de tocar rutas), React 19, zod 4, Supabase, Playwright (las pruebas puras también van en `tests/e2e/*.spec.ts`).
+**Tech Stack:** Next.js 16 (leer `node_modules/next/dist/docs/` antes de tocar rutas), React 19, zod 4, Playwright (las pruebas puras también van en `tests/e2e/*.spec.ts`).
 
 **Spec:** `docs/superpowers/specs/2027-01-02-metacritic-automatico-design.md`
 
 ## Global Constraints
 
 - Textos en español, comillas «», y ningún texto de la carcasa por debajo de 18 px (`expectCarcasaText`).
-- **Nunca se sobrescribe una nota:** solo se escribe si el juego sigue con `metacritic == null` al guardarla. Escribir la nota a mano deja `metacriticSource: null`.
-- La marca «nota de PC» se ve solo si `metacriticSource === "steam"` y el juego no tiene ninguna copia con plataforma `PC`.
+- **Solo juegos con alguna copia de plataforma `PC`.** Los que solo tienes en consola no reciben nota automática.
+- **Nunca se sobrescribe una nota:** solo se escribe si el juego sigue con `metacritic == null` al guardarla.
 - No se busca en Steam por el nombre. No se usa OpenCritic ni se lee la web de Metacritic.
 - «No tiene nota en Steam» y «no está en Steam» se recuerdan 30 días en `localStorage` (`ludoteca:metacritic-mirado`, con `{ [gameId]: iso }`). Si falla la red, no se recuerda nada.
-- Como mucho **20 juegos por vuelta**. Una vuelta al cargar la biblioteca y otra cada vez que cambia el número de juegos. Nunca dos vueltas a la vez.
-- La migración `0034_nota_de_donde.sql` se aplica en producción **antes de fusionar** y solo con el permiso explícito de María. Hasta entonces, guardar juegos en Supabase fallaría por la columna nueva, así que el PR queda en borrador.
+- Como mucho **20 juegos por vuelta**. Una vuelta al cargar la biblioteca y otra cada vez que cambia el número de juegos o de copias. Nunca dos vueltas a la vez.
 
 ## Review Focus
 
-1. **Escribir a mano mientras la vuelta está en marcha**: si María escribe la nota entre la consulta y el guardado, gana la suya. Prueba en la Tarea 3 (la nota se mira en `libRef` al guardar).
-2. **Sin Steam configurado en el servidor** (las pruebas y el modo local sin claves): la ruta responde `no-configurado`, la vuelta se para en silencio y no se recuerda nada. Prueba en las Tareas 2 y 3.
-3. **Juego de consola con una copia de PC añadida después**: la marca desaparece sola, porque se calcula al pintar. Prueba en la Tarea 1.
+1. **Escribir a mano mientras la vuelta está en marcha**: si María escribe la nota entre la consulta y el guardado, gana la suya. Prueba en la Tarea 3 (la nota se mira en la biblioteca actual al guardar).
+2. **Sin Steam configurado en el servidor** (las pruebas, o una instalación sin claves): la ruta responde `no-configurado`, la vuelta se para en silencio y no se recuerda nada. Prueba en la Tarea 3.
+3. **Un juego de consola al que se le añade después una copia de PC**: entra en la siguiente vuelta. Prueba en la Tarea 3 (`metacriticCandidates` con y sin copia de PC).
 4. **Steam responde `success: false`** (un número que no es de un juego) o sin `metacritic`: cuenta como «sin nota», no como error. Prueba en la Tarea 2.
 5. **Una importación grande** (muchos juegos de golpe): cada vuelta sigue siendo de 20 como mucho y no se solapan. Prueba en la Tarea 3 (`metacriticCandidates` corta en 20).
 
 ---
 
-### Task 1: El origen de la nota, la marca y el botón
+### Task 1: «Buscar en Metacritic» en la ficha
 
 **Files:**
-- Create: `supabase/migrations/0034_nota_de_donde.sql`
-- Modify: `src/lib/model.ts`, `src/lib/repo/supabase.ts` (`gameCols`), `src/app/juego/[id]/panels.tsx`, `src/app/juego/[id]/detail.module.css`
+- Modify: `src/app/juego/[id]/panels.tsx` (la fila «Metacritic»), `src/app/juego/[id]/detail.module.css`
 - Test: `tests/e2e/metacritic.spec.ts` (nuevo)
 
-**Interfaces:**
-- Produces: `Game.metacriticSource?: "steam" | null` (zod `z.enum(["steam"]).nullish()`), que se guarda en la columna `metacritic_source`.
-
-- [ ] **Step 1: Pruebas que fallan** (navegador, con `seedLibrary` y `openApp`):
-  - `"una nota de Steam en un juego de Switch lleva la marca «nota de PC»"`: juego con `metacritic: 88`, `metacriticSource: "steam"` y una copia `Switch`. En la ficha, la fila «Metacritic» contiene `88` y «nota de PC». Además, `expectCarcasaText` sobre esa fila.
-  - `"con una copia de PC, la nota de Steam no lleva marca"`: lo mismo, con una copia `PC` → no aparece «nota de PC».
-  - `"escribir la nota a mano quita la marca"`: el juego de Switch de la primera prueba. Se edita la nota a 90 → no aparece «nota de PC», y tras `reloadApp` sigue 90 sin marca.
-  - `"sin nota, la ficha ofrece «Buscar en Metacritic»"`: juego «Hades» sin nota → un enlace con ese nombre, `href` igual a `https://www.metacritic.com/search/Hades/?category=13` y `target="_blank"`. Con nota no aparece.
-- [ ] **Step 2:** `npx playwright test tests/e2e/metacritic.spec.ts` → FALLAN.
-- [ ] **Step 3: Implementar:**
-  - **Migración:** `alter table public.games add column if not exists metacritic_source text check (metacritic_source in ('steam'));`. La copia automática ya la incluye, porque usa `to_jsonb`.
-  - **Base de datos:** `["metacriticSource", "metacritic_source"]` en `gameCols`.
-  - **Ficha:** la edición a mano en `panels.tsx` guarda `{ metacritic: v, metacriticSource: null }`. La marca es un texto «nota de PC» junto a la nota, de 18 px como mínimo.
-  - **Enlace:** va junto al «Añadir» cuando no hay nota; el título va con `encodeURIComponent`, con `rel="noreferrer"`.
+- [ ] **Step 1: Prueba que falla** (navegador, con `seedLibrary` y `openApp`):
+  - `"sin nota, la ficha ofrece «Buscar en Metacritic»"`:
+    - Juego «Hades» sin nota → un enlace con ese nombre, `href` igual a `https://www.metacritic.com/search/Hades/?category=13` y `target="_blank"`.
+    - `expectCarcasaText` sobre la fila.
+    - Con `metacritic: 88` el enlace no aparece.
+- [ ] **Step 2:** `npx playwright test tests/e2e/metacritic.spec.ts` → FALLA.
+- [ ] **Step 3: Implementar.** El enlace va junto al «Añadir» de la casilla, con `encodeURIComponent(title)` y `rel="noreferrer"`.
 - [ ] **Step 4:** `npx playwright test tests/e2e/metacritic.spec.ts tests/e2e/ficha.spec.ts` → PASAN.
-- [ ] **Step 5: Commit** «Metacritic: de dónde sale la nota, la marca «nota de PC» y «Buscar en Metacritic»».
+- [ ] **Step 5: Commit** «Ficha: «Buscar en Metacritic» cuando falta la nota».
 
 ### Task 2: La ruta `/api/metacritic`
 
@@ -74,7 +65,7 @@
     - En `scores`, los juegos en los que Steam falló (red o un estado distinto de 200) **no aparecen**; `null` significa que Steam respondió sin nota.
     - Sin `STEAM_API_KEY`, responde `no-configurado`: así las pruebas y las instalaciones sin Steam no salen a internet.
 
-- [ ] **Step 1: Pruebas puras que fallan:**
+- [ ] **Step 1: Prueba pura que falla:**
   - `"la nota de Metacritic se lee de la respuesta de Steam"`:
     - `{ "1145360": { success: true, data: { metacritic: { score: 93 } } } }` → `93`;
     - `{ "5": { success: false } }` → `null`;
@@ -96,24 +87,28 @@
 - Test: `tests/e2e/metacritic.spec.ts`
 
 **Interfaces:**
-- Consumes: `MetacriticReply` (Tarea 2), `Game.metacriticSource` (Tarea 1), la ruta existente `POST /api/precios/steam` `{ igdbIds }` → `{ ok, steam: { [igdbId]: appId } }`.
+- Consumes: `MetacriticReply` (Tarea 2), la ruta existente `POST /api/precios/steam` `{ igdbIds }` → `{ ok, steam: { [igdbId]: appId } }`.
 - Produces:
-  - `metacriticCandidates(games: Game[], seen: Record<string, string>, now: number): Game[]` (pura).
-    - Entran los juegos con `metacritic == null`, no `demo`, con `steamAppId` o `igdbId`, y que no estén en `seen` con menos de 30 días.
+  - `metacriticCandidates(games: Game[], copies: Copy[], seen: Record<string, string>, now: number): Game[]` (pura).
+    - Entran los juegos con `metacritic == null`, no `demo`, con alguna copia `PC`, con `steamAppId` o `igdbId`, y que no estén en `seen` con menos de 30 días.
     - Primero los de `steamAppId`, y como mucho 20.
   - `MetacriticWatch(): null`.
 
 - [ ] **Step 1: Pruebas que fallan:**
-  - Pura, `"elige como mucho 20 juegos sin nota y con enlace, sin los mirados hace poco"`:
-    - Entran 25 juegos con `steamAppId` y sin nota.
-    - Se quedan fuera uno con nota, uno sin enlaces, una demo y uno mirado hace 3 días.
-    - Vuelven 20, todos sin nota y con enlace.
+  - Pura, `"elige como mucho 20 juegos de PC sin nota y con enlace, sin los mirados hace poco"`:
+    - Entran 25 juegos de PC con `steamAppId` y sin nota.
+    - Se quedan fuera uno con nota, uno sin enlaces, una demo, uno mirado hace 3 días y uno que solo está en `Switch`.
+    - Vuelven 20, todos de PC, sin nota y con enlace.
     - Uno mirado hace 31 días vuelve a entrar.
-  - Navegador, `"un juego enlazado con Steam recibe su nota sola"`: `page.route("**/api/metacritic")` responde `{ ok: true, scores: { "1145360": 93 } }`. La ficha de Hades (`steamAppId: 1145360`, con copia `Switch`) acaba enseñando `93` y «nota de PC».
+    - El de `Switch`, con una copia `PC` añadida, entra.
+  - Navegador, `"un juego de PC enlazado con Steam recibe su nota sola"`:
+    - `page.route("**/api/metacritic")` responde `{ ok: true, scores: { "1145360": 93 } }`.
+    - La ficha de Hades (`steamAppId: 1145360`, con copia `PC`) acaba enseñando `93`.
   - Navegador, `"un juego de PC sin Steam consigue su número por IGDB"`:
     - El juego tiene `igdbId: 1` y una copia `PC`.
     - `**/api/precios/steam` responde `{ ok: true, steam: { "1": 1145360 } }` y `**/api/metacritic` responde `93`.
-    - Se ve `93` sin marca.
+    - Se ve `93`.
+  - Navegador, `"un juego solo de consola no pide nota"`: Hades con `steamAppId` y solo una copia `Switch` → la ruta no se llama y la ficha ofrece «Buscar en Metacritic».
   - Navegador, `"sin nota en Steam, no se vuelve a preguntar al recargar"`: la ruta devuelve `{ "1145360": null }`; tras `reloadApp`, la ruta se ha llamado una sola vez.
   - Navegador, `"sin Steam en el servidor, no se recuerda nada"`:
     - Sin `page.route`, la ruta real responde `no-configurado`.
@@ -124,13 +119,12 @@
     - Un indicador a nivel de módulo para que no haya dos vueltas a la vez.
     - Con `no-configurado` o `no-autorizado`, se para hasta recargar.
     - Se recuerdan en `seen` los juegos que no salen en la respuesta de IGDB y los que Steam devuelve con `null`.
-  - **Al guardar:** `updateGame(id, { metacritic, metacriticSource: "steam" })`, solo si el juego de la biblioteca actual sigue con `metacritic == null`.
-  - **Dónde va:** `<MetacriticWatch />` junto a `<AchievementWatch />`, y se dispara con `[state, library.games.length]`.
+  - **Al guardar:** `updateGame(id, { metacritic })`, solo si el juego de la biblioteca actual sigue con `metacritic == null`.
+  - **Dónde va:** `<MetacriticWatch />` junto a `<AchievementWatch />`, y se dispara con `[state, library.games.length, library.copies.length]`.
 - [ ] **Step 4:** `npx playwright test tests/e2e/metacritic.spec.ts tests/e2e/estadisticas.spec.ts tests/e2e/ficha.spec.ts` → PASAN.
-- [ ] **Step 5: Commit** «Metacritic: los juegos sin nota la reciben solos».
+- [ ] **Step 5: Commit** «Metacritic: los juegos de PC sin nota la reciben solos».
 
-### Task 4: Comprobar todo, PR y migración
+### Task 4: Comprobar todo y PR
 
 - [ ] **Step 1:** `npm run check` y `npx playwright test` → todo pasa.
-- [ ] **Step 2:** subir la rama y abrir el PR **en borrador**, explicando que necesita la migración 0034 antes de fusionar.
-- [ ] **Step 3:** pedir permiso a María para aplicar la 0034 en producción. Solo con su sí: aplicarla, comprobar la columna y su `check`, y pasar el PR a «listo».
+- [ ] **Step 2:** subir la rama y abrir el PR. Como no hay migración, queda listo para fusionar.
