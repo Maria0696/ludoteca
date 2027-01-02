@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ImageUp, Infinity as InfinityIcon, Search, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ExternalLink, ImageUp, Infinity as InfinityIcon, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { TROPHY_URL } from "@/components/pixel/sprites";
 import { daysBetween } from "@/lib/backup-reminder";
@@ -282,16 +282,25 @@ export function Scoreboard({ game, achievements, update }: { game: Game; achieve
     {
       name: "Metacritic",
       value: (
-        <Editable
-          kind="number"
-          label="Nota de Metacritic"
-          value={game.metacritic}
-          display={game.metacritic != null ? `${game.metacritic}` : null}
-          empty="Añadir"
-          max={100}
-          integer
-          onSave={(v) => update({ metacritic: v })}
-        />
+        <>
+          <Editable
+            kind="number"
+            label="Nota de Metacritic"
+            value={game.metacritic}
+            display={game.metacritic != null ? `${game.metacritic}` : null}
+            empty="Añadir"
+            max={100}
+            integer
+            onSave={(v) => update({ metacritic: v })}
+          />
+          {/* Sin nota (los de consola no la reciben sola): a un clic de buscarla. */}
+          {game.metacritic == null && (
+            <a className={styles.lookup} href={`https://www.metacritic.com/search/${encodeURIComponent(game.title)}/?category=13`} target="_blank" rel="noreferrer">
+              Buscar en Metacritic
+              <ExternalLink aria-hidden />
+            </a>
+          )}
+        </>
       ),
     },
     // Sin nota ni catálogo de donde traerla, la casilla solo diría «---».
