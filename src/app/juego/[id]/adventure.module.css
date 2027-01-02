@@ -890,6 +890,22 @@
 .score .add {
   font-size: var(--size-label);
 }
+.score .lookup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: var(--size-note);
+  text-underline-offset: 3px;
+}
+.score .lookup:hover {
+  color: var(--white);
+}
+.score .lookup svg {
+  width: 13px;
+  height: 13px;
+}
 @keyframes record-in {
   from {
     opacity: 0;
