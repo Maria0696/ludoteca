@@ -103,7 +103,10 @@ async function lookUp(candidates: Game[]): Promise<Record<string, number>> {
 export function MetacriticWatch() {
   const { state, library, actions } = useLibrary();
   const latest = useRef(library);
-  latest.current = library;
+  // La biblioteca al día, para mirar al guardar si el juego sigue sin nota (antes que la vuelta, que va detrás).
+  useEffect(() => {
+    latest.current = library;
+  });
 
   useEffect(() => {
     if (state !== "ready" || running || stopped) return;
