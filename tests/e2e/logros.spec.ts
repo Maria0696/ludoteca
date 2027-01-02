@@ -536,7 +536,9 @@ test("un juego enlazado que no tienes en Steam no cuenta como perfil privado: se
 test("«Mirar ahora» en la ficha mira ese juego enseguida, aunque la vuelta de toda la biblioteca siga en marcha", async ({ page }) => {
   const { hades, rec } = hadesWithAchievements();
   const celeste = createGame({ title: "Celeste", steamAppId: 504230 });
-  await seedFresh(page, { ...emptyLibrary(), games: [hades, celeste], achievements: [rec], settings: { steamId: STEAM_ID } });
+  // Hades, mirado hoy: la vuelta diaria solo pide Celeste (con una fecha fija, pasados 30 días también pediría Hades).
+  const fresh = { ...rec, checkedAt: new Date().toISOString() };
+  await seedFresh(page, { ...emptyLibrary(), games: [hades, celeste], achievements: [fresh], settings: { steamId: STEAM_ID } });
   // La vuelta diaria pide Celeste (nunca mirado) y Steam no contesta.
   const asked = await fakeSteam(page, { games: { "1145360": HADES_LOGROS }, hang: [504230] });
   await openApp(page, `/juego/${hades.id}`);
