@@ -55,7 +55,8 @@ const EMPTY: StoredTimer = { session: null, updatedAt: 0, pushed: true };
 let cachedRaw: string | null = null;
 let cached: StoredTimer = EMPTY;
 
-function parseSession(value: unknown): PlaySession | null {
+/** Una partida leída de fuera (este navegador o Supabase), o `null` si no lo es. */
+export function parseSession(value: unknown): PlaySession | null {
   const s = value as PlaySession | null;
   if (typeof s?.gameId !== "string" || typeof s.accMs !== "number") return null;
   return {

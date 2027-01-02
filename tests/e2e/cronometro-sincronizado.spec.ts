@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { PlaySession, StoredTimer } from "../../src/lib/play-session";
-import { type RemoteTimer, type TimerLocal, type TimerRemote, mergeTimer, syncTimer } from "../../src/lib/timer-sync";
+import { type RemoteTimer, type TimerLocal, type TimerRemote, mergeTimer, stillCurrent, syncTimer } from "../../src/lib/timer-sync";
 
 /* La partida en marcha en todos tus dispositivos (idea 51): gana el cambio más reciente. */
 
@@ -84,6 +84,17 @@ test("si Supabase falla, el local no cambia y no se lanza error", async () => {
   const local = memoryLocal(start);
   await expect(syncTimer(local, memoryRemote({ session: s2, updatedAt: 500 }, true))).resolves.toBeUndefined();
   expect(local.value).toBe(start);
+});
+
+test("una partida ya sumada en otro dispositivo no se vuelve a sumar", () => {
+  expect(stillCurrent(s1, null)).toBe(false);
+  expect(stillCurrent(s1, { ...s1 })).toBe(true);
+  expect(stillCurrent(s1, { ...s1, id: "otro" })).toBe(false);
+  expect(stillCurrent(s1, s2)).toBe(false);
+  // Las de antes del cambio no tienen id: cuenta el juego y cuándo empezó.
+  const old: PlaySession = { ...s1, id: undefined };
+  expect(stillCurrent(old, { ...old, accMs: 5000 })).toBe(true);
+  expect(stillCurrent(old, { ...old, firstStartedAt: 2000 })).toBe(false);
 });
 
 test("empate: no se toca nada", async () => {

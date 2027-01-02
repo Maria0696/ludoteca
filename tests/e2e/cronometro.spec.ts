@@ -405,6 +405,21 @@ test("al sumar, la partida del historial usa el id de la partida", async ({ page
   expect(p.id).toBe(session.id);
 });
 
+test("sin cuenta, el cronómetro no llama a Supabase", async ({ page }) => {
+  let calls = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/rest/v1/play_timer")) calls++;
+  });
+  await open(page);
+  await startTimer(page);
+  await page.clock.fastForward("10:00");
+  await hud(page).getByRole("button", { name: "Pausa" }).click();
+  await hud(page).getByRole("button", { name: "Game over" }).click();
+  await page.getByRole("dialog", { name: "Game over" }).getByRole("button", { name: "Sumar a mis horas" }).click();
+  await expect.poll(() => storedPlays(page)).toHaveLength(1);
+  expect(calls).toBe(0);
+});
+
 test("si se corrige con la hora de empezar, la partida empieza a esa hora; corrigiendo solo los minutos, no cambia", async ({ page }) => {
   await open(page);
   await startTimer(page);

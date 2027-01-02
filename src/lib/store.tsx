@@ -34,6 +34,7 @@ import { archiveRun, reopenSameDayRun, runNumber } from "./runs";
 import { absorbExtras, ownedExtras } from "./sagas";
 import type { Changes, Repository, StorageMode } from "./repo/types";
 import { type SteamImportCounts, type SteamImportItem, planSteamImport } from "./steam-import";
+import { setTimerRemote, startTimerSync, supabaseTimerRemote } from "./timer-sync";
 
 /*
  * Estado de la biblioteca en el cliente. Cada acción actualiza la pantalla
@@ -193,6 +194,24 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       alive = false;
     };
   }, [applyLoad, fetchLibrary]);
+
+  // Con cuenta, la partida en marcha del cronómetro se comparte entre dispositivos (idea 51). Sin cuenta, nada de red.
+  useEffect(() => {
+    if (state !== "ready" || mode !== "supabase") return;
+    let stop: (() => void) | null = null;
+    let alive = true;
+    void import("./supabase/client").then(({ getBrowserSupabase }) => {
+      if (!alive) return;
+      const remote = supabaseTimerRemote(getBrowserSupabase());
+      setTimerRemote(remote);
+      stop = startTimerSync(remote);
+    });
+    return () => {
+      alive = false;
+      stop?.();
+      setTimerRemote(null);
+    };
+  }, [state, mode]);
 
   /**
    * Guarda en segundo plano; si falla, avisa y vuelve a cargar lo guardado. Mientras queda algo por guardar, la página
