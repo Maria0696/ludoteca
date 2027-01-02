@@ -18,6 +18,7 @@ import {
   keepPlaying,
   minutesLabel,
   pauseSession,
+  readStoredTimer,
   resumeSession,
   sessionStart,
   stoppedEarlier,
@@ -25,6 +26,7 @@ import {
   useTick,
 } from "@/lib/play-session";
 import { useLibrary } from "@/lib/store";
+import { browserTimerLocal, currentTimerRemote, stillCurrent, syncTimer } from "@/lib/timer-sync";
 import styles from "./play.module.css";
 
 /** Con la barra a la vista, lo de abajo (el final de la página, los avisos) le deja sitio. */
@@ -154,11 +156,27 @@ function GameOver({ session }: { session: PlaySession }) {
 
   // Al acabar, el foco vuelve a la moneda (si estás en su ficha).
   const backToCoin = () => requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-coin]")?.focus());
-  const add = () => {
-    if (!game || !valid) return;
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    if (!game || !valid || busy) return;
+    // Con cuenta, antes de sumar se pone al día: si ya se sumó o se descartó en otro dispositivo, no se suma otra vez.
+    const remote = currentTimerRemote();
+    if (remote) {
+      setBusy(true);
+      await syncTimer(browserTimerLocal, remote);
+      const current = stillCurrent(session, readStoredTimer().session);
+      const added = current && session.id && remote.hasPlay ? await remote.hasPlay(session.id).catch(() => false) : false;
+      setBusy(false);
+      if (!current || added) {
+        if (added) clearSession();
+        toast("Esta partida ya se sumó o se descartó en otro dispositivo.");
+        backToCoin();
+        return;
+      }
+    }
     actions.addPlayTime(game.id, minutes);
     // Y la partida queda en el historial, con los minutos que se suman (los corregidos, si se cambiaron).
-    actions.addPlay(game.id, new Date(sessionStart(session)).toISOString(), minutes);
+    actions.addPlay(game.id, new Date(sessionStart(session)).toISOString(), minutes, session.id);
     clearSession();
     backToCoin();
   };
@@ -189,7 +207,7 @@ function GameOver({ session }: { session: PlaySession }) {
             </button>
           )}
           {game && (
-            <button type="button" className="btn btn-ink" disabled={!valid} onClick={add}>
+            <button type="button" className="btn btn-ink" disabled={!valid || busy} onClick={() => void add()}>
               Sumar a mis horas
             </button>
           )}
@@ -213,7 +231,7 @@ function GameOver({ session }: { session: PlaySession }) {
               aria-invalid={!valid || undefined}
               aria-describedby={`${id}-nota`}
               onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && add()}
+              onKeyDown={(e) => e.key === "Enter" && void add()}
             />
             <p className="hint" id={`${id}-nota`}>
               {!valid
